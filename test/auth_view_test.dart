@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/theme/app_theme.dart';
@@ -133,5 +134,22 @@ void main() {
 
     // Now both are visible
     expect(find.byIcon(Icons.visibility_outlined), findsNWidgets(2));
+  });
+
+  testWidgets('Google sign-in is offered on Android only', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await tester.pumpWidget(buildTestWidget());
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    await tester.pumpWidget(buildTestWidget());
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsNothing);
   });
 }

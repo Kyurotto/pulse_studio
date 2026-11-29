@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "884136192911",
+    "project_id": "pulse-music-d8d01",
+    "storage_bucket": "pulse-music-d8d01.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:884136192911:android:01084a19ea3dc14148b9fa",
+        "android_client_info": {
+          "package_name": "com.example.music"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "884136192911-9h70q9as49lc5261qmhbtomvht2r1dom.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.music",
+            "certificate_hash": "d5cc580e7c2c0c26423cac2a16753dcea5eeceac"
+          }
+        },
+        {
+          "client_id": "884136192911-v78nm4050vv62cduuu9n92mc4dboggj1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAH3fmc67nl2zBZMPdoqKtrLrP0CxhoSUc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "884136192911-v78nm4050vv62cduuu9n92mc4dboggj1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

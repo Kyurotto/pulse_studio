@@ -313,6 +313,11 @@ class _AuthViewState extends State<AuthView> {
   bool _canUseFingerprintFor(String email) =>
       _fingerprintEmails.contains(email);
 
+  /// google_sign_in has no Windows/Linux implementation, so only offer the
+  /// button where the plugin actually works.
+  bool get _googleSignInAvailable =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   @override
   void initState() {
     super.initState();
@@ -554,6 +559,24 @@ class _AuthViewState extends State<AuthView> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    if (_isBusy) return;
+    _closeSavedAccountsMenu();
+    setState(() => _isBusy = true);
+    try {
+      await AuthService.instance.signInWithGoogle(persistSession: _rememberMe);
+      if (widget.popOnSuccess && mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } on FirebaseAuthException catch (error) {
+      _showError(_friendlyError(error));
+    } catch (error) {
+      _showError(error.toString());
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
   /// Keeps the "Remember me" contract:
   /// - checked: save the account, store the password in encrypted storage,
   ///   and enable fingerprint login for it when the device has biometrics.
@@ -732,8 +755,9 @@ class _AuthViewState extends State<AuthView> {
       case 'email-already-in-use':
         return 'An account already uses that email address.';
       case 'account-exists-with-different-credential':
+      case 'credential-already-in-use':
         return error.message ??
-            'An account already exists with this email address using a different sign-in method.';
+            'An account already exists with this email address using a different sign-in method. Sign in with your email and password first.';
       case 'invalid-credential':
       case 'wrong-password':
       case 'user-not-found':
@@ -747,12 +771,12 @@ class _AuthViewState extends State<AuthView> {
       case 'cancelled-popup-request':
         return 'Sign-in was cancelled.';
       case 'operation-not-allowed':
-        return 'Authentication failed. Please verify your credentials and try again.';
+        return 'This sign-in method is not enabled. Enable it in Firebase Authentication and try again.';
       case 'network-request-failed':
         return 'No internet connection. Please check your connection and try again — your account is saved on this device and works offline.';
       case 'app-not-authorized':
       case 'unauthorized-domain':
-        return 'This app or domain is not authorized for social login. Check your Facebook and Firebase settings.';
+        return 'This app or domain is not authorized for Google Sign-In. Check the SHA-1 and OAuth client in Firebase.';
       case 'configuration-not-found':
         return error.message ??
             'Authentication failed. Please verify your credentials and try again.';
@@ -1305,6 +1329,58 @@ class _AuthViewState extends State<AuthView> {
                           padding: EdgeInsets.only(top: 8),
                           child: Center(child: CircularProgressIndicator()),
                         ),
+                      if (_googleSignInAvailable) ...[
+                        const SizedBox(height: 16),
+                        const Row(
+                          children: [
+                            Expanded(child: Divider(color: AppTheme.border)),
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 10),
+                              child: Text(
+                                'or',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ),
+                            Expanded(child: Divider(color: AppTheme.border)),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          onPressed: _isBusy ? null : _signInWithGoogle,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.textPrimary,
+                            side: const BorderSide(color: AppTheme.border),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          icon: Container(
+                            width: 20,
+                            height: 20,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'G',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4285F4),
+                              ),
+                            ),
+                          ),
+                          label: const Text('Continue with Google'),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       Wrap(
                         alignment: WrapAlignment.center,
