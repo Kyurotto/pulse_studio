@@ -1,9 +1,9 @@
-# Graph Report - music  (2026-11-27)
+# Graph Report - music  (2026-11-29)
 
 ## Corpus Check
 - 398 files · ~510,693 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 161 file(s) not represented in the graph (top: (none) 24, .lock 19, .xcconfig 18)
+- Unclassified: 162 file(s) not represented in the graph (top: (none) 25, .lock 19, .xcconfig 18)
 
 ## Summary
 - 6432 nodes · 9189 edges · 285 communities (201 shown, 84 thin omitted)
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `aaa7bec2`
+- Built from commit: `6dbcd047`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
