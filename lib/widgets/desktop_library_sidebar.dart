@@ -17,6 +17,7 @@ class DesktopLibrarySidebar extends StatefulWidget {
   final VoidCallback? onLibraryTap;
   final String? selectedPlaylistId;
   final double width;
+  final bool guestMode;
 
   const DesktopLibrarySidebar({
     super.key,
@@ -29,6 +30,7 @@ class DesktopLibrarySidebar extends StatefulWidget {
     this.onLibraryTap,
     this.selectedPlaylistId,
     this.width = 280,
+    this.guestMode = false,
   });
 
   @override
@@ -115,6 +117,9 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
   }
 
   Widget _buildItemsList(BuildContext context) {
+    if (widget.guestMode) {
+      return const SizedBox.shrink();
+    }
     final query = _searchController.text.trim().toLowerCase();
 
     if (_selectedFilter == 'Artists') {

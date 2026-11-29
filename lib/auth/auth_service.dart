@@ -120,6 +120,12 @@ class AuthService {
 
   Object? get currentUser => _currentUser;
 
+  /// True when a user is signed in and the session is not locked.
+  bool get isAuthenticated => _currentUser != null && !_isAppLocked;
+
+  /// True when no user is signed in (Guest Mode).
+  bool get isGuest => _currentUser == null;
+
   String get currentUserId {
     final user = _currentUser;
     if (user is LocalUser) return user.id;

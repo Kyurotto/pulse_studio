@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../auth/auth_guard.dart';
 import '../models/song_model.dart';
 import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
@@ -9,17 +10,20 @@ import 'song_artwork_widget.dart';
 class SpotifyLyricsSheet extends StatefulWidget {
   final Song song;
   final MusicPlayerController controller;
+  final bool guestMode;
 
   const SpotifyLyricsSheet({
     super.key,
     required this.song,
     required this.controller,
+    this.guestMode = false,
   });
 
   static Future<void> show(
     BuildContext context, {
     required Song song,
     required MusicPlayerController controller,
+    bool guestMode = false,
   }) {
     // Strictly prevent modal bottom sheet popup on desktop.
     // Desktop displays full lyrics in the dashboard center pane and right panel.
@@ -31,8 +35,11 @@ class SpotifyLyricsSheet extends StatefulWidget {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (context) =>
-          SpotifyLyricsSheet(song: song, controller: controller),
+      builder: (context) => SpotifyLyricsSheet(
+        song: song,
+        controller: controller,
+        guestMode: guestMode,
+      ),
     );
   }
 
@@ -509,7 +516,16 @@ class _SpotifyLyricsSheetState extends State<SpotifyLyricsSheet> {
                                           : Icons.bookmark_border_rounded,
                                       label: currentSong.isLiked ? 'Saved' : 'Save',
                                       isActive: currentSong.isLiked,
-                                      onTap: () => widget.controller.toggleLike(currentSong.id),
+                                      onTap: () async {
+                                        if (!await requireAuthentication(
+                                          context,
+                                          featureName: 'Save Music',
+                                          guestMode: widget.guestMode,
+                                        )) {
+                                          return;
+                                        }
+                                        widget.controller.toggleLike(currentSong.id);
+                                      },
                                     ),
                                     const SizedBox(width: 12),
 
@@ -529,6 +545,13 @@ class _SpotifyLyricsSheetState extends State<SpotifyLyricsSheet> {
                                               : (isDownloading ? 'Saving…' : 'Download'),
                                           isActive: isDownloaded,
                                           onTap: () async {
+                                            if (!await requireAuthentication(
+                                              context,
+                                              featureName: 'Save Music',
+                                              guestMode: widget.guestMode,
+                                            )) {
+                                              return;
+                                            }
                                             if (!isDownloaded && !isDownloading) {
                                               await widget.controller.downloadSong(currentSong);
                                             }

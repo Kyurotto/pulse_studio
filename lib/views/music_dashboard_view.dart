@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import '../auth/auth_guard.dart';
 import '../auth/auth_service.dart';
 import '../data/local_database.dart';
 import '../models/song_model.dart';
@@ -31,7 +32,16 @@ class MusicDashboardView extends StatefulWidget {
   /// Injectable for tests; defaults to the shared singleton.
   final RadioDiscoveryService? radioService;
 
-  const MusicDashboardView({super.key, this.controller, this.radioService});
+  /// When true, unauthenticated users browse in Guest Mode with protected
+  /// personal features gated behind login/registration.
+  final bool guestMode;
+
+  const MusicDashboardView({
+    super.key,
+    this.controller,
+    this.radioService,
+    this.guestMode = false,
+  });
 
   @override
   State<MusicDashboardView> createState() => _MusicDashboardViewState();
@@ -40,6 +50,9 @@ class MusicDashboardView extends StatefulWidget {
 class _MusicDashboardViewState extends State<MusicDashboardView> {
   late final MusicPlayerController _controller;
   late final RadioDiscoveryService _radioService;
+
+  bool get _isGuestMode =>
+      widget.guestMode && !AuthService.instance.isAuthenticated;
   final TextEditingController _searchTextController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _pullToRefreshActive = false;
@@ -101,6 +114,14 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     DisplayRateService.instance.initialize();
     _authSub = AuthService.instance.authChanges.listen((_) {
       if (mounted) {
+        setState(() {
+          if (_isGuestMode) {
+            _selectedPlaylistId = null;
+            if (_controller.currentNavIndex == 2) {
+              _controller.setNavIndex(0);
+            }
+          }
+        });
         _controller.loadSavedPlaylists();
       }
     });
@@ -338,6 +359,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
             context,
             song: song,
             controller: _controller,
+            guestMode: _isGuestMode,
           ).whenComplete(() {
             _autoLyricsSheetOpen = false;
           });
@@ -480,7 +502,12 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     // On phone / mobile devices, show the now playing sheet. On desktop, music plays
     // in the persistent player and right panel without an intrusive modal popup.
     if (!AudioCapabilities.isDesktopUi(context)) {
-      SpotifyLyricsSheet.show(context, song: song, controller: _controller);
+      SpotifyLyricsSheet.show(
+        context,
+        song: song,
+        controller: _controller,
+        guestMode: _isGuestMode,
+      );
     }
   }
 
@@ -492,12 +519,25 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
           _showDesktopLyrics = !_showDesktopLyrics;
         });
       } else {
-        SpotifyLyricsSheet.show(context, song: song, controller: _controller);
+        SpotifyLyricsSheet.show(
+          context,
+          song: song,
+          controller: _controller,
+          guestMode: _isGuestMode,
+        );
       }
     }
   }
 
   Future<void> _showCreatePlaylistDialog() async {
+    if (!await requireAuthentication(
+      context,
+      featureName: 'Create Playlist',
+      guestMode: _isGuestMode,
+    )) {
+      return;
+    }
+    if (!mounted) return;
     final title = await showDialog<String>(
       context: context,
       barrierDismissible: true,
@@ -516,6 +556,14 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   }
 
   Future<void> _importFromSpotify() async {
+    if (!await requireAuthentication(
+      context,
+      featureName: 'Spotify Linking',
+      guestMode: _isGuestMode,
+    )) {
+      return;
+    }
+    if (!mounted) return;
     final playlistId = await SpotifyImportDialog.show(
       context,
       controller: _controller,
@@ -767,6 +815,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
               child: SidebarNav(
                 controller: _controller,
                 isDrawer: true,
+                guestMode: _isGuestMode,
                 selectedPlaylistId: _selectedPlaylistId,
                 onPlaylistSelected: (id) {
                   Navigator.of(context).pop();
@@ -797,11 +846,20 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                       if (!isMobile)
                         DesktopLibrarySidebar(
                           controller: _controller,
+                          guestMode: _isGuestMode,
                           selectedPlaylistId: _selectedPlaylistId,
                           onPlaylistSelected: _openPlaylist,
                           onCreatePlaylist: _showCreatePlaylistDialog,
                           onImportSpotify: _importFromSpotify,
-                          onLibraryTap: () {
+                          onLibraryTap: () async {
+                            if (!await requireAuthentication(
+                              context,
+                              featureName: 'Music Library',
+                              guestMode: _isGuestMode,
+                            )) {
+                              return;
+                            }
+                            if (!mounted) return;
                             if (isMobile) {
                               _controller.setNavIndex(2);
                             } else {
@@ -891,6 +949,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                           listenable: _controller,
                           builder: (context, _) => RightActivityPanel(
                             controller: _controller,
+                            guestMode: _isGuestMode,
                             onOpenLyrics: _showLyricsForCurrentSong,
                             onPlaySong: _playSongWithLyrics,
                           ),
@@ -985,10 +1044,20 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     icon: Icons.library_music_rounded,
                     label: 'Library\u200B',
                     isSelected: currentIdx == 2,
-                    badge: _controller.libraryPlaylists.isNotEmpty
+                    badge: !_isGuestMode && _controller.libraryPlaylists.isNotEmpty
                         ? '${_controller.libraryPlaylists.length}'
                         : null,
-                    onTap: () => _controller.setNavIndex(2),
+                    onTap: () async {
+                      if (!await requireAuthentication(
+                        context,
+                        featureName: 'Music Library',
+                        guestMode: _isGuestMode,
+                      )) {
+                        return;
+                      }
+                      if (!mounted) return;
+                      _controller.setNavIndex(2);
+                    },
                   ),
                 ],
               ),
@@ -1176,6 +1245,69 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
               ),
             ),
           ),
+          if (_isGuestMode) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryOf(context).withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: AppTheme.primaryOf(context).withValues(alpha: 0.35),
+                ),
+              ),
+              child: Text(
+                isPhone ? 'Guest' : 'Guest Mode',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.primaryOf(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            TextButton(
+              onPressed: () => openAuthFlow(context, register: false),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.textPrimaryOf(context),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isPhone ? 8 : 12,
+                  vertical: 8,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                'Login',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (!isPhone) ...[
+              const SizedBox(width: 4),
+              ElevatedButton(
+                onPressed: () => openAuthFlow(context, register: true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryOf(context),
+                  foregroundColor: AppTheme.isDark(context)
+                      ? Colors.black
+                      : Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+                child: const Text(
+                  'Register',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -1287,7 +1419,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       return [_buildCategoryEmptyState(_selectedCategory)];
     }
     return [
-      if (_recentStations.isNotEmpty) ...[
+      if (!_isGuestMode && _recentStations.isNotEmpty) ...[
         _buildRecentsSection(isMobile),
         const SizedBox(height: 28),
       ],
@@ -1301,7 +1433,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         _buildTopMixesSection(isMobile),
         const SizedBox(height: 28),
       ],
-      if (_moreLikeStations.isNotEmpty) _buildMoreLikeSection(isMobile),
+      if (_moreLikeStations.isNotEmpty) ...[
+        _buildMoreLikeSection(isMobile),
+        const SizedBox(height: 28),
+      ],
     ];
   }
 

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../auth/auth_guard.dart';
 import '../models/song_model.dart';
 import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
@@ -8,12 +9,14 @@ class RightActivityPanel extends StatefulWidget {
   final MusicPlayerController controller;
   final VoidCallback? onOpenLyrics;
   final ValueChanged<Song>? onPlaySong;
+  final bool guestMode;
 
   const RightActivityPanel({
     super.key,
     required this.controller,
     this.onOpenLyrics,
     this.onPlaySong,
+    this.guestMode = false,
   });
 
   @override
@@ -338,9 +341,18 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                       : Icons.bookmark_border_rounded,
                                   label: currentSong.isLiked ? 'Saved' : 'Save',
                                   isActive: currentSong.isLiked,
-                                  onTap: () => widget.controller.toggleLike(
-                                    currentSong.id,
-                                  ),
+                                  onTap: () async {
+                                    if (!await requireAuthentication(
+                                      context,
+                                      featureName: 'Save Music',
+                                      guestMode: widget.guestMode,
+                                    )) {
+                                      return;
+                                    }
+                                    widget.controller.toggleLike(
+                                      currentSong.id,
+                                    );
+                                  },
                                 ),
                                 Builder(
                                   builder: (btnCtx) {
@@ -362,6 +374,13 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                               : 'Download'),
                                       isActive: isDownloaded,
                                       onTap: () async {
+                                        if (!await requireAuthentication(
+                                          btnCtx,
+                                          featureName: 'Save Music',
+                                          guestMode: widget.guestMode,
+                                        )) {
+                                          return;
+                                        }
                                         if (!isDownloaded && !isDownloading) {
                                           await widget.controller.downloadSong(
                                             currentSong,

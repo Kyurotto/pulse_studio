@@ -27,7 +27,7 @@ class AuthGate extends StatelessWidget {
         }
         final user = snapshot.data ?? AuthService.instance.currentUser;
         if (user == null) {
-          return const AuthView();
+          return const MusicDashboardView(guestMode: true);
         }
         return StreamBuilder<bool>(
           stream: AuthService.instance.lockChanges,
@@ -36,12 +36,12 @@ class AuthGate extends StatelessWidget {
             final isLocked =
                 lockSnapshot.data ?? AuthService.instance.isAppLocked;
             if (isLocked) {
-              // Reopening a locked session always returns to the "Welcome back"
-              // sign-in view (saved account + fingerprint sign-in) on every
-              // platform. BiometricLockView is kept for direct use/tests only.
-              return const AuthView();
+              // Reopening a locked session returns to the "Welcome back"
+              // sign-in view (saved account + fingerprint sign-in) with an
+              // option to continue as Guest.
+              return const AuthView(allowGuestContinue: true);
             }
-            return const MusicDashboardView();
+            return const MusicDashboardView(guestMode: false);
           },
         );
       },
@@ -264,8 +264,20 @@ class AuthView extends StatefulWidget {
   /// Optional test seams. Production uses the app-wide singletons.
   final SavedCredentialStore? credentialStore;
   final BiometricAuthService? biometricService;
+  final bool initialRegisterMode;
+  final String? promptMessage;
+  final bool popOnSuccess;
+  final bool allowGuestContinue;
 
-  const AuthView({super.key, this.credentialStore, this.biometricService});
+  const AuthView({
+    super.key,
+    this.credentialStore,
+    this.biometricService,
+    this.initialRegisterMode = false,
+    this.promptMessage,
+    this.popOnSuccess = false,
+    this.allowGuestContinue = false,
+  });
 
   @override
   State<AuthView> createState() => _AuthViewState();
@@ -304,6 +316,7 @@ class _AuthViewState extends State<AuthView> {
   @override
   void initState() {
     super.initState();
+    _isRegistering = widget.initialRegisterMode;
     _credentials = widget.credentialStore ?? SavedCredentialStore.instance;
     _biometrics = widget.biometricService ?? BiometricAuthService.instance;
     _loadSavedAccounts();
@@ -529,6 +542,9 @@ class _AuthViewState extends State<AuthView> {
       try {
         TextInput.finishAutofillContext(shouldSave: true);
       } catch (_) {}
+      if (widget.popOnSuccess && mounted) {
+        Navigator.of(context).pop(true);
+      }
     } on FirebaseAuthException catch (error) {
       _showError(_friendlyError(error));
     } catch (error) {
@@ -663,6 +679,9 @@ class _AuthViewState extends State<AuthView> {
       try {
         TextInput.finishAutofillContext(shouldSave: true);
       } catch (_) {}
+      if (widget.popOnSuccess && mounted) {
+        Navigator.of(context).pop(true);
+      }
     } on FirebaseAuthException catch (error) {
       _showError(_friendlyError(error));
     } catch (error) {
@@ -983,6 +1002,17 @@ class _AuthViewState extends State<AuthView> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
+      appBar: widget.popOnSuccess
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              leading: IconButton(
+                tooltip: 'Back to Guest Dashboard',
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => Navigator.of(context).pop(false),
+              ),
+            )
+          : null,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -1033,6 +1063,43 @@ class _AuthViewState extends State<AuthView> {
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: AppTheme.textSecondary),
                       ),
+                      if (widget.promptMessage != null &&
+                          widget.promptMessage!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppTheme.primary.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 18,
+                                color: AppTheme.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  widget.promptMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppTheme.textPrimary,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
 
                       OverlayPortal(
@@ -1274,6 +1341,24 @@ class _AuthViewState extends State<AuthView> {
                           ),
                         ],
                       ),
+                      if (widget.allowGuestContinue) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: _isBusy
+                              ? null
+                              : () async {
+                                  await AuthService.instance.signOut();
+                                },
+                          child: const Text(
+                            'Continue as Guest',
+                            style: TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 24),
                       Text.rich(
                         TextSpan(

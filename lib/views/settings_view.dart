@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import '../auth/auth_guard.dart';
 import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../data/local_database.dart';
@@ -14,21 +15,25 @@ class SettingsView extends StatefulWidget {
     super.key,
     this.controller,
     this.openProfileEdit = false,
+    this.guestMode = false,
   });
 
   final MusicPlayerController? controller;
   final bool openProfileEdit;
+  final bool guestMode;
 
   static Future<void> show(
     BuildContext context, {
     MusicPlayerController? controller,
     bool openProfileEdit = false,
+    bool guestMode = false,
   }) {
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => SettingsView(
           controller: controller,
           openProfileEdit: openProfileEdit,
+          guestMode: guestMode,
         ),
       ),
     );
@@ -878,7 +883,7 @@ class _SettingsViewState extends State<SettingsView> {
           ],
         ),
         content: Text(
-          'Are you sure you want to log out of $displayName ($email)?\nYou will return to the sign-in screen.',
+          'Are you sure you want to log out of $displayName ($email)?\nYou will return to Guest Mode.',
           style: TextStyle(
             color: AppTheme.textSecondaryOf(dialogContext),
             height: 1.4,
@@ -1022,11 +1027,23 @@ class _SettingsViewState extends State<SettingsView> {
             _buildCategoryRow(
               icon: Icons.person_outline_rounded,
               title: 'Account',
-              subtitle: 'Username • Close account',
-              onTap: () => _openCategory(
-                'Account',
-                (ctx, setSub) => _buildAccountCategory(setSub),
-              ),
+              subtitle: widget.guestMode && !AuthService.instance.isAuthenticated
+                  ? 'Sign in to manage your account'
+                  : 'Username • Close account',
+              onTap: () async {
+                if (!await requireAuthentication(
+                  context,
+                  featureName: 'Account Settings',
+                  guestMode: widget.guestMode,
+                )) {
+                  return;
+                }
+                if (!mounted) return;
+                _openCategory(
+                  'Account',
+                  (ctx, setSub) => _buildAccountCategory(setSub),
+                );
+              },
             ),
 
             // 2. Content and display
