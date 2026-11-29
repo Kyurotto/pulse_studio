@@ -150,9 +150,9 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1795421935.1795678,
-    "seen": 1795446712.909574,
-    "ast_hash": "92cce63aac685a76edf782c68ae5b143",
+    "mtime": 1795935328.1341727,
+    "seen": 1795936780.1830282,
+    "ast_hash": "39630e4b843a7a5dca8cfaa0f4dc0dd6",
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "lib/views/auth_gate.dart": {
-    "mtime": 1795765580.5060709,
-    "seen": 1795766547.7850573,
-    "ast_hash": "44a0d7aea2a9278dd800c978a2c9a53f",
+    "mtime": 1795935387.0907974,
+    "seen": 1795936780.18988,
+    "ast_hash": "f2ede6f71aabe8e35185208e3cb93016",
     "semantic_hash": ""
   },
   "lib/views/discovery_playlist_page.dart": {
@@ -234,15 +234,15 @@
     "semantic_hash": ""
   },
   "lib/views/music_dashboard_view.dart": {
-    "mtime": 1795763662.2405775,
-    "seen": 1795764438.554516,
-    "ast_hash": "ae18a0279706f77151e4808be599d527",
+    "mtime": 1795937456.091477,
+    "seen": 1795937584.8876073,
+    "ast_hash": "49a3b526efcc1e09d2677aa7f47db4b0",
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1795421935.209206,
-    "seen": 1795446712.9143589,
-    "ast_hash": "9b993715ab8152468061c4c00eda1256",
+    "mtime": 1795935771.2747471,
+    "seen": 1795936780.1910748,
+    "ast_hash": "e3a32f2385fbe4dc630d12644c50267c",
     "semantic_hash": ""
   },
   "lib/widgets/album_card.dart": {
@@ -270,15 +270,15 @@
     "semantic_hash": ""
   },
   "lib/widgets/right_panel.dart": {
-    "mtime": 1795711398.934036,
-    "seen": 1795712694.2816775,
-    "ast_hash": "ad31c14811e9f246036da0f9142fe771",
+    "mtime": 1795935782.4336078,
+    "seen": 1795936780.192422,
+    "ast_hash": "10af30f751dda072bd28ab2318077010",
     "semantic_hash": ""
   },
   "lib/widgets/sidebar_nav.dart": {
-    "mtime": 1795173253.9133182,
-    "seen": 1795174852.5901413,
-    "ast_hash": "f3bc874b47de00b28134cd04ffba21dd",
+    "mtime": 1795935624.0772686,
+    "seen": 1795936780.1924248,
+    "ast_hash": "6d42afb079232259f5f6e296f155b77a",
     "semantic_hash": ""
   },
   "lib/widgets/song_artwork_widget.dart": {
@@ -294,9 +294,9 @@
     "semantic_hash": ""
   },
   "lib/widgets/spotify_lyrics_sheet.dart": {
-    "mtime": 1795711398.938126,
-    "seen": 1795712694.2838264,
-    "ast_hash": "252cc141c4deebcfe64bab955701ba2a",
+    "mtime": 1795935793.3426044,
+    "seen": 1795936780.1931176,
+    "ast_hash": "664b4fa64165824dde5bc4ec595435b6",
     "semantic_hash": ""
   },
   "lib/widgets/track_list_view.dart": {
@@ -462,8 +462,8 @@
     "semantic_hash": "3c5c50588ce1c1e8430ea645e2db73fb"
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1795766486.9894156,
-    "seen": 1795766547.8555768,
+    "mtime": 1795937718.2405972,
+    "seen": 1795937869.713384,
     "ast_hash": "c5102042669e2f93eabdb7046001c67c",
     "semantic_hash": ""
   },
@@ -2004,9 +2004,9 @@
     "semantic_hash": ""
   },
   "lib/widgets/desktop_library_sidebar.dart": {
-    "mtime": 1795173253.9024112,
-    "seen": 1795174852.5901194,
-    "ast_hash": "6ca77cc1894b10a8c6691c7edd25c4c5",
+    "mtime": 1795937580.065379,
+    "seen": 1795937584.890117,
+    "ast_hash": "84c4ffbde10bcaf29d4afa03097868b1",
     "semantic_hash": ""
   },
   "test/desktop_library_sidebar_test.dart": {
@@ -3009,6 +3009,18 @@
     "mtime": 1795766341.011739,
     "seen": 1795766547.8559499,
     "ast_hash": "2083a97f75026b75845e4322c193b6f4",
+    "semantic_hash": ""
+  },
+  "lib/auth/auth_guard.dart": {
+    "mtime": 1795935428.8426023,
+    "seen": 1795936780.1830235,
+    "ast_hash": "1c044b3e0e514b837b964fff09ac2c2b",
+    "semantic_hash": ""
+  },
+  "test/guest_mode_dashboard_test.dart": {
+    "mtime": 1795937465.5310178,
+    "seen": 1795937584.9211526,
+    "ast_hash": "9c3f6fa2b37ba02bf593ab30999369ab",
     "semantic_hash": ""
   }
 }

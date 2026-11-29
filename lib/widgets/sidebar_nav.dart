@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
+import '../auth/auth_guard.dart';
 import '../auth/auth_service.dart';
 import '../views/accounts_view.dart';
 import '../views/listening_stats_view.dart';
@@ -16,6 +17,7 @@ class SidebarNav extends StatelessWidget {
   final VoidCallback? onImportSpotify;
   final String? selectedPlaylistId;
   final bool isDrawer;
+  final bool guestMode;
 
   const SidebarNav({
     super.key,
@@ -26,6 +28,7 @@ class SidebarNav extends StatelessWidget {
     this.onImportSpotify,
     this.selectedPlaylistId,
     this.isDrawer = false,
+    this.guestMode = false,
   });
 
   /// Pushes an account screen from either the desktop sidebar or the mobile
@@ -38,12 +41,32 @@ class SidebarNav extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  Future<void> _openProtectedPage(
+    BuildContext context, {
+    required String featureName,
+    required Widget page,
+  }) async {
+    final scaffold = Scaffold.maybeOf(context);
+    if (scaffold != null && scaffold.isDrawerOpen) {
+      scaffold.closeDrawer();
+    }
+    if (!await requireAuthentication(
+      context,
+      featureName: featureName,
+      guestMode: guestMode,
+    )) {
+      return;
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   void _openSettings(BuildContext context) {
     final scaffold = Scaffold.maybeOf(context);
     if (scaffold != null && scaffold.isDrawerOpen) {
       scaffold.closeDrawer();
     }
-    SettingsView.show(context, controller: controller);
+    SettingsView.show(context, controller: controller, guestMode: guestMode);
   }
 
   void _showUpdatesSheet(BuildContext context) {
@@ -190,6 +213,7 @@ class SidebarNav extends StatelessWidget {
   }
 
   String _getUserDisplayName() {
+    if (guestMode) return 'Guest';
     final name = AuthService.instance.userDisplayName.trim();
     if (name.isNotEmpty && name != 'Guest') {
       return name;
@@ -252,7 +276,13 @@ class SidebarNav extends StatelessWidget {
                     InkWell(
                       borderRadius:
                           const BorderRadius.vertical(top: Radius.circular(16)),
-                      onTap: () => _openPage(context, const ProfileView()),
+                      onTap: () => guestMode
+                          ? _openProtectedPage(
+                              context,
+                              featureName: 'Account Profile',
+                              page: const ProfileView(),
+                            )
+                          : _openPage(context, const ProfileView()),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Row(
@@ -293,7 +323,9 @@ class SidebarNav extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'View profile',
+                                    guestMode
+                                        ? 'Guest Mode • Sign in'
+                                        : 'View profile',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w400,
@@ -315,12 +347,22 @@ class SidebarNav extends StatelessWidget {
                       thickness: 1,
                     ),
 
-                    // Bottom: + Add account
+                    // Bottom: + Add account (or Sign in / Register in Guest Mode)
                     InkWell(
                       borderRadius: const BorderRadius.vertical(
                         bottom: Radius.circular(16),
                       ),
-                      onTap: () => _openPage(context, const AccountsView()),
+                      onTap: () {
+                        if (guestMode) {
+                          final scaffold = Scaffold.maybeOf(context);
+                          if (scaffold != null && scaffold.isDrawerOpen) {
+                            scaffold.closeDrawer();
+                          }
+                          openAuthFlow(context, register: true);
+                        } else {
+                          _openPage(context, const AccountsView());
+                        }
+                      },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -339,7 +381,7 @@ class SidebarNav extends StatelessWidget {
                               ),
                               alignment: Alignment.center,
                               child: Icon(
-                                Icons.add,
+                                guestMode ? Icons.login_rounded : Icons.add,
                                 color: AppTheme.textPrimaryOf(context),
                                 size: 20,
                               ),
@@ -347,7 +389,9 @@ class SidebarNav extends StatelessWidget {
                             const SizedBox(width: 14),
                             Expanded(
                               child: Text(
-                                'Add account',
+                                guestMode
+                                    ? 'Sign in / Register'
+                                    : 'Add account',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w500,
@@ -373,9 +417,10 @@ class SidebarNav extends StatelessWidget {
                   color: AppTheme.textPrimaryOf(context),
                 ),
                 label: 'Listening stats',
-                onTap: () => _openPage(
+                onTap: () => _openProtectedPage(
                   context,
-                  ListeningStatsView(controller: controller),
+                  featureName: 'Listening Stats',
+                  page: ListeningStatsView(controller: controller),
                 ),
               ),
 
@@ -383,9 +428,10 @@ class SidebarNav extends StatelessWidget {
                 context: context,
                 icon: Icons.history_rounded,
                 label: 'Recents',
-                onTap: () => _openPage(
+                onTap: () => _openProtectedPage(
                   context,
-                  RecentsView(controller: controller),
+                  featureName: 'Listening History',
+                  page: RecentsView(controller: controller),
                 ),
               ),
 
