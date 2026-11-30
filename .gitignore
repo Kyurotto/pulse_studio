@@ -49,3 +49,7 @@ app.*.map.json
 *.db-journal
 *.db-wal
 *.db-shm
+/node_modules/
+/package.json
+/package-lock.json
+/google_oauth.local.json
