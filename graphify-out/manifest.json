@@ -90,10 +90,10 @@
     "semantic_hash": "f6c34a713838b5764d4cc64fc3d2ddf3"
   },
   "android/app/google-services.json": {
-    "mtime": 1790610054.5938146,
-    "seen": 1792830995.6328044,
-    "ast_hash": "92088c40983eec57a035899835f21a25",
-    "semantic_hash": "92088c40983eec57a035899835f21a25"
+    "mtime": 1795949443.191766,
+    "seen": 1795953424.3640084,
+    "ast_hash": "0b1be71919dd0151620416fb8b0ae198",
+    "semantic_hash": ""
   },
   "android/app/src/main/kotlin/com/example/music/MainActivity.kt": {
     "mtime": 1795062773.0799403,
@@ -150,9 +150,9 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1795938680.7627501,
-    "seen": 1795938736.776387,
-    "ast_hash": "39630e4b843a7a5dca8cfaa0f4dc0dd6",
+    "mtime": 1795940540.243151,
+    "seen": 1795953424.3677902,
+    "ast_hash": "12d033ed9bc76cb5f981bb54f6b8fdea",
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "lib/views/auth_gate.dart": {
-    "mtime": 1795938680.7643805,
-    "seen": 1795938736.7887928,
-    "ast_hash": "f2ede6f71aabe8e35185208e3cb93016",
+    "mtime": 1795942931.1917512,
+    "seen": 1795953424.3784785,
+    "ast_hash": "735e795facc9e8fbde65fcc68d4920c7",
     "semantic_hash": ""
   },
   "lib/views/discovery_playlist_page.dart": {
@@ -234,14 +234,14 @@
     "semantic_hash": ""
   },
   "lib/views/music_dashboard_view.dart": {
-    "mtime": 1795938680.7672167,
-    "seen": 1795938736.7899218,
+    "mtime": 1795938850.2133195,
+    "seen": 1795953424.3798153,
     "ast_hash": "49a3b526efcc1e09d2677aa7f47db4b0",
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1795938680.7700386,
-    "seen": 1795938736.7907891,
+    "mtime": 1795938850.217332,
+    "seen": 1795953424.3807795,
     "ast_hash": "e3a32f2385fbe4dc630d12644c50267c",
     "semantic_hash": ""
   },
@@ -270,14 +270,14 @@
     "semantic_hash": ""
   },
   "lib/widgets/right_panel.dart": {
-    "mtime": 1795938680.773247,
-    "seen": 1795938736.7929194,
+    "mtime": 1795938850.2213364,
+    "seen": 1795953424.3829007,
     "ast_hash": "10af30f751dda072bd28ab2318077010",
     "semantic_hash": ""
   },
   "lib/widgets/sidebar_nav.dart": {
-    "mtime": 1795938680.7751832,
-    "seen": 1795938736.7929244,
+    "mtime": 1795938850.222334,
+    "seen": 1795953424.3829067,
     "ast_hash": "6d42afb079232259f5f6e296f155b77a",
     "semantic_hash": ""
   },
@@ -294,8 +294,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/spotify_lyrics_sheet.dart": {
-    "mtime": 1795938680.776225,
-    "seen": 1795938736.794284,
+    "mtime": 1795938850.224335,
+    "seen": 1795953424.3842971,
     "ast_hash": "664b4fa64165824dde5bc4ec595435b6",
     "semantic_hash": ""
   },
@@ -336,9 +336,9 @@
     "semantic_hash": "ffa1a7c0a2ad45a2c14a921596516ff8"
   },
   "macos/Flutter/GeneratedPluginRegistrant.swift": {
-    "mtime": 1795763671.2007098,
-    "seen": 1795764438.5583751,
-    "ast_hash": "e8354b2ea84d3dd074cb52c9979d1cfb",
+    "mtime": 1795940473.1895726,
+    "seen": 1795953424.3864312,
+    "ast_hash": "e5b27c5c7a96dbce06d497213ccba14d",
     "semantic_hash": ""
   },
   "macos/RunnerTests/RunnerTests.swift": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "test/auth_view_test.dart": {
-    "mtime": 1795173253.9524128,
-    "seen": 1795174852.5952709,
-    "ast_hash": "38b1c622b8e8985fd075681d5f7f2030",
+    "mtime": 1795940586.1130552,
+    "seen": 1795953424.4204545,
+    "ast_hash": "78369a41daa46d962570f17a01160bda",
     "semantic_hash": ""
   },
   "test/dashboard_overflow_test.dart": {
@@ -462,9 +462,9 @@
     "semantic_hash": "3c5c50588ce1c1e8430ea645e2db73fb"
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1795937718.2405972,
-    "seen": 1795938117.1616626,
-    "ast_hash": "c5102042669e2f93eabdb7046001c67c",
+    "mtime": 1795938985.41356,
+    "seen": 1795953424.4377863,
+    "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1795763662.258785,
-    "seen": 1795764438.6190844,
-    "ast_hash": "4bdb73f17980a8ac44ed3ea2e8b63a52",
+    "mtime": 1795940453.1389346,
+    "seen": 1795953424.5012705,
+    "ast_hash": "d22b69394497ee8530cfb155bbf6fc00",
     "semantic_hash": ""
   },
   "web/index.html": {
@@ -2004,8 +2004,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/desktop_library_sidebar.dart": {
-    "mtime": 1795938680.771101,
-    "seen": 1795938736.791655,
+    "mtime": 1795938850.2193353,
+    "seen": 1795953424.381687,
     "ast_hash": "84c4ffbde10bcaf29d4afa03097868b1",
     "semantic_hash": ""
   },
@@ -3012,15 +3012,21 @@
     "semantic_hash": ""
   },
   "lib/auth/auth_guard.dart": {
-    "mtime": 1795938680.760459,
-    "seen": 1795938736.7763689,
+    "mtime": 1795938850.206308,
+    "seen": 1795953424.3677814,
     "ast_hash": "29f738fe438b896570b7375f129cb33a",
     "semantic_hash": ""
   },
   "test/guest_mode_dashboard_test.dart": {
-    "mtime": 1795938680.7782352,
-    "seen": 1795938736.8326116,
+    "mtime": 1795938850.2253325,
+    "seen": 1795953424.4249334,
     "ast_hash": "8cfda86a454fa9cedbeac97ef889ab44",
+    "semantic_hash": ""
+  },
+  "android/app/google-services (1).json": {
+    "mtime": 1795951787.672014,
+    "seen": 1795953424.364,
+    "ast_hash": "0b1be71919dd0151620416fb8b0ae198",
     "semantic_hash": ""
   }
 }

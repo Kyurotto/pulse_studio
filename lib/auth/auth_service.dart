@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../data/local_database.dart';
 import '../services/audio_capabilities.dart';
 import '../services/biometric_auth_service.dart';
@@ -84,6 +85,17 @@ class AuthService {
   bool _listenerStarted = false;
   bool _isInitialized = false;
 
+  /// Web OAuth client ID for Google Sign-In. Optional when
+  /// `android/app/google-services.json` already contains a web client
+  /// (`client_type: 3`); pass it with
+  /// `--dart-define=GOOGLE_SERVER_CLIENT_ID=...` otherwise.
+  static const String _googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
+
+  /// `GoogleSignIn.initialize` must run exactly once per process.
+  Future<void>? _googleInitFuture;
+
   bool get isAppLocked => _isAppLocked;
   Stream<bool> get lockChanges => _lockController.stream;
 
@@ -104,7 +116,7 @@ class AuthService {
   /// own `await` is still using its `BuildContext`, which trips
   /// `'_dependents.isEmpty'` in framework.dart. The explicit sign-in method
   /// emits exactly one mirrored `LocalUser` when it finishes instead.
-  final bool _socialSignInInProgress = false;
+  bool _socialSignInInProgress = false;
 
   void _emitAuth(Object? user) {
     _currentUser = user;
@@ -257,6 +269,62 @@ class AuthService {
     if (id.isEmpty) return false;
     if (LocalDatabase.guestUserIds.contains(id)) return false;
     return int.tryParse(id) != null;
+  }
+
+  bool _isGoogleAccount(Map<String, Object?> userRow) =>
+      (userRow['auth_provider'] as String? ?? '').toLowerCase() == 'google';
+
+  Future<void> _ensureGoogleInitialized() {
+    return _googleInitFuture ??= GoogleSignIn.instance
+        .initialize(
+          serverClientId: _googleServerClientId.isEmpty
+              ? null
+              : _googleServerClientId,
+        )
+        .catchError((Object error) {
+          // Let the next tap retry after a transient platform failure.
+          _googleInitFuture = null;
+          throw error;
+        });
+  }
+
+  /// Reuses the sign-in screen's existing error mapping by translating the
+  /// plugin's exception codes into FirebaseAuthException codes.
+  FirebaseAuthException _googleSignInError(GoogleSignInException error) {
+    switch (error.code) {
+      case GoogleSignInExceptionCode.canceled:
+        return FirebaseAuthException(
+          code: 'login-cancelled',
+          message: 'Google sign-in was cancelled.',
+        );
+      case GoogleSignInExceptionCode.clientConfigurationError:
+      case GoogleSignInExceptionCode.providerConfigurationError:
+        return FirebaseAuthException(
+          code: 'app-not-authorized',
+          message:
+              'Google Sign-In is not configured for this build. Check the '
+              'SHA-1 and OAuth client in Firebase.',
+        );
+      case GoogleSignInExceptionCode.uiUnavailable:
+        return FirebaseAuthException(
+          code: 'operation-not-allowed',
+          message:
+              'Google Sign-In is unavailable right now. Please try again.',
+        );
+      default:
+        return FirebaseAuthException(
+          code: 'unknown',
+          message:
+              error.description ?? 'Google sign-in failed. Please try again.',
+        );
+    }
+  }
+
+  Future<void> _googleSignOutQuietly() async {
+    if (_googleInitFuture == null) return;
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
   }
 
   /// Creates + signs in a local-only SQLite account. No Firebase involved,
@@ -464,6 +532,7 @@ class AuthService {
   Future<void> _loginAsLocalUser(
     Map<String, Object?> userData, {
     bool persistSession = true,
+    String provider = 'password',
   }) async {
     _isAppLocked = false;
     if (!_lockController.isClosed) _lockController.add(false);
@@ -493,7 +562,7 @@ class AuthService {
       email: localUser.email,
       displayName: localUser.displayName,
       photoUrl: localUser.photoUrl,
-      provider: 'password',
+      provider: provider,
     ).catchError((_) {});
   }
 
@@ -800,6 +869,103 @@ class AuthService {
     }
   }
 
+  /// Signs in with Google on Android and exchanges the Google ID token for a
+  /// Firebase session. The account is mirrored into SQLite exactly like
+  /// [signInWithEmail], so offline restore, roles, and playlists keep working.
+  ///
+  /// An existing password account with the same email is never linked
+  /// implicitly: the user is asked to sign in with the password first.
+  Future<void> signInWithGoogle({bool persistSession = true}) async {
+    final auth = _auth;
+    if (auth == null) {
+      throw FirebaseAuthException(
+        code: 'configuration-not-found',
+        message:
+            'Google sign-in needs Firebase. Check your connection and try again.',
+      );
+    }
+
+    final GoogleSignInAccount googleUser;
+    try {
+      await _ensureGoogleInitialized();
+      googleUser = await GoogleSignIn.instance.authenticate();
+    } on GoogleSignInException catch (error) {
+      throw _googleSignInError(error);
+    }
+
+    final idToken = googleUser.authentication.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      await _googleSignOutQuietly();
+      throw FirebaseAuthException(
+        code: 'app-not-authorized',
+        message:
+            'Google did not return an ID token. Add a web OAuth client to '
+            'google-services.json and try again.',
+      );
+    }
+
+    final email = googleUser.email.trim().toLowerCase();
+    final existing = await LocalDatabase.instance.getUserByEmail(email);
+    if (existing != null && !_isGoogleAccount(existing)) {
+      await _googleSignOutQuietly();
+      throw FirebaseAuthException(
+        code: 'account-exists-with-different-credential',
+        message:
+            'An account with this email already exists. Sign in with your '
+            'email and password first.',
+      );
+    }
+
+    _socialSignInInProgress = true;
+    try {
+      final credential = GoogleAuthProvider.credential(idToken: idToken);
+      final result = await auth
+          .signInWithCredential(credential)
+          .timeout(const Duration(seconds: 10));
+      final user = result.user;
+      if (user == null) {
+        throw FirebaseAuthException(
+          code: 'unknown',
+          message: 'Google sign-in did not return a user.',
+        );
+      }
+
+      final resolvedEmail = (user.email ?? email).trim().toLowerCase();
+      final rawName = (user.displayName ?? googleUser.displayName ?? '').trim();
+      await LocalDatabase.instance.saveUser(
+        id: user.uid,
+        email: resolvedEmail,
+        displayName: rawName.isNotEmpty
+            ? rawName
+            : resolvedEmail.split('@').first,
+        photoUrl: user.photoURL ?? googleUser.photoUrl,
+        role: 'user',
+        authProvider: 'google',
+      );
+
+      final row = await LocalDatabase.instance.getUserById(user.uid);
+      if (row != null) {
+        await _loginAsLocalUser(
+          row,
+          persistSession: persistSession,
+          provider: 'google',
+        );
+      }
+    } on FirebaseAuthException {
+      // A rejected credential must not leave a half-finished Google session.
+      await _googleSignOutQuietly();
+      rethrow;
+    } on TimeoutException {
+      throw FirebaseAuthException(
+        code: 'network-request-failed',
+        message:
+            'Request timed out. Please check your connection and try again.',
+      );
+    } finally {
+      _socialSignInInProgress = false;
+    }
+  }
+
   /// Signs in with the password stored in the device's secure credential
   /// storage after a successful fingerprint check.
   ///
@@ -1014,6 +1180,9 @@ class AuthService {
     } catch (e) {
       debugPrint('[AuthService] signOut: $e');
     }
+    // Clear the Google session too so the next sign-in shows the account
+    // picker instead of silently reusing the previous Google account.
+    await _googleSignOutQuietly();
     return localSessionCleared;
   }
 
