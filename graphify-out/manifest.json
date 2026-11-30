@@ -72,14 +72,14 @@
     "semantic_hash": ""
   },
   ".vscode/launch.json": {
-    "mtime": 1796025854.446679,
-    "seen": 1796027348.9380786,
-    "ast_hash": "cfeb0052d38ced89da7533b5d381f246",
+    "mtime": 1796040274.9640605,
+    "seen": 1796040339.3872523,
+    "ast_hash": "10456141e0916f3619099f7862831b3a",
     "semantic_hash": ""
   },
   ".vscode/settings.json": {
-    "mtime": 1796025862.4601626,
-    "seen": 1796027348.9380877,
+    "mtime": 1796040274.9650593,
+    "seen": 1796040339.3872566,
     "ast_hash": "ef4c4a779e929dd46d573f5c83e8b6a3",
     "semantic_hash": ""
   },
@@ -90,9 +90,9 @@
     "semantic_hash": "f6c34a713838b5764d4cc64fc3d2ddf3"
   },
   "android/app/google-services.json": {
-    "mtime": 1795949443.191766,
-    "seen": 1795953424.3640084,
-    "ast_hash": "0b1be71919dd0151620416fb8b0ae198",
+    "mtime": 1796039800.625461,
+    "seen": 1796040339.3874364,
+    "ast_hash": "872c17aa0fd85a9b571e7fa23b0ed7b2",
     "semantic_hash": ""
   },
   "android/app/src/main/kotlin/com/example/music/MainActivity.kt": {
@@ -150,8 +150,8 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1796038491.3764386,
-    "seen": 1796038608.5474606,
+    "mtime": 1796040293.3753448,
+    "seen": 1796040339.3893685,
     "ast_hash": "bb3d52d3ac6b4d39c54e8c4dd7a5c41d",
     "semantic_hash": ""
   },
@@ -168,8 +168,8 @@
     "semantic_hash": ""
   },
   "lib/main.dart": {
-    "mtime": 1796018483.0127509,
-    "seen": 1796022810.8211632,
+    "mtime": 1796040275.231161,
+    "seen": 1796040339.3906243,
     "ast_hash": "cb561529bbe65f4dd68df303f8a40e7f",
     "semantic_hash": ""
   },
@@ -216,8 +216,8 @@
     "semantic_hash": ""
   },
   "lib/views/auth_gate.dart": {
-    "mtime": 1796038513.918256,
-    "seen": 1796038608.5553138,
+    "mtime": 1796040293.377414,
+    "seen": 1796040339.3953207,
     "ast_hash": "3077ca8d6a124672a98b885ac4b07c65",
     "semantic_hash": ""
   },
@@ -336,9 +336,9 @@
     "semantic_hash": "ffa1a7c0a2ad45a2c14a921596516ff8"
   },
   "macos/Flutter/GeneratedPluginRegistrant.swift": {
-    "mtime": 1795940473.1895726,
-    "seen": 1795953424.3864312,
-    "ast_hash": "e5b27c5c7a96dbce06d497213ccba14d",
+    "mtime": 1796040181.998957,
+    "seen": 1796040339.4002414,
+    "ast_hash": "33afba693eed5f011eb491c7ae2ef38a",
     "semantic_hash": ""
   },
   "macos/RunnerTests/RunnerTests.swift": {
@@ -396,8 +396,8 @@
     "semantic_hash": ""
   },
   "test/auth_view_test.dart": {
-    "mtime": 1796038513.942401,
-    "seen": 1796038608.5926516,
+    "mtime": 1796040293.3796098,
+    "seen": 1796040339.4172037,
     "ast_hash": "4ca5ca31bbb1b059b2ca45b92fae5cb3",
     "semantic_hash": ""
   },
@@ -462,8 +462,8 @@
     "semantic_hash": "3c5c50588ce1c1e8430ea645e2db73fb"
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796038535.5737329,
-    "seen": 1796038608.6063771,
+    "mtime": 1796039199.6963632,
+    "seen": 1796040339.4253962,
     "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
     "semantic_hash": ""
   },
@@ -1398,8 +1398,8 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796029522.2662299,
-    "seen": 1796033656.4236753,
+    "mtime": 1796040274.9670591,
+    "seen": 1796040339.4504335,
     "ast_hash": "1b675b41d5b66ae629fc0b99c1da6be6",
     "semantic_hash": ""
   },
@@ -1434,8 +1434,8 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1796035975.7454178,
-    "seen": 1796038608.6548471,
+    "mtime": 1796039800.748655,
+    "seen": 1796040339.454261,
     "ast_hash": "d22b69394497ee8530cfb155bbf6fc00",
     "semantic_hash": ""
   },
@@ -1986,14 +1986,14 @@
     "semantic_hash": ""
   },
   "lib/auth/saved_credential_store.dart": {
-    "mtime": 1796015146.0116124,
-    "seen": 1796015508.5413399,
+    "mtime": 1796040275.2286432,
+    "seen": 1796040339.389552,
     "ast_hash": "b5165c4c6d1409c98c01e2145205ffcd",
     "semantic_hash": ""
   },
   "test/auth_gate_saved_account_test.dart": {
-    "mtime": 1796015434.1653807,
-    "seen": 1796015508.5935967,
+    "mtime": 1796040275.3267095,
+    "seen": 1796040339.4171999,
     "ast_hash": "05655eb4bb1dfc80acbf2788c4649a88",
     "semantic_hash": ""
   },
@@ -3024,44 +3024,44 @@
     "semantic_hash": ""
   },
   "android/app/google-services (1).json": {
-    "mtime": 1795951787.672014,
-    "seen": 1795953424.364,
-    "ast_hash": "0b1be71919dd0151620416fb8b0ae198",
+    "mtime": 1796039800.6242468,
+    "seen": 1796040339.3874333,
+    "ast_hash": "872c17aa0fd85a9b571e7fa23b0ed7b2",
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_io.dart": {
-    "mtime": 1796031314.7123024,
-    "seen": 1796033655.980621,
+    "mtime": 1796040275.2194083,
+    "seen": 1796040339.3893723,
     "ast_hash": "6ab0f70e2ccdc4dffc9ae3f79ba09057",
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_stub.dart": {
-    "mtime": 1796031287.5960858,
-    "seen": 1796033655.980628,
+    "mtime": 1796040275.2264054,
+    "seen": 1796040339.389376,
     "ast_hash": "7ddec5cb1727d757ca25a9c94793070f",
     "semantic_hash": ""
   },
   "test/google_desktop_sign_in_test.dart": {
-    "mtime": 1796031287.606086,
-    "seen": 1796033656.260536,
+    "mtime": 1796040275.3417506,
+    "seen": 1796040339.4192536,
     "ast_hash": "f5704ee3b8049e50494996f316b8160a",
     "semantic_hash": ""
   },
   "lib/firebase_web_options.dart": {
-    "mtime": 1796022156.2376077,
-    "seen": 1796022810.8211358,
+    "mtime": 1796040275.2286432,
+    "seen": 1796040339.3906212,
     "ast_hash": "bbdc588997d04a9987b04b5ec6ac7a1e",
     "semantic_hash": ""
   },
   "test/firebase_web_options_test.dart": {
-    "mtime": 1796018483.315088,
-    "seen": 1796022810.9249425,
+    "mtime": 1796040275.3312283,
+    "seen": 1796040339.418747,
     "ast_hash": "4b48477230f565f87396b050dd62f914",
     "semantic_hash": ""
   },
   "assets/images/google_g_logo.png": {
-    "mtime": 1796035963.25466,
-    "seen": 1796038608.6579282,
+    "mtime": 1796040274.9685664,
+    "seen": 1796040339.4561944,
     "ast_hash": "2bbfebc5c3db0d7a97b8cf8fe25cc8c8",
     "semantic_hash": ""
   }
