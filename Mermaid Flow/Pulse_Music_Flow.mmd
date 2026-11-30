@@ -1,0 +1,66 @@
+---
+references:
+  - "File: /lib/auth/auth_service.dart"
+  - "File: /lib/auth/google_desktop_sign_in_io.dart"
+  - "File: /lib/auth/google_desktop_sign_in_stub.dart"
+  - "File: /lib/auth/saved_credential_store.dart"
+  - "File: /lib/firebase_web_options.dart"
+  - "File: /lib/main.dart"
+  - "File: /lib/views/auth_gate.dart"
+  - "File: /test/auth_gate_saved_account_test.dart"
+  - "File: /test/auth_view_test.dart"
+  - "File: /test/firebase_web_options_test.dart"
+  - "File: /test/google_desktop_sign_in_test.dart"
+  - "File: /windows/flutter/generated_plugin_registrant.cc"
+generationTime: 2026-11-30T11:37:09.166Z
+---
+flowchart TD
+    A["Application start"] --> B["Platform setup: audio, SQLite, and Windows plugins"]
+    B --> C["Initialize local database, theme, and services"]
+    C --> D{"Web platform?"}
+    D -->|Yes| E["Build Firebase web options from environment"]
+    E --> F{"Required options available?"}
+    F -->|Yes| G["Initialize Firebase"]
+    F -->|No| H["Log configuration issue; continue with local auth"]
+    D -->|No| G
+    G --> I["Firebase initialization failure falls back to local auth"]
+    H --> J["Run app with AuthGate"]
+    I --> J
+    G --> J
+
+    J --> K["AuthService restores local session or listens to Firebase auth changes"]
+    K --> L{"User signed in?"}
+    L -->|No| M["Show guest dashboard and AuthView"]
+    L -->|Yes| N{"Session locked?"}
+    N -->|Yes| O["Show locked sign-in view"]
+    N -->|No| P["Show signed-in music dashboard"]
+
+    M --> Q{"Authentication action"}
+    O --> Q
+    Q -->|Email and password| R["Register or sign in through Firebase when available"]
+    R --> S{"Firebase unavailable?"}
+    S -->|Yes| T["Verify or create local account in SQLite"]
+    S -->|No| U["Mirror user and session to SQLite; sync to Firestore best-effort"]
+    T --> U
+
+    Q -->|Google| V{"Platform"}
+    V -->|Android| W["Google Sign-In plugin returns credential"]
+    V -->|Web| X["Firebase Google popup returns user"]
+    V -->|Windows| Y["Desktop OAuth uses loopback callback, state, and PKCE"]
+    Y --> Z["Exchange code; verify profile and email"]
+    W --> AA["Save or restore LocalUser and session"]
+    X --> AA
+    Z --> AA
+
+    Q -->|Saved account| AB["Load remembered accounts and secure saved credentials"]
+    AB --> AC{"Biometric verification succeeds?"}
+    AC -->|Yes| AD["Sign in with saved password or restore eligible local account"]
+    AC -->|No| AE["Show error; allow password sign-in"]
+    AD --> AA
+    AA --> AF["Remember-me choice updates secure storage and remembered-account list"]
+
+    Q -->|Sign out or continue as guest| AG["Clear active session and Firebase/Google sessions"]
+
+    AH["Tests: auth UI, saved-account and biometric flows, web options, desktop OAuth"] -.-> J
+    AI["Desktop OAuth tests cover PKCE, callback state, cancellation, and profile verification"] -.-> Y
+    AJ["Windows plugin registrant registers platform plugins including FirebaseCore, CloudFirestore, and FirebaseAuth"] -.-> B
