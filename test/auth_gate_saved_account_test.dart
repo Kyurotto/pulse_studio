@@ -268,6 +268,71 @@ void main() {
   });
 
   testWidgets(
+    'newly created account is saved and appears in the saved accounts menu',
+    (tester) async {
+      useDesktopPlatform();
+      tester.view.physicalSize = const Size(900, 1500);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const newEmail = 'new.account@example.com';
+      const newPassword = 'NewSecret123';
+      credentials.values.clear();
+      await tester.runAsync(
+        () => LocalDatabase.instance.removeRememberedAccount(email),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: AuthView(
+            key: UniqueKey(),
+            initialRegisterMode: true,
+            credentialStore: credentials,
+            biometricService: biometrics,
+          ),
+        ),
+      );
+      await settlePlatformWork(tester);
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), newEmail);
+      await tester.enterText(fields.at(1), newPassword);
+      await tester.enterText(fields.at(2), newPassword);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+      await pumpUntil(
+        tester,
+        () => AuthService.instance.userEmail == newEmail,
+        description: 'new account registration',
+      );
+      await settlePlatformWork(tester);
+
+      final remembered = await tester.runAsync(
+        () => LocalDatabase.instance.getRememberedAccounts(),
+      );
+      expect(
+        remembered!.any(
+          (row) => (row['email'] as String?)?.toLowerCase() == newEmail,
+        ),
+        isTrue,
+      );
+      expect(
+        await tester.runAsync(() => credentials.readPassword(newEmail)),
+        newPassword,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Sign in'));
+      await tester.pumpAndSettle();
+      await waitForAndOpenSavedAccounts(tester);
+      expect(find.text(newEmail), findsNWidgets(2));
+      expect(find.text('********'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'signing in with Remember me saves the account and enables fingerprint for the next login',
     (tester) async {
       useDesktopPlatform();
@@ -431,6 +496,55 @@ void main() {
         () => biometrics.isBiometricUnlockEnabled('2'),
       );
       expect(enabled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Google account with no password signs in with fingerprint',
+    (tester) async {
+      useDesktopPlatform();
+      tester.view.physicalSize = const Size(900, 1500);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      // Google accounts never have an app password. They are remembered by
+      // email/name and restored from SQLite after the biometric check.
+      const googleEmail = 'gmail.user@gmail.com';
+      await tester.runAsync(() async {
+        credentials.values.clear();
+        await LocalDatabase.instance.saveUser(
+          id: 'google_uid_1',
+          email: googleEmail,
+          displayName: 'Gmail User',
+          authProvider: 'google',
+        );
+        await LocalDatabase.instance.saveRememberedAccount(
+          email: googleEmail,
+          displayName: 'Gmail User',
+        );
+      });
+
+      await tester.pumpWidget(buildAuthView());
+      await settlePlatformWork(tester);
+      await waitForAndOpenSavedAccounts(tester);
+
+      expect(find.text('Saved accounts'), findsOneWidget);
+      await tester.tap(find.text(googleEmail));
+      await pumpUntil(
+        tester,
+        () => AuthService.instance.currentUser != null,
+        description: 'Google fingerprint sign-in',
+      );
+      await settlePlatformWork(tester);
+
+      expect(AuthService.instance.currentUser, isA<LocalUser>());
+      expect(
+        (AuthService.instance.currentUser as LocalUser).id,
+        'google_uid_1',
+      );
     },
   );
 
