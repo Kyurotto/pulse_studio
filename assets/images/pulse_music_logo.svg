@@ -1,0 +1,32 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="background" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B2140"/>
+      <stop offset="1" stop-color="#090B16"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="80" y1="256" x2="432" y2="256" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A855F7"/>
+      <stop offset="0.5" stop-color="#22D3EE"/>
+      <stop offset="1" stop-color="#60A5FA"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#background)"/>
+  <circle cx="388" cy="116" r="72" fill="#22D3EE" opacity="0.08"/>
+  <circle cx="118" cy="412" r="96" fill="#A855F7" opacity="0.08"/>
+
+  <path d="M78 279H132L157 220L190 343L226 163L263 332L291 248L319 279H434"
+        stroke="url(#pulse)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+
+  <path d="M342 132V292" stroke="#F8FAFC" stroke-width="20" stroke-linecap="round"/>
+  <path d="M342 142L415 119V270" stroke="#F8FAFC" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="323" cy="315" rx="38" ry="28" transform="rotate(-18 323 315)" fill="#F8FAFC"/>
+  <ellipse cx="396" cy="293" rx="38" ry="28" transform="rotate(-18 396 293)" fill="#F8FAFC"/>
+</svg>
