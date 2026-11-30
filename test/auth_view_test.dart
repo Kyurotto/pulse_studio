@@ -170,14 +170,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
-    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.text('Continue with Google'), findsOneWidget);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
-    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.text('Continue with Google'), findsOneWidget);
     final createAccountButton = find.widgetWithText(
       TextButton,
       'Create account',
@@ -185,7 +183,7 @@ void main() {
     await tester.ensureVisible(createAccountButton);
     await tester.tap(createAccountButton);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(buildTestWidget());
@@ -219,9 +217,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    const googleLogo = ValueKey('google-sign-in-logo');
-    await tester.ensureVisible(find.byKey(googleLogo));
-    await tester.tap(find.byKey(googleLogo));
+    final googleSignInButton = find.text('Continue with Google');
+    await tester.ensureVisible(googleSignInButton);
+    await tester.tap(googleSignInButton);
     await tester.pump();
     await signInStarted.future;
 

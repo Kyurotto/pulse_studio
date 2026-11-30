@@ -150,8 +150,8 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1796031314.7052972,
-    "seen": 1796033655.980611,
+    "mtime": 1796038491.3764386,
+    "seen": 1796038608.5474606,
     "ast_hash": "bb3d52d3ac6b4d39c54e8c4dd7a5c41d",
     "semantic_hash": ""
   },
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "lib/views/auth_gate.dart": {
-    "mtime": 1796034294.234095,
-    "seen": 1796035943.6556692,
-    "ast_hash": "5070e68be60fbe395db4dcedc66ab626",
+    "mtime": 1796038513.918256,
+    "seen": 1796038608.5553138,
+    "ast_hash": "3077ca8d6a124672a98b885ac4b07c65",
     "semantic_hash": ""
   },
   "lib/views/discovery_playlist_page.dart": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "test/auth_view_test.dart": {
-    "mtime": 1796034298.462807,
-    "seen": 1796035943.7124066,
-    "ast_hash": "36a6d5095fa60a92398d47cfb1820321",
+    "mtime": 1796038513.942401,
+    "seen": 1796038608.5926516,
+    "ast_hash": "4ca5ca31bbb1b059b2ca45b92fae5cb3",
     "semantic_hash": ""
   },
   "test/dashboard_overflow_test.dart": {
@@ -462,9 +462,9 @@
     "semantic_hash": "3c5c50588ce1c1e8430ea645e2db73fb"
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796034642.4862177,
-    "seen": 1796035943.7316325,
-    "ast_hash": "c5102042669e2f93eabdb7046001c67c",
+    "mtime": 1796038535.5737329,
+    "seen": 1796038608.6063771,
+    "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1796034098.8200338,
-    "seen": 1796035943.8031516,
-    "ast_hash": "b580c610ce60b4f1737f6134f528ea7d",
+    "mtime": 1796035975.7454178,
+    "seen": 1796038608.6548471,
+    "ast_hash": "d22b69394497ee8530cfb155bbf6fc00",
     "semantic_hash": ""
   },
   "web/index.html": {
@@ -3057,6 +3057,12 @@
     "mtime": 1796018483.315088,
     "seen": 1796022810.9249425,
     "ast_hash": "4b48477230f565f87396b050dd62f914",
+    "semantic_hash": ""
+  },
+  "assets/images/google_g_logo.png": {
+    "mtime": 1796035963.25466,
+    "seen": 1796038608.6579282,
+    "ast_hash": "2bbfebc5c3db0d7a97b8cf8fe25cc8c8",
     "semantic_hash": ""
   }
 }

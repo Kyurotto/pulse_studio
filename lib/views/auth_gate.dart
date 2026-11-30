@@ -1478,7 +1478,7 @@ class _AuthViewState extends State<AuthView> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        OutlinedButton(
+                        OutlinedButton.icon(
                           onPressed: _isBusy ? null : _signInWithGoogle,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.textPrimary,
@@ -1491,22 +1491,24 @@ class _AuthViewState extends State<AuthView> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                           ),
-                          child: Container(
-                            width: 24,
-                            height: 24,
+                          icon: Container(
+                            width: 20,
+                            height: 20,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: Image.asset(
-                              'assets/images/google_g_logo.png',
-                              key: const ValueKey('google-sign-in-logo'),
-                              width: 18,
-                              height: 18,
-                              semanticLabel: 'Continue with Google',
+                            child: const Text(
+                              'G',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF4285F4),
+                              ),
                             ),
                           ),
+                          label: const Text('Continue with Google'),
                         ),
                       ],
                       const SizedBox(height: 16),
