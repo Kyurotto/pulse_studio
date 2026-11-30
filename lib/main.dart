@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'data/local_database.dart';
+import 'firebase_web_options.dart';
 import 'services/audio_capabilities.dart';
 import 'services/display_rate_service.dart';
 import 'services/radio_discovery_service.dart';
@@ -77,13 +78,23 @@ Future<void> main() async {
   try {
     await RadioDiscoveryService.instance.loadCachedRadios();
   } catch (_) {}
-  // Initialize Firebase on every platform so Google OAuth can
-  // return the real accurate profile. Guarded: local auth still works
-  // when Firebase options are missing (e.g. desktop without config).
+  // Initialize Firebase on every platform so Google OAuth can return the
+  // authenticated profile. Web requires its Firebase app options at build time.
   try {
-    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-      await Firebase.initializeApp();
-    } else if (kIsWeb ||
+    if (kIsWeb) {
+      final options = firebaseWebOptionsFromEnvironment();
+      if (options == null) {
+        throw FirebaseException(
+          plugin: 'firebase_core',
+          code: 'web-config-missing',
+          message:
+              'Set FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID, '
+              'FIREBASE_WEB_MESSAGING_SENDER_ID, and FIREBASE_WEB_PROJECT_ID.',
+        );
+      }
+      await Firebase.initializeApp(options: options);
+    } else if (Platform.isAndroid ||
+        Platform.isIOS ||
         Platform.isWindows ||
         Platform.isLinux ||
         Platform.isMacOS) {

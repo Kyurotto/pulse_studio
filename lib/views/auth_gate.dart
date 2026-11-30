@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,12 @@ import '../services/biometric_auth_service.dart';
 import '../theme/app_theme.dart';
 import 'forgot_password_dialog.dart';
 import 'music_dashboard_view.dart';
+
+typedef GoogleSignInAction =
+    Future<void> Function({
+      required bool persistSession,
+      required Future<void>? cancellationSignal,
+    });
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -264,6 +272,7 @@ class AuthView extends StatefulWidget {
   /// Optional test seams. Production uses the app-wide singletons.
   final SavedCredentialStore? credentialStore;
   final BiometricAuthService? biometricService;
+  final GoogleSignInAction? googleSignIn;
   final bool initialRegisterMode;
   final String? promptMessage;
   final bool popOnSuccess;
@@ -273,6 +282,7 @@ class AuthView extends StatefulWidget {
     super.key,
     this.credentialStore,
     this.biometricService,
+    this.googleSignIn,
     this.initialRegisterMode = false,
     this.promptMessage,
     this.popOnSuccess = false,
@@ -302,6 +312,7 @@ class _AuthViewState extends State<AuthView> {
   bool _loadingSavedAccounts = true;
   bool _isRegistering = false;
   bool _isBusy = false;
+  Completer<void>? _googleSignInCancellation;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _rememberMe = true;
@@ -313,10 +324,12 @@ class _AuthViewState extends State<AuthView> {
   bool _canUseFingerprintFor(String email) =>
       _fingerprintEmails.contains(email);
 
-  /// google_sign_in has no Windows/Linux implementation, so only offer the
-  /// button where the plugin actually works.
+  /// Android uses google_sign_in, web uses Firebase popup auth, and Windows
+  /// uses the system-browser OAuth flow.
   bool get _googleSignInAvailable =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   void initState() {
@@ -444,9 +457,11 @@ class _AuthViewState extends State<AuthView> {
     await _selectSavedAccount(cleanEmail);
     if (!mounted) return;
 
-    final hasSavedPassword = _savedPasswordEmails.contains(cleanEmail) ||
+    final hasSavedPassword =
+        _savedPasswordEmails.contains(cleanEmail) ||
         (await _credentials.readPassword(cleanEmail))?.isNotEmpty == true;
-    final canUseFingerprint = _canUseFingerprintFor(cleanEmail) ||
+    final canUseFingerprint =
+        _canUseFingerprintFor(cleanEmail) ||
         ((hasSavedPassword ||
                 await AuthService.instance.canSignInLocallyWithBiometrics(
                   cleanEmail,
@@ -486,6 +501,10 @@ class _AuthViewState extends State<AuthView> {
 
   @override
   void dispose() {
+    final cancellation = _googleSignInCancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
+    }
     _emailController.dispose();
     _passwordController.dispose();
     _passwordFocusNode.dispose();
@@ -562,18 +581,60 @@ class _AuthViewState extends State<AuthView> {
   Future<void> _signInWithGoogle() async {
     if (_isBusy) return;
     _closeSavedAccountsMenu();
-    setState(() => _isBusy = true);
+    final canCancel =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    final cancellation = Completer<void>();
+    setState(() {
+      _isBusy = true;
+      _googleSignInCancellation = canCancel ? cancellation : null;
+    });
     try {
-      await AuthService.instance.signInWithGoogle(persistSession: _rememberMe);
+      final signIn =
+          widget.googleSignIn ?? AuthService.instance.signInWithGoogle;
+      await signIn(
+        persistSession: _rememberMe,
+        cancellationSignal: canCancel ? cancellation.future : null,
+      );
+      // Google accounts have no app password, but they still belong in the
+      // device's saved-account list so they can be restored with fingerprint /
+      // Windows Hello after signing out. This also honors "Remember me".
+      final email = AuthService.instance.userEmail.trim().toLowerCase();
+      if (email.isNotEmpty) {
+        await _rememberSignedInAccount(email: email);
+      }
       if (widget.popOnSuccess && mounted) {
         Navigator.of(context).pop(true);
       }
     } on FirebaseAuthException catch (error) {
-      _showError(_friendlyError(error));
+      if (!_isGoogleSignInCancellation(error.code)) {
+        debugPrint(
+          '[AuthView] Google sign-in failed: ${error.code} ${error.message ?? ''}',
+        );
+        _showError(_friendlyError(error, google: true));
+      }
     } catch (error) {
       _showError(error.toString());
     } finally {
-      if (mounted) setState(() => _isBusy = false);
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+          _googleSignInCancellation = null;
+        });
+      }
+    }
+  }
+
+  bool _isGoogleSignInCancellation(String code) => const {
+    'sign-in-cancelled',
+    'login-cancelled',
+    'popup-closed-by-user',
+    'cancelled-popup-request',
+  }.contains(code);
+
+  void _cancelGoogleSignIn() {
+    final cancellation = _googleSignInCancellation;
+    if (cancellation != null && !cancellation.isCompleted) {
+      cancellation.complete();
     }
   }
 
@@ -587,41 +648,90 @@ class _AuthViewState extends State<AuthView> {
   /// next startup from [LocalDatabase.setPersistSession].
   Future<void> _rememberSignedInAccount({
     required String email,
-    required String password,
+    String? password,
   }) async {
-    try {
-      await LocalDatabase.instance.setPersistSession(_rememberMe);
-      if (!_rememberMe) {
-        // Credential deletion can fail; only drop the remembered account
-        // once its saved password is gone so a retry is possible.
-        await _credentials.deletePassword(email);
-        await LocalDatabase.instance.removeRememberedAccount(email);
-        final accountId = AuthService.instance.currentUserId;
-        if (accountId.isNotEmpty &&
-            await _biometrics.isBiometricUnlockEnabled(accountId)) {
-          await _biometrics.disableBiometricUnlock();
-        }
-        return;
+    await LocalDatabase.instance.setPersistSession(_rememberMe);
+    final cleanEmail = email.trim().toLowerCase();
+    if (!_rememberMe) {
+      // Credential deletion can fail; only drop the remembered account
+      // once its saved password is gone so a retry is possible.
+      await _credentials.deletePassword(cleanEmail);
+      await LocalDatabase.instance.removeRememberedAccount(cleanEmail);
+      if (mounted) {
+        setState(() {
+          _rememberedAccounts = _rememberedAccounts
+              .where(
+                (account) =>
+                    (account['email'] as String?)?.trim().toLowerCase() !=
+                    cleanEmail,
+              )
+              .toList();
+          _fingerprintEmails = _fingerprintEmails
+              .where((accountEmail) => accountEmail != cleanEmail)
+              .toSet();
+          _savedPasswordEmails = _savedPasswordEmails
+              .where((accountEmail) => accountEmail != cleanEmail)
+              .toSet();
+          if (_selectedAccountEmail == cleanEmail) {
+            _selectedAccountEmail = null;
+          }
+        });
       }
-
-      await LocalDatabase.instance.saveRememberedAccount(
-        email: email,
-        displayName: AuthService.instance.userDisplayName,
-      );
-      await _credentials.savePassword(email, password);
-
       final accountId = AuthService.instance.currentUserId;
-      if (accountId.isEmpty || !_biometrics.isPlatformSupported) return;
-      if (!await _biometrics.isBiometricEnrolled()) return;
-      await _biometrics.enableBiometricUnlock(accountId);
-      if (!mounted) return;
-      setState(() {
-        _fingerprintEmails = {..._fingerprintEmails, email};
-        _selectedAccountEmail = email;
-      });
-    } catch (error) {
-      debugPrint('[AuthView] Could not remember account: $error');
+      if (accountId.isNotEmpty &&
+          await _biometrics.isBiometricUnlockEnabled(accountId)) {
+        await _biometrics.disableBiometricUnlock();
+      }
+      return;
     }
+
+    final displayName = AuthService.instance.userDisplayName.trim().isNotEmpty
+        ? AuthService.instance.userDisplayName.trim()
+        : cleanEmail.split('@').first;
+    await LocalDatabase.instance.saveRememberedAccount(
+      email: cleanEmail,
+      displayName: displayName,
+    );
+    if (mounted) {
+      setState(() {
+        _rememberedAccounts = [
+          {
+            'email': cleanEmail,
+            'display_name': displayName,
+            'saved_at': DateTime.now().millisecondsSinceEpoch,
+          },
+          ..._rememberedAccounts.where(
+            (account) => account['email'] != cleanEmail,
+          ),
+        ];
+      });
+    }
+
+    // Google accounts have no plaintext app password to store; biometrics
+    // restores them from SQLite instead of a saved credential.
+    if (password != null && password.isNotEmpty) {
+      await _credentials.savePassword(cleanEmail, password);
+      if (mounted) {
+        setState(() {
+          _savedPasswordEmails = {..._savedPasswordEmails, cleanEmail};
+        });
+      }
+    }
+
+    final accountId = AuthService.instance.currentUserId;
+    if (accountId.isEmpty || !_biometrics.isPlatformSupported) return;
+    if (!await _biometrics.isBiometricEnrolled()) return;
+    try {
+      await _biometrics.enableBiometricUnlock(accountId);
+    } catch (error) {
+      debugPrint('[AuthView] Could not enable biometric unlock: $error');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _fingerprintEmails = {..._fingerprintEmails, cleanEmail};
+      _selectedAccountEmail = cleanEmail;
+    });
   }
 
   /// Verifies the device fingerprint, then signs in with the password saved
@@ -644,8 +754,11 @@ class _AuthViewState extends State<AuthView> {
     try {
       final local = await LocalDatabase.instance.getUserByEmail(cleanEmail);
       final accountId = (local?['id'] as String?) ?? '';
-      final password = (await _credentials.readPassword(cleanEmail)) ??
-          (_passwordController.text.isNotEmpty ? _passwordController.text : null);
+      final password =
+          (await _credentials.readPassword(cleanEmail)) ??
+          (_passwordController.text.isNotEmpty
+              ? _passwordController.text
+              : null);
       final hasSavedPassword = password != null && password.isNotEmpty;
       final canRestoreLocally = await AuthService.instance
           .canSignInLocallyWithBiometrics(cleanEmail);
@@ -750,7 +863,7 @@ class _AuthViewState extends State<AuthView> {
     )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _friendlyError(FirebaseAuthException error) {
+  String _friendlyError(FirebaseAuthException error, {bool google = false}) {
     switch (error.code) {
       case 'email-already-in-use':
         return 'An account already uses that email address.';
@@ -758,7 +871,15 @@ class _AuthViewState extends State<AuthView> {
       case 'credential-already-in-use':
         return error.message ??
             'An account already exists with this email address using a different sign-in method. Sign in with your email and password first.';
+      case 'google-sign-in-failed':
+        return error.message ?? 'Google sign-in failed. Please try again.';
       case 'invalid-credential':
+        if (google) {
+          return 'Google sign-in was rejected by Firebase. Re-enter the Web '
+              'client ID and secret in Firebase Authentication → Google → '
+              'Web SDK configuration, then try again.';
+        }
+        return 'Incorrect email address or password.';
       case 'wrong-password':
       case 'user-not-found':
         return 'Incorrect email address or password.';
@@ -1162,7 +1283,10 @@ class _AuthViewState extends State<AuthView> {
                             decoration: InputDecoration(
                               labelText: 'Email address',
                               hintText: 'name@example.com',
-                              prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                              prefixIcon: const Icon(
+                                Icons.email_outlined,
+                                size: 20,
+                              ),
                             ),
                             validator: (value) {
                               final v = value?.trim() ?? '';
@@ -1324,11 +1448,17 @@ class _AuthViewState extends State<AuthView> {
                           _isRegistering ? 'Create account' : 'Sign in',
                         ),
                       ),
-                      if (_isBusy)
+                      if (_isBusy) ...[
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
                           child: Center(child: CircularProgressIndicator()),
                         ),
+                        if (_googleSignInCancellation != null)
+                          TextButton(
+                            onPressed: _cancelGoogleSignIn,
+                            child: const Text('Cancel'),
+                          ),
+                      ],
                       if (_googleSignInAvailable) ...[
                         const SizedBox(height: 16),
                         const Row(
@@ -1348,7 +1478,7 @@ class _AuthViewState extends State<AuthView> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        OutlinedButton.icon(
+                        OutlinedButton(
                           onPressed: _isBusy ? null : _signInWithGoogle,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppTheme.textPrimary,
@@ -1361,24 +1491,22 @@ class _AuthViewState extends State<AuthView> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                           ),
-                          icon: Container(
-                            width: 20,
-                            height: 20,
+                          child: Container(
+                            width: 24,
+                            height: 24,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text(
-                              'G',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF4285F4),
-                              ),
+                            child: Image.asset(
+                              'assets/images/google_g_logo.png',
+                              key: const ValueKey('google-sign-in-logo'),
+                              width: 18,
+                              height: 18,
+                              semanticLabel: 'Continue with Google',
                             ),
                           ),
-                          label: const Text('Continue with Google'),
                         ),
                       ],
                       const SizedBox(height: 16),

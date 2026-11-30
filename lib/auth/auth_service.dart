@@ -8,6 +8,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../data/local_database.dart';
 import '../services/audio_capabilities.dart';
 import '../services/biometric_auth_service.dart';
+import 'google_desktop_sign_in_stub.dart'
+    if (dart.library.io) 'google_desktop_sign_in_io.dart'
+    as google_desktop;
 
 class LocalUser {
   final String id;
@@ -91,6 +94,28 @@ class AuthService {
   /// `--dart-define=GOOGLE_SERVER_CLIENT_ID=...` otherwise.
   static const String _googleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
+  );
+
+  /// Public OAuth client ID for the Windows desktop Google sign-in flow.
+  ///
+  /// This must be a **Desktop app** OAuth client. The flow listens on a
+  /// loopback IP with a random port, which Google only allows for Desktop
+  /// app clients. A Web application client ID produces a
+  /// `redirect_uri_mismatch` error in the browser.
+  static const String _googleDesktopClientId = String.fromEnvironment(
+    'GOOGLE_DESKTOP_CLIENT_ID',
+    defaultValue:
+        '884136192911-1ef4cg6epptm8hdimcncod8dak2h9qbi.apps.googleusercontent.com',
+  );
+
+  /// OAuth client secret for the Windows desktop flow.
+  ///
+  /// Google requires this in the token exchange even though Desktop clients
+  /// are public clients. Keep it in a local, gitignored
+  /// `google_oauth.local.json` and pass it with
+  /// `--dart-define-from-file=google_oauth.local.json`.
+  static const String _googleDesktopClientSecret = String.fromEnvironment(
+    'GOOGLE_DESKTOP_CLIENT_SECRET',
   );
 
   /// `GoogleSignIn.initialize` must run exactly once per process.
@@ -308,8 +333,7 @@ class AuthService {
       case GoogleSignInExceptionCode.uiUnavailable:
         return FirebaseAuthException(
           code: 'operation-not-allowed',
-          message:
-              'Google Sign-In is unavailable right now. Please try again.',
+          message: 'Google Sign-In is unavailable right now. Please try again.',
         );
       default:
         return FirebaseAuthException(
@@ -869,13 +893,28 @@ class AuthService {
     }
   }
 
-  /// Signs in with Google on Android and exchanges the Google ID token for a
-  /// Firebase session. The account is mirrored into SQLite exactly like
-  /// [signInWithEmail], so offline restore, roles, and playlists keep working.
-  ///
-  /// An existing password account with the same email is never linked
-  /// implicitly: the user is asked to sign in with the password first.
-  Future<void> signInWithGoogle({bool persistSession = true}) async {
+  Future<void> signInWithGoogle({
+    bool persistSession = true,
+    Future<void>? cancellationSignal,
+  }) async {
+    if (kIsWeb) {
+      await _signInWithGoogleOnWeb(persistSession: persistSession);
+      return;
+    }
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      await _signInWithGoogleOnWindows(
+        persistSession: persistSession,
+        cancellationSignal: cancellationSignal,
+      );
+      return;
+    }
+    await _signInWithGoogleOnAndroid(persistSession: persistSession);
+  }
+
+  /// Signs in on Android using the Google Sign-In plugin and Firebase.
+  Future<void> _signInWithGoogleOnAndroid({
+    required bool persistSession,
+  }) async {
     final auth = _auth;
     if (auth == null) {
       throw FirebaseAuthException(
@@ -966,18 +1005,173 @@ class AuthService {
     }
   }
 
+  Future<void> _signInWithGoogleOnWeb({required bool persistSession}) async {
+    final auth = _auth;
+    if (auth == null) {
+      throw FirebaseAuthException(
+        code: 'configuration-not-found',
+        message:
+            'Web Google sign-in needs Firebase web options. Configure the '
+            'FIREBASE_WEB_* values, enable Google in Firebase Authentication, '
+            'and authorize this domain.',
+      );
+    }
+
+    _socialSignInInProgress = true;
+    var hasGoogleSession = false;
+    try {
+      final result = await auth.signInWithPopup(GoogleAuthProvider());
+      final user = result.user;
+      if (user == null) {
+        throw FirebaseAuthException(
+          code: 'unknown',
+          message: 'Google sign-in did not return a user.',
+        );
+      }
+      hasGoogleSession = true;
+
+      final email = (user.email ?? '').trim().toLowerCase();
+      if (email.isEmpty) {
+        throw FirebaseAuthException(
+          code: 'invalid-credential',
+          message: 'Google did not return an email address.',
+        );
+      }
+      final existing = await LocalDatabase.instance.getUserByEmail(email);
+      // A Google account with this address proves ownership of the email, so
+      // upgrade an existing app-password account instead of rejecting the
+      // sign-in. Reusing the existing id keeps its library, playlists, role,
+      // and local password hash attached to the same account.
+      final existingId = (existing?['id'] as String?)?.trim();
+      final userId = existingId != null && existingId.isNotEmpty
+          ? existingId
+          : user.uid;
+      debugPrint(
+        '[AuthService] Web Google sign-in: $email '
+        '(existing=${existing == null ? 'none' : existing['auth_provider']})',
+      );
+
+      final existingName = (existing?['display_name'] as String? ?? '').trim();
+      await LocalDatabase.instance.saveUser(
+        id: userId,
+        email: email,
+        displayName: (user.displayName ?? '').trim().isNotEmpty
+            ? user.displayName!.trim()
+            : existingName,
+        photoUrl: user.photoURL,
+        role: 'user',
+        authProvider: 'google',
+      );
+      final row = await LocalDatabase.instance.getUserById(userId);
+      if (row == null) {
+        throw FirebaseAuthException(
+          code: 'unknown',
+          message: 'The Google account could not be saved on this device.',
+        );
+      }
+      await _loginAsLocalUser(
+        row,
+        persistSession: persistSession,
+        provider: 'google',
+      );
+    } catch (error) {
+      if (error is FirebaseAuthException) {
+        debugPrint(
+          '[AuthService] Web Google sign-in failed: '
+          '${error.code} ${error.message ?? ''}',
+        );
+      }
+      if (hasGoogleSession) {
+        try {
+          await auth.signOut();
+        } catch (signOutError) {
+          debugPrint(
+            '[AuthService] Could not clear rejected Google session: '
+            '$signOutError',
+          );
+        }
+      }
+      rethrow;
+    } finally {
+      _socialSignInInProgress = false;
+    }
+  }
+
+  Future<void> _signInWithGoogleOnWindows({
+    required bool persistSession,
+    Future<void>? cancellationSignal,
+  }) async {
+    final google_desktop.GoogleDesktopProfile profile;
+    try {
+      profile = await google_desktop.signInWithGoogleDesktop(
+        clientId: _googleDesktopClientId,
+        clientSecret: _googleDesktopClientSecret,
+        cancellationSignal: cancellationSignal,
+      );
+    } on google_desktop.GoogleDesktopSignInException catch (error) {
+      throw FirebaseAuthException(code: error.code, message: error.message);
+    }
+
+    final email = profile.email.trim().toLowerCase();
+    final existing = await LocalDatabase.instance.getUserByEmail(email);
+    // Google verified this email, so an account previously registered with
+    // an app password is upgraded in place instead of blocking the sign-in.
+    // Reusing the existing id keeps its library, playlists, role, and local
+    // password hash attached to the same account.
+    final existingId = (existing?['id'] as String?)?.trim();
+    final userId = existingId != null && existingId.isNotEmpty
+        ? existingId
+        : await LocalDatabase.instance.getNextUserId();
+    debugPrint(
+      '[AuthService] Windows Google sign-in: $email '
+      '(existing=${existing == null ? 'none' : existing['auth_provider']})',
+    );
+    final existingName = (existing?['display_name'] as String? ?? '').trim();
+    await LocalDatabase.instance.saveUser(
+      id: userId,
+      email: email,
+      displayName: profile.displayName.trim().isNotEmpty
+          ? profile.displayName.trim()
+          : existingName,
+      photoUrl: profile.photoUrl,
+      role: 'user',
+      authProvider: 'google',
+    );
+    final row = await LocalDatabase.instance.getUserById(userId);
+    if (row == null) {
+      throw FirebaseAuthException(
+        code: 'unknown',
+        message: 'The Google account could not be saved on this device.',
+      );
+    }
+    await _loginAsLocalUser(
+      row,
+      persistSession: persistSession,
+      provider: 'google',
+    );
+  }
+
   /// Signs in with the password stored in the device's secure credential
   /// storage after a successful fingerprint check.
   ///
   /// Local-only accounts are verified and restored directly against SQLite so
-  /// fingerprint sign-in stays instant and works offline. Mirrored Firebase
-  /// accounts still go through Firebase so their cloud session stays valid.
+  /// fingerprint sign-in stays instant and works offline. Google accounts are
+  /// restored the same way because they never have an app password. Mirrored
+  /// Firebase password accounts still go through Firebase so their cloud
+  /// session stays valid.
   Future<void> signInWithSavedPassword({
     required String email,
     required String password,
   }) async {
     final cleanEmail = email.trim().toLowerCase();
     final local = await LocalDatabase.instance.getUserByEmail(cleanEmail);
+    if (local != null && _isGoogleAccount(local)) {
+      // Google accounts have no app password. The caller already verified the
+      // device biometrics, so restore the local session directly instead of
+      // asking Firebase for a password this account never had.
+      await _loginAsLocalUser(local, persistSession: true, provider: 'google');
+      return;
+    }
     if (local != null && _isLocalOnlyAccount(local)) {
       final verified = await LocalDatabase.instance.verifyLocalPassword(
         cleanEmail,
@@ -999,37 +1193,52 @@ class AuthService {
     );
   }
 
-  /// Whether [email] is a local-only password account that can be restored
-  /// after a device biometric check even when its plaintext password is not in
-  /// secure storage (for example, an account remembered by an older build).
+  /// Whether [email] can be restored from this device after a successful
+  /// biometric check even when no plaintext password is in secure storage.
   ///
-  /// Firebase-backed accounts always need their saved password so the cloud
-  /// session can be restored; only accounts that live entirely in SQLite are
-  /// eligible for this fallback.
+  /// Two kinds of accounts qualify:
+  /// - local-only password accounts (for example, remembered by an older
+  ///   build that never stored the password), and
+  /// - Google accounts, which never have an app password.
+  ///
+  /// Other Firebase-backed password accounts still need their saved password
+  /// so the cloud session can be restored.
   Future<bool> canSignInLocallyWithBiometrics(String email) async {
     try {
       final row = await LocalDatabase.instance.getUserByEmail(
         email.trim().toLowerCase(),
       );
-      if (row == null || !_isLocalOnlyAccount(row)) return false;
+      if (row == null) return false;
+      if (_isGoogleAccount(row)) return true;
+      if (!_isLocalOnlyAccount(row)) return false;
       return (row['password_hash'] as String? ?? '').isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
-  /// Completes a local-only sign-in after the caller has verified device
+  /// Completes a saved-account sign-in after the caller has verified device
   /// biometrics. Never call this without a successful biometric check.
+  ///
+  /// Google accounts are restored from local SQLite because the cloud session
+  /// cannot be re-established without the Google provider prompt; their local
+  /// library, playlists, and roles keep working, and the next online Google
+  /// sign-in reuses the same Firebase UID.
   Future<void> signInWithLocalBiometrics(String email) async {
     final cleanEmail = email.trim().toLowerCase();
     final row = await LocalDatabase.instance.getUserByEmail(cleanEmail);
-    if (row == null || !_isLocalOnlyAccount(row)) {
+    final isGoogle = row != null && _isGoogleAccount(row);
+    if (row == null || (!_isLocalOnlyAccount(row) && !isGoogle)) {
       throw FirebaseAuthException(
         code: 'user-not-found',
         message: 'This account cannot be signed in with fingerprint.',
       );
     }
-    await _loginAsLocalUser(row, persistSession: true);
+    await _loginAsLocalUser(
+      row,
+      persistSession: true,
+      provider: isGoogle ? 'google' : 'password',
+    );
   }
 
   /// Signs in WITHOUT touching Firebase at all. Use for the explicit

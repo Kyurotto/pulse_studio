@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,103 +9,123 @@ import 'package:music/views/auth_gate.dart';
 
 void main() {
   Widget buildTestWidget() {
-    return MaterialApp(
-      theme: AppTheme.darkTheme,
-      home: const AuthView(),
-    );
+    return MaterialApp(theme: AppTheme.darkTheme, home: const AuthView());
   }
 
-  testWidgets('AuthView starts in Sign In mode and switches to Create Account mode via footer button', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'AuthView starts in Sign In mode and switches to Create Account mode via footer button',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.pumpWidget(buildTestWidget());
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
 
-    // Verify Sign In mode elements
-    expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Sign in to continue to Pulse Studio.'), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, 'Sign in'), findsOneWidget);
-    expect(find.text('Confirm password'), findsNothing);
+      // Verify Sign In mode elements
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Sign in to continue to Pulse Studio.'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'Sign in'), findsOneWidget);
+      expect(find.text('Confirm password'), findsNothing);
 
-    // Switch to Create Account mode via footer button
-    final createAccountBtn = find.widgetWithText(TextButton, 'Create account');
-    expect(createAccountBtn, findsOneWidget);
-    await tester.tap(createAccountBtn);
-    await tester.pumpAndSettle();
+      // Switch to Create Account mode via footer button
+      final createAccountBtn = find.widgetWithText(
+        TextButton,
+        'Create account',
+      );
+      expect(createAccountBtn, findsOneWidget);
+      await tester.tap(createAccountBtn);
+      await tester.pumpAndSettle();
 
-    // Verify Create Account mode elements
-    expect(find.text('Create account'), findsAtLeastNWidgets(1));
-    expect(find.text('Enter your email and choose a password to get started.'), findsOneWidget);
-    expect(find.text('Confirm password'), findsOneWidget);
-    expect(find.widgetWithText(ElevatedButton, 'Create account'), findsOneWidget);
+      // Verify Create Account mode elements
+      expect(find.text('Create account'), findsAtLeastNWidgets(1));
+      expect(
+        find.text('Enter your email and choose a password to get started.'),
+        findsOneWidget,
+      );
+      expect(find.text('Confirm password'), findsOneWidget);
+      expect(
+        find.widgetWithText(ElevatedButton, 'Create account'),
+        findsOneWidget,
+      );
 
-    // Switch back to Sign In mode
-    final signInBtn = find.widgetWithText(TextButton, 'Sign in');
-    expect(signInBtn, findsOneWidget);
-    await tester.tap(signInBtn);
-    await tester.pumpAndSettle();
+      // Switch back to Sign In mode
+      final signInBtn = find.widgetWithText(TextButton, 'Sign in');
+      expect(signInBtn, findsOneWidget);
+      await tester.tap(signInBtn);
+      await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Confirm password'), findsNothing);
-  });
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Confirm password'), findsNothing);
+    },
+  );
 
-  testWidgets('Create Account mode validates email, password length, and password match', (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets(
+    'Create Account mode validates email, password length, and password match',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
 
-    await tester.pumpWidget(buildTestWidget());
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
 
-    // Switch to Create Account mode via footer button
-    final createAccountBtn = find.widgetWithText(TextButton, 'Create account');
-    await tester.ensureVisible(createAccountBtn);
-    await tester.tap(createAccountBtn);
-    await tester.pumpAndSettle();
+      // Switch to Create Account mode via footer button
+      final createAccountBtn = find.widgetWithText(
+        TextButton,
+        'Create account',
+      );
+      await tester.ensureVisible(createAccountBtn);
+      await tester.tap(createAccountBtn);
+      await tester.pumpAndSettle();
 
-    final textFields = find.byType(TextFormField);
-    expect(textFields, findsNWidgets(3)); // Email, Password, Confirm password
+      final textFields = find.byType(TextFormField);
+      expect(textFields, findsNWidgets(3)); // Email, Password, Confirm password
 
-    final submitButton = find.widgetWithText(ElevatedButton, 'Create account');
-    await tester.ensureVisible(submitButton);
+      final submitButton = find.widgetWithText(
+        ElevatedButton,
+        'Create account',
+      );
+      await tester.ensureVisible(submitButton);
 
-    // 1. Submit empty form
-    await tester.tap(submitButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Enter an email address.'), findsOneWidget);
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
-    expect(find.text('Please confirm your password.'), findsOneWidget);
+      // 1. Submit empty form
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter an email address.'), findsOneWidget);
+      expect(find.text('Use at least 6 characters.'), findsOneWidget);
+      expect(find.text('Please confirm your password.'), findsOneWidget);
 
-    // 2. Enter invalid email
-    await tester.enterText(textFields.at(0), 'invalidemail');
-    await tester.tap(submitButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
+      // 2. Enter invalid email
+      await tester.enterText(textFields.at(0), 'invalidemail');
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
 
-    // 3. Enter valid email, short password
-    await tester.enterText(textFields.at(0), 'user@example.com');
-    await tester.enterText(textFields.at(1), '123');
-    await tester.enterText(textFields.at(2), '123');
-    await tester.tap(submitButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Use at least 6 characters.'), findsOneWidget);
+      // 3. Enter valid email, short password
+      await tester.enterText(textFields.at(0), 'user@example.com');
+      await tester.enterText(textFields.at(1), '123');
+      await tester.enterText(textFields.at(2), '123');
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Use at least 6 characters.'), findsOneWidget);
 
-    // 4. Enter valid email, valid password, mismatched confirm password
-    await tester.enterText(textFields.at(1), 'password123');
-    await tester.enterText(textFields.at(2), 'mismatchPass');
-    await tester.tap(submitButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Passwords do not match.'), findsOneWidget);
+      // 4. Enter valid email, valid password, mismatched confirm password
+      await tester.enterText(textFields.at(1), 'password123');
+      await tester.enterText(textFields.at(2), 'mismatchPass');
+      await tester.tap(submitButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Passwords do not match.'), findsOneWidget);
 
-    // 5. Enter matching passwords
-    await tester.enterText(textFields.at(2), 'password123');
-    await tester.pumpAndSettle();
-    expect(find.text('Passwords do not match.'), findsNothing);
-  });
+      // 5. Enter matching passwords
+      await tester.enterText(textFields.at(2), 'password123');
+      await tester.pumpAndSettle();
+      expect(find.text('Passwords do not match.'), findsNothing);
+    },
+  );
 
-  testWidgets('Password visibility toggle toggles obscureText', (WidgetTester tester) async {
+  testWidgets('Password visibility toggle toggles obscureText', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -136,7 +159,9 @@ void main() {
     expect(find.byIcon(Icons.visibility_outlined), findsNWidgets(2));
   });
 
-  testWidgets('Google sign-in is offered on Android only', (WidgetTester tester) async {
+  testWidgets('Google sign-in is offered on Android, Windows, and web', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
@@ -145,11 +170,68 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    await tester.pumpWidget(buildTestWidget());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
+    final createAccountButton = find.widgetWithText(
+      TextButton,
+      'Create account',
+    );
+    await tester.ensureVisible(createAccountButton);
+    await tester.tap(createAccountButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('google-sign-in-logo')), findsOneWidget);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
     expect(find.text('Continue with Google'), findsNothing);
+  });
+
+  testWidgets('Windows Google sign-in can be cancelled from the auth view', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final signInStarted = Completer<void>();
+    Future<void> googleSignIn({
+      required bool persistSession,
+      required Future<void>? cancellationSignal,
+    }) async {
+      signInStarted.complete();
+      await cancellationSignal;
+      throw FirebaseAuthException(code: 'sign-in-cancelled');
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: AuthView(googleSignIn: googleSignIn),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const googleLogo = ValueKey('google-sign-in-logo');
+    await tester.ensureVisible(find.byKey(googleLogo));
+    await tester.tap(find.byKey(googleLogo));
+    await tester.pump();
+    await signInStarted.future;
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.text('sign-in-cancelled'), findsNothing);
   });
 }
