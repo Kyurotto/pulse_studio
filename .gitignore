@@ -39,6 +39,15 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Local OAuth client credentials for the Windows desktop Google flow.
+# Never commit the real Desktop client secret; copy the example file instead.
+google_oauth.local.json
+
+# Firebase service account credentials for the Windows desktop Google flow.
+# Never commit the real service account credentials; copy the example file instead.
+package-lock.json
+package.json
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
@@ -49,3 +58,4 @@ app.*.map.json
 *.db-journal
 *.db-wal
 *.db-shm
+node_modules

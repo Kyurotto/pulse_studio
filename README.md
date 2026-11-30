@@ -79,9 +79,9 @@
    ```
 
 3. **Run the application**:
-   - On Windows Desktop:
+   - On Windows Desktop (after creating `google_oauth.local.json`, see below):
      ```bash
-     flutter run -d windows
+      flutter run -d windows
      ```
    - On Android:
      ```bash
@@ -91,6 +91,62 @@
      ```bash
      flutter run -d chrome
      ```
+
+### Google Sign-In setup
+
+- **Web**: Create a Firebase Web app and enable Google in Firebase
+  Authentication. Add the deployed domain (or `localhost` during development)
+  to Firebase's authorized domains. Provide the public web-app values from
+  Firebase's app configuration at build time:
+  `FIREBASE_WEB_API_KEY`, `FIREBASE_WEB_APP_ID`,
+  `FIREBASE_WEB_MESSAGING_SENDER_ID`, and `FIREBASE_WEB_PROJECT_ID`.
+  `FIREBASE_WEB_AUTH_DOMAIN`, `FIREBASE_WEB_STORAGE_BUCKET`, and
+  `FIREBASE_WEB_MEASUREMENT_ID` are optional. Web uses Firebase's Google
+  sign-in popup.
+- **Windows**: Create a **Desktop app** OAuth client in the same Google Cloud
+  project. The client ID must belong to a **Desktop app** client, not a Web
+  application client: the flow listens on `http://127.0.0.1:<random-port>`, and
+  Google rejects that loopback redirect for Web clients with
+  `redirect_uri_mismatch`. The desktop flow uses the system browser and PKCE.
+  Google still requires the Desktop client's **client secret** in the token
+  exchange, so put both values in a local `google_oauth.local.json`
+  (gitignored; copy `google_oauth.local.example.json`):
+
+  ```json
+  {
+    "GOOGLE_DESKTOP_CLIENT_ID": "<desktop-client-id>",
+    "GOOGLE_DESKTOP_CLIENT_SECRET": "<desktop-client-secret>"
+  }
+  ```
+
+  Then run `flutter run -d windows`. The app loads this file automatically when
+  the define values are not supplied. You can still use
+  `--dart-define-from-file=google_oauth.local.json` explicitly. The client secret
+  is not confidential for installed apps, but keeping it out of git avoids secret
+  scanners revoking it. Windows accounts are saved to the local SQLite database
+  only because Firebase's Windows plugins are disabled in this build, so this
+  flow does not create a Firebase/cloud session. If the web app reports
+  `auth/invalid-credential`, re-enter the **Web** client ID and secret (not the
+  Desktop client) in Firebase Authentication → Sign-in method → Google → Web
+  SDK configuration.
+- **Android**: Continue using the existing Firebase/Google configuration.
+
+Example web launch:
+
+```bash
+flutter run -d chrome \
+  --dart-define=FIREBASE_WEB_API_KEY=<api-key> \
+  --dart-define=FIREBASE_WEB_APP_ID=<app-id> \
+  --dart-define=FIREBASE_WEB_MESSAGING_SENDER_ID=<sender-id> \
+  --dart-define=FIREBASE_WEB_PROJECT_ID=<project-id>
+```
+
+Example Windows launch:
+
+```bash
+flutter run -d windows \
+  --dart-define-from-file=google_oauth.local.json
+```
 
 ---
 

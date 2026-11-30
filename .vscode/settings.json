@@ -58,5 +58,16 @@
   "C_Cpp_Runner.showCompilationTime": false,
   "C_Cpp_Runner.useLinkTimeOptimization": false,
   "C_Cpp_Runner.msvcSecureNoWarnings": false,
-  "cmake.sourceDirectory": "C:/Users/johnl/All Codes/music/linux"
+  "cmake.sourceDirectory": "C:/Users/johnl/All Codes/music/linux",
+
+  "dart.flutterRunAdditionalArgs": [
+    "--dart-define-from-file=google_oauth.local.json",
+    "--dart-define=FIREBASE_WEB_API_KEY=AIzaSyBLQFYzeMwXZ3rOJtK4tmTHpTn1ohCfqeY",
+    "--dart-define=FIREBASE_WEB_APP_ID=1:884136192911:web:de1c609033609ce948b9fa",
+    "--dart-define=FIREBASE_WEB_MESSAGING_SENDER_ID=884136192911",
+    "--dart-define=FIREBASE_WEB_PROJECT_ID=pulse-music-d8d01",
+    "--dart-define=FIREBASE_WEB_AUTH_DOMAIN=pulse-music-d8d01.firebaseapp.com",
+    "--dart-define=FIREBASE_WEB_STORAGE_BUCKET=pulse-music-d8d01.firebasestorage.app",
+    "--dart-define=FIREBASE_WEB_MEASUREMENT_ID=G-G4F78V36RQ"
+  ]
 }

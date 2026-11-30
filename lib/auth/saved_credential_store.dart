@@ -31,11 +31,7 @@ class SavedCredentialStore {
 
   Future<void> savePassword(String email, String password) async {
     if (email.trim().isEmpty || password.isEmpty) return;
-    try {
-      await _storage.write(key: _keyFor(email), value: password);
-    } catch (error) {
-      debugPrint('[SavedCredentialStore] Could not save password: $error');
-    }
+    await _storage.write(key: _keyFor(email), value: password);
   }
 
   Future<String?> readPassword(String email) async {
