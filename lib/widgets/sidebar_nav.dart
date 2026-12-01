@@ -280,9 +280,16 @@ class SidebarNav extends StatelessWidget {
                           ? _openProtectedPage(
                               context,
                               featureName: 'Account Profile',
-                              page: const ProfileView(),
+                              page: ProfileView(
+                                libraryPlaylists: controller.libraryPlaylists,
+                              ),
                             )
-                          : _openPage(context, const ProfileView()),
+                          : _openPage(
+                              context,
+                              ProfileView(
+                                libraryPlaylists: controller.libraryPlaylists,
+                              ),
+                            ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Row(
