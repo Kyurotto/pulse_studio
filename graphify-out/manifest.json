@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1795763662.2356026,
-    "seen": 1795764438.5479248,
-    "ast_hash": "abe47df6b5da85b7db238e5c393f501e",
+    "mtime": 1796139664.0487487,
+    "seen": 1796139768.3498611,
+    "ast_hash": "0427005c3666cd768d009c743b57226c",
     "semantic_hash": ""
   },
   "lib/data/local_database.dart": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1795938850.217332,
-    "seen": 1795953424.3807795,
-    "ast_hash": "e3a32f2385fbe4dc630d12644c50267c",
+    "mtime": 1796139664.0487487,
+    "seen": 1796139768.3669696,
+    "ast_hash": "52d3fa76714794d13b974a378a3670de",
     "semantic_hash": ""
   },
   "lib/widgets/album_card.dart": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "test/settings_categorized_view_test.dart": {
-    "mtime": 1795421935.5810747,
-    "seen": 1795446712.9280562,
-    "ast_hash": "6a54c1c3f2478032ac9a8c763733ad78",
+    "mtime": 1796139065.9602058,
+    "seen": 1796139371.2971241,
+    "ast_hash": "4c3f4c005e417d59d0b09254a9296118",
     "semantic_hash": ""
   },
   "test/no_autoplay_on_enrichment_test.dart": {

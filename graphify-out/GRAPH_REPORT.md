@@ -1,17 +1,17 @@
 # Graph Report - music  (2026-12-01)
 
 ## Corpus Check
-- 737 files · ~1,303,795 words
+- 737 files · ~1,304,189 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 165 file(s) not represented in the graph (top: (none) 25, .lock 19, .xcconfig 18)
 
 ## Summary
-- 14038 nodes · 16735 edges · 837 communities (753 shown, 84 thin omitted)
+- 14043 nodes · 16742 edges · 837 communities (755 shown, 82 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 358 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `388dcc15`
+- Built from commit: `6afe8dff`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -79,7 +79,7 @@
 - Theme — Carnival
 - Interaction and states
 - Major (looks AI-generated)
-- lyrics_sync_dialog.dart
+- biometric_auth_service_test.dart
 - Slop test — 58 gates + pre-emit self-critique
 - Copy
 - Critical (ships as slop)
@@ -91,7 +91,7 @@
 - just_audio_background.dart
 - Responsive
 - The six axes
-- music_dashboard_view_test.dart
+- settings_categorized_view_test.dart
 - Minor (small taste issues)
 - Imagery kit — curated abstract assets, hosted, ready
 - just_audio_test.dart
@@ -182,24 +182,24 @@
 - Pulse Studio OTP backend (free Google Apps Script)
 - dk
 - web_offline_audio_api.dart
-- listening_history.dart
+- recents_view.dart
 - h2
 - Payload & Detection Patterns
 - Payload & Detection Patterns
 - Payload & Detection Patterns
 - radio_station_presets.dart
-- animated_visualizer.dart
+- right_panel.dart
 - copilot-instructions.md
 - Bug Bounty Methodology: Workflow + Mindset
 - media_kit_playback_engine.dart
 - playback_engine.dart
 - JustAudioPlugin.java
-- right_panel.dart
+- lyrics_sync_dialog.dart
 - _
 - EVIDENCE HYGIENE — PoC Capture & Redaction Discipline
 - web_biometric_auth_web.dart
 - Bug Bounty Methodology: Workflow + Mindset
-- List
+- spotify_export_service_test.dart
 - EVIDENCE HYGIENE — PoC Capture & Redaction Discipline
 - Bug Bounty Methodology: Workflow + Mindset
 - lib/main.dart
@@ -254,7 +254,7 @@
 - .agents/skills/hunt-ssrf/SKILL.md
 - StreamAudioSource
 - 44. Package Registry Leak Hunting
-- web_offline_audio.dart
+- example_playlist.dart
 - PackageDescription
 - .claude/skills/hunt-ssrf/SKILL.md
 - ClippingAudioSource
@@ -277,9 +277,9 @@
 - ForgotPasswordDialog
 - VULNERABILITY HUNTING CHECKLISTS
 - RegisterGeneratedPlugins
-- example_effects.dart
+- AndroidEqualizer
 - .claude/skills/hunt-oauth/SKILL.md
-- Point
+- music_dashboard_view_test.dart
 - AudioSessionKeepalive
 - .claude/skills/hunt-xxe/SKILL.md
 - VULNERABILITY HUNTING CHECKLISTS
@@ -625,7 +625,7 @@
 - Regression Hunting: Diff-Based Re-Testing
 - MFA / 2FA BYPASS PAYLOADS
 - WEB3 SMART CONTRACT AUDIT
-- Point
+- desktop_playback_no_popup_test.dart
 - SSTI -- Server-Side Template Injection
 - SSTI -- Server-Side Template Injection
 - NSwag / Swagger / OpenAPI Spec Exposure (2024-2026 surface)
@@ -819,8 +819,8 @@
 - Severity Decision Matrix
 - IDOR / AUTH BYPASS PAYLOADS
 - FOUNDRY POC TEMPLATE
+- google_desktop_sign_in_stub.dart
 - Size
-- RadioDiscoveryService
 
 ## God Nodes (most connected - your core abstractions)
 1. `h()` - 96 edges
@@ -849,7 +849,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (837 total, 84 thin omitted)
+## Communities (837 total, 82 thin omitted)
 
 ### Community 0 - "music_player_controller.dart"
 Cohesion: 0.00
@@ -869,7 +869,7 @@ Nodes (64): album, artist, artworkUrl, _boolFlag, _browserUserAgent, _cleanArtis
 
 ### Community 4 - "music_dashboard_view.dart"
 Cohesion: 0.02
-Nodes (112): PlaybackRepeatMode, _albumGridDelegate, _authSub, _autoLyricsSheetOpen, build, _buildAvatarCircle, _buildBottomNavItem, _buildBottomNavLayer (+104 more)
+Nodes (122): PlaybackRepeatMode, _albumGridDelegate, _authSub, _autoLyricsSheetOpen, build, _buildAvatarCircle, _buildBottomNavItem, _buildBottomNavLayer (+114 more)
 
 ### Community 5 - "discovery_service.dart"
 Cohesion: 0.04
@@ -880,7 +880,7 @@ Cohesion: 0.13
 Nodes (15): audio_service, audio_session, cloud_firestore, connectivity_plus, file_picker_darwin, firebase_auth, firebase_core, flutter_media_session (+7 more)
 
 ### Community 7 - "spotify_import_dialog.dart"
-Cohesion: 0.07
+Cohesion: 0.08
 Nodes (20): SpotifyImportResult, build, _confirmImport, controller, createState, dispose, _error, _formKey (+12 more)
 
 ### Community 8 - "auth_service.dart"
@@ -892,12 +892,12 @@ Cohesion: 0.04
 Nodes (51): album, artist, audioUrl, _bareSectionMarker, _bracketedCue, _bracketedSectionMarker, bundledTracks, cleanSungLyrics (+43 more)
 
 ### Community 10 - "State"
-Cohesion: 0.09
-Nodes (28): _CreatePlaylistDialog, _CreatePlaylistDialogState, _DailyMixCard, _DailyMixCardState, MusicDashboardView, _MusicDashboardViewState, _PopularRadioCard, _PopularRadioCardState (+20 more)
+Cohesion: 0.54
+Nodes (5): MyAppState, MyAppState, MyAppState, MyAppState, MyAppState
 
 ### Community 11 - "settings_view.dart"
 Cohesion: 0.03
-Nodes (62): _allowExplicit, _autoLyrics, _automix, _autoplay, build, _buildAccountCategory, _buildCard, _buildCategoryList (+54 more)
+Nodes (67): _allowExplicit, _autoLyrics, _automix, _autoplay, build, _buildAccountCategory, _buildCard, _buildCategoryList (+59 more)
 
 ### Community 12 - "song_artwork_widget.dart"
 Cohesion: 0.06
@@ -925,7 +925,7 @@ Nodes (338): _activate, _activationCount, _active, add, addAll, addStreamAudioSo
 
 ### Community 18 - "radio_discovery_service.dart"
 Cohesion: 0.03
-Nodes (64): accentColor, artistName, ArtistProfile, avatarUrls, backgroundColor, buildArtistRadio, _cachedGlobalRadios, _cachedOpmRadios (+56 more)
+Nodes (66): accentColor, artistName, ArtistProfile, avatarUrls, backgroundColor, buildArtistRadio, _cachedGlobalRadios, _cachedOpmRadios (+58 more)
 
 ### Community 19 - "WEB2 RECON PIPELINE"
 Cohesion: 0.04
@@ -937,11 +937,11 @@ Nodes (54): accentAmber, accentGreen, accentPink, AppTheme, background, backgrou
 
 ### Community 21 - "track_list_view.dart"
 Cohesion: 0.05
-Nodes (37): _attachToPageScroll, build, _buildInlineBadge, controller, createState, didChangeDependencies, didUpdateWidget, dispose (+29 more)
+Nodes (42): _attachToPageScroll, build, _buildInlineBadge, controller, createState, didChangeDependencies, didUpdateWidget, dispose (+34 more)
 
 ### Community 22 - "google_desktop_sign_in_io.dart"
-Cohesion: 0.06
-Nodes (30): alphabet, cleanClientId, cleanClientSecret, client, code, decoded, _decodeJsonObject, displayName (+22 more)
+Cohesion: 0.05
+Nodes (31): alphabet, cleanClientId, cleanClientSecret, client, code, decoded, _decodeJsonObject, displayName (+23 more)
 
 ### Community 23 - "discovery_auto_refresh.dart"
 Cohesion: 0.12
@@ -956,7 +956,7 @@ Cohesion: 0.04
 Nodes (50): _activeDownloads, _allWords, _artistTokens, _audioItags, author, bytes, _candidateBases, _client (+42 more)
 
 ### Community 27 - "FlutterWindow"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (5): FlutterWindow, audio_session_keepalive_, flutter_controller_, FlutterWindow::FlutterWindow(), project_
 
 ### Community 28 - "sidebar_nav.dart"
@@ -984,8 +984,8 @@ Cohesion: 0.18
 Nodes (10): background_color, description, display, icons, name, orientation, prefer_related_applications, short_name (+2 more)
 
 ### Community 35 - "package:flutter_test/flutter_test.dart"
-Cohesion: 0.03
-Nodes (46): restoreWebDatabase, restoreWebDatabase, syncWebDatabase, syncWebDatabase, SpotifyImportService, main, buildTestWidget, main (+38 more)
+Cohesion: 0.04
+Nodes (35): main, main, main, main, main, main, main, db (+27 more)
 
 ### Community 36 - "json"
 Cohesion: 0.13
@@ -996,8 +996,8 @@ Cohesion: 0.03
 Nodes (56): _accounts, accountStore, _api, _backToEmail, build, _buildAlertBox, _buildCurrentStepContent, _buildEmailStep (+48 more)
 
 ### Community 38 - "skeleton_loader.dart"
-Cohesion: 0.04
-Nodes (47): AuthGate, _DiscoveryRail, _GeneratedBadge, _LibraryPlaylistTile, _RecentStationCard, _CoverCollage2x2, _PlaylistSongTile, build (+39 more)
+Cohesion: 0.05
+Nodes (42): AuthGate, _DiscoveryRail, _GeneratedBadge, _LibraryPlaylistTile, _RecentStationCard, _CoverCollage2x2, _PlaylistSongTile, _StorageLegend (+34 more)
 
 ### Community 39 - "playlist_screen.dart"
 Cohesion: 0.05
@@ -1012,8 +1012,8 @@ Cohesion: 0.03
 Nodes (66): SavedCredentialStore, allowGuestContinue, AuthView, _AuthViewState, BiometricLockView, _BiometricLockViewState, _biometrics, biometricService (+58 more)
 
 ### Community 42 - "soundcloud_hls_downloader.dart"
-Cohesion: 0.05
-Nodes (24): deletePassword, instance, _keyFor, _keyPrefix, readPassword, savePassword, _storage, _client (+16 more)
+Cohesion: 0.08
+Nodes (19): deletePassword, instance, _keyFor, _keyPrefix, readPassword, savePassword, _storage, _client (+11 more)
 
 ### Community 47 - "equalizer_preset.dart"
 Cohesion: 0.12
@@ -1075,9 +1075,9 @@ Nodes (21): Bans, Computation, Contrast discipline, Don't, list, Dropdowns, tool
 Cohesion: 0.10
 Nodes (20): AI-illustration look, Animate-on-scroll on everything, Bounce and elastic easing, Centred everything, Eyebrow on every section, Generic emoji as feature icon, Glassmorphism without purpose, Hover-only affordances (+12 more)
 
-### Community 68 - "lyrics_sync_dialog.dart"
-Cohesion: 0.11
-Nodes (17): _apply, build, controller, createState, emphasized, initState, label, LyricsSyncDialog (+9 more)
+### Community 68 - "biometric_auth_service_test.dart"
+Cohesion: 0.09
+Nodes (17): async, authenticate, authenticateCalls, authenticateException, authException, authResult, availableBiometrics, busyRetriesRemaining (+9 more)
 
 ### Community 69 - "Slop test — 58 gates + pre-emit self-critique"
 Cohesion: 0.12
@@ -1123,9 +1123,9 @@ Nodes (13): Bans, Breakpoints, Clickable text — never wraps, Fluid scaling, Im
 Cohesion: 0.15
 Nodes (13): 1. Section-heading placement, 2. Body composition, 3. Divider language, 4. Button voice, 5. Image treatment, 6. Reveal pattern, Anti-patterns of structural sameness, Domain → trio (offer these three; never default) (+5 more)
 
-### Community 80 - "music_dashboard_view_test.dart"
-Cohesion: 0.03
-Nodes (37): main, main, errors, main, pumpDashboardWithoutPluginNoise, runZonedGuarded, main, main (+29 more)
+### Community 80 - "settings_categorized_view_test.dart"
+Cohesion: 0.09
+Nodes (6): main, main, main, buildThemedSkeleton, main, main
 
 ### Community 81 - "Minor (small taste issues)"
 Cohesion: 0.18
@@ -1184,8 +1184,8 @@ Cohesion: 0.29
 Nodes (7): Bans, Colour, Contrast, Dark mode recipe, Palette construction, Principles, Use of the accent
 
 ### Community 95 - "audio_equalizer_service.dart"
-Cohesion: 0.08
-Nodes (24): anchorFrequencies, _androidInitialized, _applyAndroidBands, applyBands, _applyNativeBands, _attachNative, AudioEqualizerService, dispose (+16 more)
+Cohesion: 0.04
+Nodes (38): anchorFrequencies, _androidInitialized, _applyAndroidBands, applyBands, _applyNativeBands, _attachNative, AudioEqualizerService, dispose (+30 more)
 
 ### Community 96 - "MCP Tools: code-review-graph"
 Cohesion: 0.33
@@ -1284,8 +1284,8 @@ Cohesion: 0.40
 Nodes (4): Key Tools, MCP Tools: code-review-graph, When to use graph tools FIRST, Workflow
 
 ### Community 120 - "windows/runner/win32_window.cpp"
-Cohesion: 0.09
-Nodes (10): EnableFullDpiSupportIfAvailable(), Scale(), Win32Window, child_content_, quit_on_close_, Win32Window::Win32Window(), window_handle_, WindowClassRegistrar (+2 more)
+Cohesion: 0.07
+Nodes (16): EnableFullDpiSupportIfAvailable(), Point, x, y, Scale(), Size, height, width (+8 more)
 
 ### Community 122 - "WEB2 RECON PIPELINE"
 Cohesion: 0.04
@@ -1293,15 +1293,15 @@ Nodes (46): 30-MINUTE RECON PROTOCOL, After 30 min: Prioritize, Anti-pattern rem
 
 ### Community 123 - "listening_stats_view.dart"
 Cohesion: 0.04
-Nodes (49): ListeningHistoryEntry, ListeningRankedItem, ListeningStats, build, _buildSummary, _buildTopArtists, _buildTopSongs, _clearHistory (+41 more)
+Nodes (54): album, artist, averageListenedSeconds, completed, completedPlays, empty, fromMap, id (+46 more)
 
 ### Community 124 - "_"
-Cohesion: 0.04
-Nodes (39): _, _attemptAuthentication, authenticateForUnlock, authenticateForUnlockDetailed, BiometricAuthFailure, BiometricAuthOutcome, BiometricAuthService, detail (+31 more)
+Cohesion: 0.08
+Nodes (22): _, _attemptAuthentication, authenticateForUnlock, authenticateForUnlockDetailed, BiometricAuthFailure, BiometricAuthOutcome, BiometricAuthService, detail (+14 more)
 
 ### Community 127 - "spotify_export_service.dart"
-Cohesion: 0.03
-Nodes (54): _albumOf, _artistOf, _asList, _asMap, _asString, bytes, _decodeObject, _dedupeKey (+46 more)
+Cohesion: 0.04
+Nodes (43): _albumOf, _artistOf, _asList, _asMap, _asString, bytes, _decodeObject, _dedupeKey (+35 more)
 
 ### Community 128 - "accounts_view.dart"
 Cohesion: 0.07
@@ -1332,8 +1332,8 @@ Cohesion: 0.06
 Nodes (41): a_(), a0(), ad(), af(), bq(), convertAllToFastObject(), convertToFastObject(), t() (+33 more)
 
 ### Community 135 - "spotify_export_import_dialog.dart"
-Cohesion: 0.06
-Nodes (32): SpotifyExportBundle, _applyBundle, build, _buildActions, _buildIntro, _buildPreview, _buildProgress, _bundle (+24 more)
+Cohesion: 0.05
+Nodes (34): SpotifyExportBundle, _applyBundle, build, _buildActions, _buildIntro, _buildPreview, _buildProgress, _bundle (+26 more)
 
 ### Community 136 - "toString"
 Cohesion: 0.50
@@ -1352,8 +1352,8 @@ Cohesion: 0.18
 Nodes (6): Flutter, SceneDelegate, RunnerTests, RunnerTests, UIKit, XCTest
 
 ### Community 145 - "password_recovery_api.dart"
-Cohesion: 0.05
-Nodes (35): GoogleDesktopSignInException, code, displayName, email, GoogleDesktopProfile, GoogleDesktopSignInException, message, photoUrl (+27 more)
+Cohesion: 0.09
+Nodes (19): _appsScriptBaseUrl, baseUrl, _call, _client, code, completePasswordReset, defaultBaseUrl, _envBaseUrl (+11 more)
 
 ### Community 146 - "just_audio_background"
 Cohesion: 0.40
@@ -1380,16 +1380,16 @@ Cohesion: 0.06
 Nodes (31): _auxiliaryKey, _auxiliaryKeyPrefix, _cacheFuture, _cacheName, clear, createWebOfflineAudioStore, _defaultCacheName, dispose (+23 more)
 
 ### Community 160 - "auth_gate_saved_account_test.dart"
-Cohesion: 0.06
-Nodes (28): LocalUser, createFirebaseWebOptions, firebaseWebOptionsFromEnvironment, _optionalValue, requiredValues, trimmed, biometrics, buildAuthView (+20 more)
+Cohesion: 0.04
+Nodes (46): LocalUser, restoreWebDatabase, restoreWebDatabase, syncWebDatabase, syncWebDatabase, SpotifyImportService, buildTestWidget, main (+38 more)
 
 ### Community 161 - "$0"
 Cohesion: 0.06
 Nodes (46): $0(), $2(), a6(), a9(), ac(), ak(), am(), ar() (+38 more)
 
 ### Community 162 - "desktop_playlist_detail_view.dart"
-Cohesion: 0.06
-Nodes (36): build, _buildActionsBar, _buildArtworkFallback, _buildHeroBanner, _buildTrackTable, controller, createState, DesktopPlaylistDetailView (+28 more)
+Cohesion: 0.04
+Nodes (49): MusicPlayerController, Song, BottomPlayerBar, build, _buildCompactPlayer, _buildDesktopPlayer, controller, onOpenLyrics (+41 more)
 
 ### Community 163 - "Output contract & scope"
 Cohesion: 0.50
@@ -1400,8 +1400,8 @@ Cohesion: 0.05
 Nodes (35): accounts, completedPassword, completedRequestId, completedToken, completeError, completeReset, email, emailField (+27 more)
 
 ### Community 165 - "web_offline_audio_stub.dart"
-Cohesion: 0.13
-Nodes (14): clear, createWebOfflineAudioStore, dispose, has, hasAuxiliary, hydrate, invalidate, isPreview (+6 more)
+Cohesion: 0.10
+Nodes (15): createWebOfflineAudioStore, clear, createWebOfflineAudioStore, dispose, has, hasAuxiliary, hydrate, invalidate (+7 more)
 
 ### Community 166 - "web_offline_audio_test.dart"
 Cohesion: 0.07
@@ -1435,9 +1435,9 @@ Nodes (13): bo(), bp(), c0(), c1(), cG(), d1(), d8(), dk() (+5 more)
 Cohesion: 0.11
 Nodes (17): clear, dispose, has, hasAuxiliary, hydrate, invalidate, isPreview, objectUrl (+9 more)
 
-### Community 175 - "listening_history.dart"
-Cohesion: 0.07
-Nodes (24): album, artist, averageListenedSeconds, completed, completedPlays, empty, fromMap, id (+16 more)
+### Community 175 - "recents_view.dart"
+Cohesion: 0.10
+Nodes (19): ListeningHistoryEntry, build, controller, createState, _dayLabel, _entries, entry, initState (+11 more)
 
 ### Community 176 - "h2"
 Cohesion: 0.13
@@ -1456,12 +1456,12 @@ Cohesion: 0.05
 Nodes (41): ActiveStorage Path Traversal → RCE, Apache HTTP Server alias path traversal (CVE-2021-41773 / CVE-2021-42013), Args4j `@`-prefix file expansion (Jenkins CVE-2024-23897 family), Attack Surface Signals, Autonomous Testing Priority, Bypass: npm scope restrictions, Bypass: Path traversal filters, Bypass: Shell metacharacter filtering (+33 more)
 
 ### Community 186 - "radio_station_presets.dart"
-Cohesion: 0.06
-Nodes (34): accent, album, artist, artistName, artistNamesMatch, blackCloverRadioPreset, collaborators, defaultRecentStationNames (+26 more)
+Cohesion: 0.05
+Nodes (39): accent, album, artist, artistName, artistNamesMatch, blackCloverRadioPreset, collaborators, defaultRecentStationNames (+31 more)
 
-### Community 187 - "animated_visualizer.dart"
-Cohesion: 0.11
-Nodes (15): barCount, barWidth, build, _controller, createState, didUpdateWidget, dispose, equalizerBands (+7 more)
+### Community 187 - "right_panel.dart"
+Cohesion: 0.06
+Nodes (32): AnimatedVisualizer, _AnimatedVisualizerState, barCount, barWidth, build, _controller, createState, didUpdateWidget (+24 more)
 
 ### Community 189 - "Bug Bounty Methodology: Workflow + Mindset"
 Cohesion: 0.05
@@ -1479,12 +1479,12 @@ Nodes (41): MediaKitPlaybackEngine, androidAudioSessionIdStream, applyDsp, bands
 Cohesion: 0.11
 Nodes (3): JustAudioPlugin, EngineLifecycleListener, GeneratedPluginRegistrant
 
-### Community 193 - "right_panel.dart"
-Cohesion: 0.04
-Nodes (41): MusicPlayerController, MusicPlaylist, Song, instance, loadImportedPlaylists, persistPlaylist, PlaylistPersistenceService, AlbumCard (+33 more)
+### Community 193 - "lyrics_sync_dialog.dart"
+Cohesion: 0.05
+Nodes (32): MusicPlaylist, instance, loadImportedPlaylists, persistPlaylist, PlaylistPersistenceService, AlbumCard, _AlbumCardState, build (+24 more)
 
 ### Community 194 - "_"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (19): _, activateDesktopDsp, AudioCapabilities, _desktopDspActive, isAndroid, isDesktop, isDesktopUi, isIOS (+11 more)
 
 ### Community 195 - "EVIDENCE HYGIENE — PoC Capture & Redaction Discipline"
@@ -1492,16 +1492,16 @@ Cohesion: 0.05
 Nodes (40): 1. Two Categories of Sensitive Data, 2.1 What must be masked, 2.2 What's safe to leave visible, 2.3 Redaction methods (ranked by practicality), 2.4 Pre-screenshot checklist, 2. Cookie Redaction Protocol, 3.1 What to mask (other-user data), 3.2 What to leave visible (proves the bug, not the user) (+32 more)
 
 ### Community 196 - "web_biometric_auth_web.dart"
-Cohesion: 0.07
-Nodes (20): restoreWebDatabase, _storageKeyFor, syncWebDatabase, _tablesToSync, authenticate, isPlatformAuthenticatorAvailable, WebBiometricAuth, authenticate (+12 more)
+Cohesion: 0.09
+Nodes (16): authenticate, isPlatformAuthenticatorAvailable, WebBiometricAuth, authenticate, _base64UrlDecode, _base64UrlEncode, _createCredential, _domExceptionMessage (+8 more)
 
 ### Community 197 - "Bug Bounty Methodology: Workflow + Mindset"
 Cohesion: 0.05
 Nodes (40): 1. Critical Thinking (deep analysis), 20-Minute Rotation Clock, 2. Multi-Perspective (multiple angles), 3. Tactical Thinking (pattern detection), 4. Strategic Thinking (big picture), 4 Thinking Domains, 5 Ultimate Goals (Pick One Per Session), Amateur vs Pro: 7-Phase Comparison (+32 more)
 
-### Community 198 - "List"
-Cohesion: 0.17
-Nodes (7): _activeRefreshRate, _channel, DisplayRateService, initialize, _initialized, instance, _supportedRates
+### Community 198 - "spotify_export_service_test.dart"
+Cohesion: 0.10
+Nodes (16): GoogleDesktopSignInException, SpotifyExportException, SpotifyExportService, SpotifyImportException, PlayerException, PlayerInterruptedException, archive, _encode (+8 more)
 
 ### Community 199 - "EVIDENCE HYGIENE — PoC Capture & Redaction Discipline"
 Cohesion: 0.05
@@ -1512,12 +1512,12 @@ Cohesion: 0.05
 Nodes (40): 1. Critical Thinking (deep analysis), 20-Minute Rotation Clock, 2. Multi-Perspective (multiple angles), 3. Tactical Thinking (pattern detection), 4. Strategic Thinking (big picture), 4 Thinking Domains, 5 Ultimate Goals (Pick One Per Session), Amateur vs Pro: 7-Phase Comparison (+32 more)
 
 ### Community 201 - "lib/main.dart"
-Cohesion: 0.07
-Nodes (13): action, false, guestMode, message, openAuthFlow, register, requireAuthentication, result (+5 more)
+Cohesion: 0.05
+Nodes (21): action, false, guestMode, message, openAuthFlow, register, requireAuthentication, result (+13 more)
 
 ### Community 202 - "dart:convert"
 Cohesion: 0.05
-Nodes (32): artistLookupJson, artistSearchJson, artistService, brunoMarsId, jsonOk, main, album, artist (+24 more)
+Nodes (30): PasswordRecoveryException, restoreWebDatabase, _storageKeyFor, syncWebDatabase, _tablesToSync, artistLookupJson, artistSearchJson, artistService (+22 more)
 
 ### Community 203 - "EVIDENCE HYGIENE — PoC Capture & Redaction Discipline"
 Cohesion: 0.05
@@ -1565,7 +1565,7 @@ Nodes (18): Configuring the audio session, Credits, Experimental features, just_
 
 ### Community 216 - "example/windows/runner/win32_window.cpp"
 Cohesion: 0.08
-Nodes (13): EnableFullDpiSupportIfAvailable(), Scale(), Size, height, width, Win32Window, child_content_, quit_on_close_ (+5 more)
+Nodes (13): EnableFullDpiSupportIfAvailable(), Point, x, y, Scale(), Win32Window, child_content_, quit_on_close_ (+5 more)
 
 ### Community 218 - "IndexedAudioSource"
 Cohesion: 0.12
@@ -1573,7 +1573,7 @@ Nodes (13): IndexedAudioSource, -applyCanUseNetworkResourcesForLiveStreamingWhil
 
 ### Community 219 - "example_caching.dart"
 Cohesion: 0.04
-Nodes (50): PositionData, _audioSource, build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _init (+42 more)
+Nodes (52): PositionData, _audioSource, build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _init (+44 more)
 
 ### Community 221 - "BUGCROWD REPORTING — Program-Specific Tactics"
 Cohesion: 0.05
@@ -1683,6 +1683,10 @@ Nodes (4): LockCachingAudioSource, StreamAudioResponse, StreamAudioSource, TestS
 Cohesion: 0.06
 Nodes (35): 41.1 Search techniques, 41.2 Role inference for prioritization, 41.3 Email-pattern derivation from confirmed names, 41.4 Sock-puppet considerations, 41.5 Output, 41. LinkedIn Employee Enumeration, 42.1 Sources, 42.2 What to extract (+27 more)
 
+### Community 254 - "example_playlist.dart"
+Cohesion: 0.10
+Nodes (18): _addedCount, album, artwork, AudioMetadata, build, ControlButtons, createState, didChangeAppLifecycleState (+10 more)
+
 ### Community 256 - ".claude/skills/hunt-ssrf/SKILL.md"
 Cohesion: 0.06
 Nodes (35): App-layer input-encoding bypass (filter sees one thing, fetcher another), Attack Surface Signals, Attribute the callback to ONE parameter before reporting, Basic Out-of-Band Detection, Blind vs full-read — establish which before scoring, Blocklist Bypasses (When `localhost`, `127.0.0.1`, `169.254.x.x` are blocked), Bypass Techniques, Cloud Metadata Payloads (+27 more)
@@ -1719,17 +1723,17 @@ Nodes (34): Attack Surface Signals, Blind OOB — DNS/HTTP Callback, Blind OOB �
 Cohesion: 0.06
 Nodes (35): Agentic AI Hunting (OWASP ASI01-ASI10), Android / Mobile Hunting, Business Logic, Cache Poisoning / Web Cache Deception, CL.TE Example, Cloud / Infra Misconfigs, Detection, Detection (+27 more)
 
-### Community 293 - "example_effects.dart"
-Cohesion: 0.09
-Nodes (23): build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _equalizer, EqualizerControls, _init (+15 more)
+### Community 293 - "AndroidEqualizer"
+Cohesion: 0.67
+Nodes (3): AndroidAudioEffect, AndroidEqualizer, AndroidLoudnessEnhancer
 
 ### Community 294 - ".claude/skills/hunt-oauth/SKILL.md"
 Cohesion: 0.06
 Nodes (34): Attack Surface Signals, Browser-parse vs server-parse — redirect_uri prefix-match bypass shapes, Bypass Techniques, Common Root Causes, Cross-Client Token Confusion, Crown Jewel Targets, Defender: Exact-match `redirect_uri` whitelist, Defender: Fragment-only token delivery (`response_type=token`) (+26 more)
 
-### Community 295 - "Point"
-Cohesion: 0.50
-Nodes (3): Point, x, y
+### Community 295 - "music_dashboard_view_test.dart"
+Cohesion: 0.10
+Nodes (18): errors, getMoreLikeStations, getPopularStations, getQuickFilterArtists, getRecentStations, getRecommendedStations, getTopMixes, lastPlayedArtist (+10 more)
 
 ### Community 296 - "AudioSessionKeepalive"
 Cohesion: 0.19
@@ -3107,9 +3111,9 @@ Nodes (8): MFA / 2FA BYPASS PAYLOADS, Pattern 1: OTP Brute Force (no rate limit)
 Cohesion: 0.25
 Nodes (7): 8. FLASH LOAN ATTACKS, Oracle Manipulation via Flash Loan, PRE-DIVE KILL SIGNALS (check BEFORE any code review), Price Oracle Sanity Checks (what to look for), Related Skills & Chains, THE ONE RULE, WEB3 SMART CONTRACT AUDIT
 
-### Community 641 - "Point"
-Cohesion: 0.50
-Nodes (3): Point, x, y
+### Community 641 - "desktop_playback_no_popup_test.dart"
+Cohesion: 0.18
+Nodes (4): main, testSong, main, testSong
 
 ### Community 642 - "SSTI -- Server-Side Template Injection"
 Cohesion: 0.29
@@ -3859,14 +3863,18 @@ Nodes (3): Horizontal Privilege Escalation, IDOR / AUTH BYPASS PAYLOADS, Vertica
 Cohesion: 0.67
 Nodes (3): FOUNDRY POC TEMPLATE, Key Foundry Cheatcodes, Running Tests
 
-### Community 835 - "Size"
+### Community 835 - "google_desktop_sign_in_stub.dart"
+Cohesion: 0.18
+Nodes (10): code, displayName, email, GoogleDesktopProfile, GoogleDesktopSignInException, message, photoUrl, signInWithGoogleDesktop (+2 more)
+
+### Community 836 - "Size"
 Cohesion: 0.50
 Nodes (3): Size, height, width
 
 ## Knowledge Gaps
-- **3308 isolated node(s):** `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe`, `register`, `result` (+3303 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10909 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **84 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **3313 isolated node(s):** `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe`, `register`, `result` (+3308 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10914 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **82 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -3876,10 +3884,10 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 8 inferred relationships involving `h()` (e.g. with `c5()` and `cS()`) actually correct?**
   _`h()` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe` to the rest of the system?**
-  _3308 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _3313 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `music_player_controller.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.004415011037527594 - nodes in this community are weakly interconnected._
-- **Why does `Slop test — 58 gates + pre-emit self-critique` connect `Slop test — 58 gates + pre-emit self-critique` to `Typography`, `hallmark/SKILL.md`?**
+- **Why does `h2()` connect `h2` to `.agents/skills/hunt-sharepoint/SKILL.md`, `HTTP/2 Single-Packet Attack — Deep Reference`, `.claude/skills/hunt-sharepoint/SKILL.md`, `Typography`, `.gemini/skills/hunt-sharepoint/SKILL.md`, `m`, `sqflite_sw.js`?**
   _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Are the 50 inferred relationships involving `b()` (e.g. with `aa()` and `ad()`) actually correct?**
   _`b()` has 50 INFERRED edges - model-reasoned connections that need verification._
