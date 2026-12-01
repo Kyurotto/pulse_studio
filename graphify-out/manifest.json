@@ -150,14 +150,14 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1796136013.5091627,
-    "seen": 1796136388.6597176,
+    "mtime": 1796139879.7583277,
+    "seen": 1796140160.621903,
     "ast_hash": "376999c4ac484b8892b98beaaa0ddcea",
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796139664.0487487,
-    "seen": 1796139768.3498611,
+    "mtime": 1796140027.9612017,
+    "seen": 1796140160.6231139,
     "ast_hash": "0427005c3666cd768d009c743b57226c",
     "semantic_hash": ""
   },
@@ -234,14 +234,14 @@
     "semantic_hash": ""
   },
   "lib/views/music_dashboard_view.dart": {
-    "mtime": 1796138286.3587718,
-    "seen": 1796138420.0940511,
+    "mtime": 1796139879.7633293,
+    "seen": 1796140160.6377764,
     "ast_hash": "2c8297c6780fc3cc1b099520956b68f1",
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1796139664.0487487,
-    "seen": 1796139768.3669696,
+    "mtime": 1796140027.9646945,
+    "seen": 1796140160.639024,
     "ast_hash": "52d3fa76714794d13b974a378a3670de",
     "semantic_hash": ""
   },
@@ -1722,8 +1722,8 @@
     "semantic_hash": ""
   },
   "test/library_and_discovery_radio_test.dart": {
-    "mtime": 1796137346.7159877,
-    "seen": 1796138420.1738625,
+    "mtime": 1796139879.7697427,
+    "seen": 1796140160.6910954,
     "ast_hash": "8ebe6affbbd69193919fcbad24042c95",
     "semantic_hash": ""
   },
@@ -1878,8 +1878,8 @@
     "semantic_hash": ""
   },
   "test/settings_categorized_view_test.dart": {
-    "mtime": 1796139065.9602058,
-    "seen": 1796139371.2971241,
+    "mtime": 1796140027.9680762,
+    "seen": 1796140160.6968794,
     "ast_hash": "4c3f4c005e417d59d0b09254a9296118",
     "semantic_hash": ""
   },
@@ -1974,8 +1974,8 @@
     "semantic_hash": ""
   },
   "test/auth_gate_biometric_test.dart": {
-    "mtime": 1796136022.8307288,
-    "seen": 1796136388.7069464,
+    "mtime": 1796139879.7653284,
+    "seen": 1796140160.6839485,
     "ast_hash": "544ae4a39fbe1eb2cd5c892e90047061",
     "semantic_hash": ""
   },
