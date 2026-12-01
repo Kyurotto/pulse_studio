@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,6 +138,41 @@ void main() {
 
     // Verify raw flat tracklist is NOT displayed
     expect(find.text('All saved songs'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets('Android Library content starts at the top below the search header', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.resetPhysicalSize();
+    });
+
+    final controller = MusicPlayerController();
+
+    await pumpDashboard(tester, () async {}, controller: controller);
+
+    final pageScrollController = tester
+        .widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView))
+        .firstWhere((scrollView) => scrollView.controller != null)
+        .controller!;
+    expect(pageScrollController.position.maxScrollExtent, greaterThan(0));
+    pageScrollController.jumpTo(pageScrollController.position.maxScrollExtent);
+    await tester.pump();
+
+    controller.setNavIndex(2);
+    await tester.pump();
+    await tester.pump();
+
+    expect(pageScrollController.offset, 0);
+    expect(tester.getTopLeft(find.text('Your Library')).dy, lessThan(80));
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

@@ -337,6 +337,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     final repeatMode = _controller.repeatMode;
     final shuffle = _controller.isShuffle;
     final isMuted = _controller.isMuted;
+    final enteringAndroidLibrary =
+        navIndex != _lastNavIndex &&
+        navIndex == 2 &&
+        AudioCapabilities.isAndroid;
 
     // "Show Lyrics Automatically": open the sheet once per new track. The
     // sheet itself follows controller.currentSong, so it stays in sync when
@@ -389,6 +393,13 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       _lastShuffle = shuffle;
       _lastIsMuted = isMuted;
       if (queryChanged) _scheduleStationSearch(query);
+      if (enteringAndroidLibrary) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pageScrollController.hasClients) {
+            _pageScrollController.jumpTo(0);
+          }
+        });
+      }
       setState(() {});
     }
   }
@@ -803,6 +814,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         final isDesktop = constraints.maxWidth >= 1150;
         final isMobile = constraints.maxWidth < 750;
         final isPhone = !kIsWeb && isMobile;
+        final isAndroidLibrary =
+            !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            isMobile &&
+            _controller.currentNavIndex == 2;
 
         return Scaffold(
           key: _scaffoldKey,
@@ -841,6 +857,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                 // Main Body Area
                 Expanded(
                   child: Row(
+                    crossAxisAlignment: isMobile
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
                     children: [
                       // Spotify-style Library Sidebar directly below the hamburger
                       if (!isMobile)
@@ -930,9 +949,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                                   controller: _pageScrollController,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: isMobile ? 16 : 28,
-                                    vertical: 20,
+                                  padding: EdgeInsets.fromLTRB(
+                                    isMobile ? 16 : 28,
+                                    20,
+                                    isMobile ? 16 : 28,
+                                    20,
                                   ),
                                   child: ListenableBuilder(
                                     listenable: _controller,
@@ -1714,7 +1735,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       subtitle: 'Catalog-based stations inspired by your listening',
       stations: _recommendedStations,
       isMobile: isMobile,
-      emptyLabel: 'No recommendations yet ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â play a few tracks first.',
+      emptyLabel:
+          'No recommendations yet ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â play a few tracks first.',
     );
   }
 

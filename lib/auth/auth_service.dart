@@ -56,6 +56,15 @@ class LocalUser {
       'LocalUser(id: $id, email: $email, name: $displayName, role: $role, backup: $backupEmail, phone: $phoneNumber)';
 }
 
+@visibleForTesting
+bool shouldCheckStartupLockPolicy({
+  required bool isWeb,
+  required TargetPlatform platform,
+}) =>
+    !isWeb &&
+    platform != TargetPlatform.android &&
+    platform != TargetPlatform.windows;
+
 class AuthService {
   AuthService._() {
     _initAuthListener();
@@ -1294,9 +1303,15 @@ class AuthService {
 
   Future<void> _checkBiometricLockAtStartup(String accountId) async {
     if (accountId.isEmpty) return;
+    if (!shouldCheckStartupLockPolicy(
+      isWeb: kIsWeb,
+      platform: defaultTargetPlatform,
+    )) {
+      return;
+    }
     try {
       if (!AudioCapabilities.isMobile) {
-        // On desktop and browser, require re-authentication via the Welcome back sign-in view
+        // Other desktop platforms retain password re-authentication.
         _isAppLocked = true;
         if (!_lockController.isClosed) _lockController.add(true);
         return;

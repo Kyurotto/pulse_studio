@@ -57,6 +57,40 @@ void main() {
     return MaterialApp(theme: AppTheme.darkTheme, home: const AuthGate());
   }
 
+  test('startup lock policy is skipped on Android, Windows, and web', () {
+    expect(
+      shouldCheckStartupLockPolicy(
+        isWeb: false,
+        platform: TargetPlatform.android,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldCheckStartupLockPolicy(
+        isWeb: false,
+        platform: TargetPlatform.windows,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldCheckStartupLockPolicy(isWeb: true, platform: TargetPlatform.linux),
+      isFalse,
+    );
+  });
+
+  test('startup lock policy remains enabled on other platforms', () {
+    for (final platform in [
+      TargetPlatform.iOS,
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+    ]) {
+      expect(
+        shouldCheckStartupLockPolicy(isWeb: false, platform: platform),
+        isTrue,
+      );
+    }
+  });
+
   testWidgets(
     'AuthGate shows normal password form (AuthView) when no session exists',
     (WidgetTester tester) async {
