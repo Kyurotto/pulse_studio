@@ -579,8 +579,10 @@ class MusicPlayerController extends ChangeNotifier {
   bool _dataSaverMode = false;
   bool _reduceAnimations = false;
   bool _isLoadingPlaylists = true;
-  String _streamingQuality = 'Very High (320 kbps)';
-  String _downloadQuality = 'High (160 kbps)';
+  // New accounts/installs start on "Automatic"; the user can opt into
+  // Very High / High from the Media Quality picker afterwards.
+  String _streamingQuality = 'Automatic';
+  String _downloadQuality = 'Automatic';
   double _crossfadeSeconds = 4.0;
 
   /// Whether saved playlists are currently being loaded from local storage.
@@ -3411,17 +3413,18 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// User-requested offline downloads are skipped on mobile data unless the
-  /// user turned "Download on mobile data" on. Automatic playback caching
-  /// deliberately does not use this gate because it must work for every
+  /// user picked "Network and data" in Settings. That choice is authoritative:
+  /// Data Saver only caps bitrate, it does not override it. Automatic playback
+  /// caching deliberately does not use this gate because it must work for every
   /// played song.
   Future<bool> _mayDownloadNow() async {
     if (!await _isOnMeteredConnection()) return true;
-    if (_dataSaverMode) return false;
     try {
       final v = await LocalDatabase.instance.getSetting(_downloadOnMobileKey);
       return v == 'true';
     } catch (_) {
-      return true;
+      // Default "Network": never spend mobile data on a failed settings read.
+      return false;
     }
   }
 

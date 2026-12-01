@@ -52,8 +52,10 @@ class _SettingsViewState extends State<SettingsView> {
   bool _monoAudio = false;
   bool _autoplay = true;
 
-  String _streamingQuality = 'Very High (320 kbps)';
-  String _downloadQuality = 'High (160 kbps)';
+  // New accounts/installs start on "Automatic"; the user can opt into
+  // Very High / High from the Media Quality picker afterwards.
+  String _streamingQuality = 'Automatic';
+  String _downloadQuality = 'Automatic';
   String _equalizerPreset = 'Bass Boost';
 
   bool _canvasAnimation = true;
@@ -80,6 +82,15 @@ class _SettingsViewState extends State<SettingsView> {
     'High (160 kbps)',
     'Very High (320 kbps)',
   ];
+
+  /// Download network choices. `_downloadOnMobile` stays the persisted
+  /// source of truth (`download_on_mobile_data`), so existing installs keep
+  /// their preference.
+  static const String _downloadNetworkOnly = 'Network';
+  static const String _downloadNetworkAndData = 'Network and data';
+
+  String get _downloadNetworkLabel =>
+      _downloadOnMobile ? _downloadNetworkAndData : _downloadNetworkOnly;
 
   @override
   void initState() {
@@ -307,6 +318,84 @@ class _SettingsViewState extends State<SettingsView> {
       } else {
         widget.controller?.setDownloadQuality(selected, save: false);
       }
+    }
+  }
+
+  /// Opens the download network picker: "Network" keeps offline downloads on
+  /// Wi-Fi/ethernet, "Network and data" also allows them on cellular data.
+  Future<void> _showDownloadNetworkPicker() async {
+    final options = const [_downloadNetworkOnly, _downloadNetworkAndData];
+    final current = _downloadNetworkLabel;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppTheme.surfaceOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
+                child: Text(
+                  'Download network',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimaryOf(sheetContext),
+                  ),
+                ),
+              ),
+              Divider(color: AppTheme.borderOf(sheetContext)),
+              ...options.map(
+                (opt) => ListTile(
+                  title: Text(
+                    opt,
+                    style: TextStyle(
+                      color: opt == current
+                          ? AppTheme.primaryOf(sheetContext)
+                          : AppTheme.textPrimaryOf(sheetContext),
+                      fontWeight: opt == current
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
+                  ),
+                  subtitle: Text(
+                    opt == _downloadNetworkAndData
+                        ? 'Wi-Fi, ethernet, and cellular data'
+                        : 'Wi-Fi and ethernet only',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textMutedOf(sheetContext),
+                    ),
+                  ),
+                  trailing: opt == current
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: AppTheme.primaryOf(sheetContext),
+                        )
+                      : null,
+                  onTap: () => Navigator.of(sheetContext).pop(opt),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (selected != null && mounted) {
+      setState(
+        () => _downloadOnMobile = selected == _downloadNetworkAndData,
+      );
+      _saveSetting('download_on_mobile_data', _downloadOnMobile.toString());
     }
   }
 
@@ -1072,7 +1161,7 @@ class _SettingsViewState extends State<SettingsView> {
             _buildCategoryRow(
               icon: Icons.arrow_circle_down_outlined,
               title: 'Data-saving and offline',
-              subtitle: 'Data saver mode • Downloads over cellular',
+              subtitle: 'Data saver mode • Download network',
               onTap: () => _openCategory(
                 'Data-saving and offline',
                 (ctx, setSub) => _buildDataSavingCategory(setSub),
@@ -1783,17 +1872,20 @@ class _SettingsViewState extends State<SettingsView> {
             },
           ),
           Divider(height: 1, color: AppTheme.borderOf(context)),
-          _buildSwitchTile(
-            title: 'Downloads over cellular',
-            subtitle: cellularSupported
-                ? 'Off: songs are saved for offline use only on Wi-Fi'
-                : 'Only applies on mobile devices with a cellular connection',
-            value: cellularSupported && _downloadOnMobile,
+          _buildPickerTile(
+            title: 'Download network',
+            subtitle: !cellularSupported
+                ? 'Only applies where a cellular connection can be detected'
+                : _downloadOnMobile
+                ? 'Network and data · Wi-Fi, ethernet, and cellular'
+                : 'Network only · Wi-Fi and ethernet',
             enabled: cellularSupported,
-            onChanged: (val) {
-              setState(() => _downloadOnMobile = val);
-              setSubState(() {});
-              _saveSetting('download_on_mobile_data', val.toString());
+            onTap: () async {
+              await _showDownloadNetworkPicker();
+              if (mounted) {
+                setState(() {});
+                setSubState(() {});
+              }
             },
           ),
           Divider(height: 1, color: AppTheme.borderOf(context)),
@@ -2278,7 +2370,7 @@ class _SettingsViewState extends State<SettingsView> {
       );
     }
 
-    if ('data saver cellular mobile offline'.contains(query)) {
+    if ('data saver cellular mobile offline network'.contains(query)) {
       if (results.isNotEmpty) {
         results.add(Divider(height: 1, color: AppTheme.borderOf(context)));
       }
@@ -2293,6 +2385,22 @@ class _SettingsViewState extends State<SettingsView> {
             setState(() => _dataSaverMode = val);
             widget.controller?.setDataSaverMode(val, save: false);
             _saveSetting('data_saver_mode', val.toString());
+          },
+        ),
+      );
+      results.add(Divider(height: 1, color: AppTheme.borderOf(context)));
+      results.add(
+        _buildPickerTile(
+          title: 'Download network',
+          subtitle: AudioCapabilities.supportsCellularDataPolicy
+              ? _downloadOnMobile
+                    ? 'Network and data · Wi-Fi, ethernet, and cellular'
+                    : 'Network only · Wi-Fi and ethernet'
+              : 'Only applies where a cellular connection can be detected',
+          enabled: AudioCapabilities.supportsCellularDataPolicy,
+          onTap: () async {
+            await _showDownloadNetworkPicker();
+            if (mounted) setState(() {});
           },
         ),
       );
@@ -3024,6 +3132,38 @@ class _SettingsViewState extends State<SettingsView> {
       activeTrackColor: AppTheme.primaryOf(context).withValues(alpha: 0.5),
       activeThumbColor: AppTheme.primaryOf(context),
       onChanged: enabled ? onChanged : null,
+    );
+  }
+
+  Widget _buildPickerTile({
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool enabled = true,
+  }) {
+    return ListTile(
+      enabled: enabled,
+      onTap: enabled ? onTap : null,
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: enabled
+              ? AppTheme.textPrimaryOf(context)
+              : AppTheme.textMutedOf(context),
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: TextStyle(fontSize: 12, color: AppTheme.textMutedOf(context)),
+      ),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        color: enabled
+            ? AppTheme.textSecondaryOf(context)
+            : AppTheme.textMutedOf(context),
+      ),
     );
   }
 }

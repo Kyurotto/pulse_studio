@@ -45,7 +45,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Data saver mode • Downloads over cellular'),
+        find.text('Data saver mode • Download network'),
         findsOneWidget,
       );
       expect(
@@ -143,7 +143,7 @@ void main() {
       await tester.tap(find.text('Data-saving and offline'));
       await tester.pumpAndSettle();
       expect(find.text('Data Saver Mode'), findsOneWidget);
-      expect(find.text('Downloads over cellular'), findsOneWidget);
+      expect(find.text('Download network'), findsOneWidget);
       expect(find.text('Local Audio Cache'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
@@ -339,25 +339,19 @@ void main() {
       await tester.tap(find.text('Data-saving and offline'));
       await tester.pumpAndSettle();
 
+      final downloadTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'Download network'),
+      );
       if (!AudioCapabilities.supportsCellularDataPolicy) {
-        final cellular = tester.widget<SwitchListTile>(
-          find.widgetWithText(SwitchListTile, 'Downloads over cellular'),
-        );
-        expect(cellular.onChanged, isNull);
-        expect(cellular.value, isFalse);
+        expect(downloadTile.onTap, isNull);
         expect(
-          find.textContaining('Only applies on mobile devices'),
+          find.textContaining('Only applies where a cellular connection'),
           findsOneWidget,
         );
       } else {
-        final cellular = tester.widget<SwitchListTile>(
-          find.widgetWithText(SwitchListTile, 'Downloads over cellular'),
-        );
-        expect(cellular.onChanged, isNotNull);
+        expect(downloadTile.onTap, isNotNull);
         expect(
-          find.textContaining(
-            'Off: songs are saved for offline use only on Wi-Fi',
-          ),
+          find.textContaining('Network only · Wi-Fi and ethernet'),
           findsOneWidget,
         );
       }
