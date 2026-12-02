@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/listening_history.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/views/profile_view.dart';
 import 'package:music/widgets/profile_activity_sections.dart';
+import 'package:music/widgets/profile_library_section.dart';
+import 'package:music/widgets/song_artwork_widget.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -81,6 +85,117 @@ void main() {
     expect(find.text('Account details'), findsNothing);
     expect(find.text('Edit profile'), findsNothing);
     expect(find.text('Manage accounts'), findsNothing);
+  });
+
+  testWidgets('uses square playlist artwork on Windows', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfileLibrarySection(
+              playlists: const [
+                ProfileLibraryPlaylist(
+                  title: 'Saved Mix',
+                  imageUrl: '',
+                  trackCount: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final artworkSize = tester.getSize(find.byType(SongArtworkWidget));
+    expect(artworkSize.width, closeTo(artworkSize.height, 0.1));
+
+    final artwork = tester.widget<SongArtworkWidget>(
+      find.byType(SongArtworkWidget),
+    );
+    expect(artwork.width?.isFinite, isTrue);
+    expect(artwork.width, artwork.height);
+  });
+
+  testWidgets('uses square playlist artwork on Android', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfileLibrarySection(
+              playlists: const [
+                ProfileLibraryPlaylist(
+                  title: 'Saved Mix',
+                  imageUrl: '',
+                  trackCount: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final artworkSize = tester.getSize(find.byType(SongArtworkWidget));
+    expect(artworkSize.width, closeTo(artworkSize.height, 0.1));
+
+    final artwork = tester.widget<SongArtworkWidget>(
+      find.byType(SongArtworkWidget),
+    );
+    expect(artwork.width?.isFinite, isTrue);
+    expect(artwork.width, artwork.height);
+  });
+
+  testWidgets('keeps iOS playlist artwork dimensions unchanged', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfileLibrarySection(
+              playlists: const [
+                ProfileLibraryPlaylist(
+                  title: 'Saved Mix',
+                  imageUrl: '',
+                  trackCount: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.getSize(find.byType(SongArtworkWidget)).height, 112);
+
+    final artwork = tester.widget<SongArtworkWidget>(
+      find.byType(SongArtworkWidget),
+    );
+    expect(artwork.width, double.infinity);
   });
 
   testWidgets('shows top artists and deduplicates recent artists', (

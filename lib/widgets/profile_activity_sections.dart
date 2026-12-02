@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/listening_history.dart';
 import '../theme/app_theme.dart';
+import 'horizontal_card_slider.dart';
 
 class ProfileActivitySections extends StatelessWidget {
   const ProfileActivitySections({
@@ -121,6 +122,10 @@ class _TopArtists extends StatelessWidget {
       );
     }
 
+    if (supportsProfileSlider()) {
+      return _TopArtistsSlider(artists: artists);
+    }
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 880
@@ -143,6 +148,24 @@ class _TopArtists extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _TopArtistsSlider extends StatelessWidget {
+  const _TopArtistsSlider({required this.artists});
+
+  final List<ListeningRankedItem> artists;
+
+  @override
+  Widget build(BuildContext context) {
+    final itemWidth = MediaQuery.sizeOf(context).width >= 900 ? 200.0 : 168.0;
+
+    return HorizontalCardSlider(
+      itemCount: artists.length,
+      itemWidth: itemWidth,
+      height: 184,
+      itemBuilder: (context, index) => _TopArtistCard(artist: artists[index]),
     );
   }
 }

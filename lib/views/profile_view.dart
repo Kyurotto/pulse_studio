@@ -105,7 +105,8 @@ class _ProfileViewState extends State<ProfileView> {
                 ),
               ),
               SliverToBoxAdapter(
-                child: Center(
+                child: Align(
+                  alignment: Alignment.centerRight,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1120),
                     child: Padding(
