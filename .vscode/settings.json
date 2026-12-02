@@ -69,5 +69,6 @@
     "--dart-define=FIREBASE_WEB_AUTH_DOMAIN=pulse-music-d8d01.firebaseapp.com",
     "--dart-define=FIREBASE_WEB_STORAGE_BUCKET=pulse-music-d8d01.firebasestorage.app",
     "--dart-define=FIREBASE_WEB_MEASUREMENT_ID=G-G4F78V36RQ"
-  ]
+  ],
+  "chat.permissions.default": "autopilot"
 }
