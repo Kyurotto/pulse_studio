@@ -1,216 +1,138 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_service.dart';
+import '../data/local_database.dart';
+import '../models/listening_history.dart';
+import '../models/song_model.dart';
 import '../theme/app_theme.dart';
-import 'accounts_view.dart';
-import 'settings_view.dart';
+import '../widgets/profile_activity_sections.dart';
+import '../widgets/profile_library_section.dart';
 
 /// Full-screen account overview reached from the left drawer.
-class ProfileView extends StatelessWidget {
-  const ProfileView({super.key});
+class ProfileView extends StatefulWidget {
+  const ProfileView({super.key, this.libraryPlaylists = const []});
+
+  final List<MusicPlaylist> libraryPlaylists;
 
   static Route<void> route() {
     return MaterialPageRoute<void>(builder: (_) => const ProfileView());
   }
 
   @override
+  State<ProfileView> createState() => _ProfileViewState();
+}
+
+class _ProfileViewState extends State<ProfileView> {
+  String _activityUserId = '';
+  late Future<_ProfileActivity> _activityFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _activityUserId = AuthService.instance.currentUserId;
+    _activityFuture = _loadActivity(_activityUserId);
+  }
+
+  Future<_ProfileActivity> _loadActivity(String userId) async {
+    if (userId.isEmpty) return _ProfileActivity.empty;
+    final stats = LocalDatabase.instance.getListeningStats(userId: userId);
+    final recents = LocalDatabase.instance.getRecentListening(
+      userId: userId,
+      limit: 50,
+    );
+    return _ProfileActivity(await stats, await recents);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    return StreamBuilder<Object?>(
+      stream: AuthService.instance.authChanges,
+      initialData: AuthService.instance.currentUser,
+      builder: (context, _) {
+        final userId = AuthService.instance.currentUserId;
+        if (userId != _activityUserId) {
+          _activityUserId = userId;
+          _activityFuture = _loadActivity(userId);
+        }
+
+        return FutureBuilder<_ProfileActivity>(
+          future: _activityFuture,
+          builder: (context, snapshot) {
+            final activity = snapshot.data ?? _ProfileActivity.empty;
+            final isLoading =
+                snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData;
+            return _buildProfile(
+              context,
+              displayName: AuthService.instance.userDisplayName,
+              initials: AuthService.instance.userInitials,
+              activity: activity,
+              library: widget.libraryPlaylists
+                  .map(ProfileLibraryPlaylist.fromMusicPlaylist)
+                  .where((playlist) => playlist.title.isNotEmpty)
+                  .toList(growable: false),
+              isLoading: isLoading,
+              hasError: snapshot.hasError,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildProfile(
+    BuildContext context, {
+    required String displayName,
+    required String initials,
+    required _ProfileActivity activity,
+    required List<ProfileLibraryPlaylist> library,
+    required bool isLoading,
+    required bool hasError,
+  }) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundOf(context),
-      appBar: AppBar(
-        backgroundColor: AppTheme.surfaceOf(context),
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_rounded,
-            color: AppTheme.textPrimaryOf(context),
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'View Profile',
-          style: TextStyle(
-            color: AppTheme.textPrimaryOf(context),
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, color: AppTheme.borderOf(context)),
-        ),
-      ),
-      body: StreamBuilder<Object?>(
-        stream: AuthService.instance.authChanges,
-        initialData: AuthService.instance.currentUser,
-        builder: (context, snapshot) {
-          final displayName = AuthService.instance.userDisplayName;
-          final email = AuthService.instance.userEmail;
-          final backupEmail = AuthService.instance.userBackupEmail;
-          final phone = AuthService.instance.userPhoneNumber;
-          final role = AuthService.instance.userRole;
-          final initials = AuthService.instance.userInitials;
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceOf(context),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: AppTheme.borderOf(context)),
-                      ),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 88,
-                            height: 88,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF8B5CF6), Color(0xFFEC4899)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppTheme.primaryOf(context).withValues(
-                                    alpha: 0.2,
-                                  ),
-                                  blurRadius: 24,
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Text(
-                                initials,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            displayName,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimaryOf(context),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            email.isEmpty ? 'No email on file' : email,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: AppTheme.textSecondaryOf(context),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryOf(context).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: AppTheme.primaryOf(context).withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Text(
-                              role.isEmpty ? 'LISTENER' : role.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
-                                color: role == 'admin'
-                                    ? Colors.amber
-                                    : AppTheme.primaryOf(context),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.surfaceOf(context),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: AppTheme.borderOf(context)),
-                      ),
-                      child: Column(
-                        children: [
-                          _ProfileInfoRow(
-                            icon: Icons.alternate_email_rounded,
-                            label: 'Primary email',
-                            value: email.isEmpty ? 'Not set' : email,
-                          ),
-                          Divider(height: 1, color: AppTheme.borderOf(context)),
-                          _ProfileInfoRow(
-                            icon: Icons.mark_email_read_outlined,
-                            label: 'Backup email',
-                            value: backupEmail.isEmpty
-                                ? 'Not set'
-                                : backupEmail,
-                          ),
-                          Divider(height: 1, color: AppTheme.borderOf(context)),
-                          _ProfileInfoRow(
-                            icon: Icons.phone_outlined,
-                            label: 'Phone number',
-                            value: phone.isEmpty ? 'Not set' : phone,
-                          ),
-                          Divider(height: 1, color: AppTheme.borderOf(context)),
-                          _ProfileInfoRow(
-                            icon: Icons.badge_outlined,
-                            label: 'Account type',
-                            value:
-                                '${role.isEmpty ? 'Listener' : role} · local account',
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: () =>
-                          SettingsView.show(context, openProfileEdit: true),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Edit Profile'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.primaryOf(context),
-                        foregroundColor: AppTheme.isDark(context) ? Colors.black87 : Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          Navigator.of(context).push(AccountsView.route()),
-                      icon: const Icon(Icons.group_add_outlined, size: 18),
-                      label: const Text('Manage Accounts'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.textPrimaryOf(context),
-                        side: BorderSide(color: AppTheme.borderOf(context)),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                  ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 760;
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: _ProfileHero(
+                  displayName: displayName,
+                  initials: initials,
+                  isWide: isWide,
+                  onBack: () => Navigator.of(context).pop(),
                 ),
               ),
-            ),
+              SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        isWide ? 32 : 18,
+                        24,
+                        isWide ? 32 : 18,
+                        32,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ProfileLibrarySection(playlists: library),
+                          const SizedBox(height: 30),
+                          ProfileActivitySections(
+                            stats: activity.stats,
+                            recentEntries: activity.recentEntries,
+                            isLoading: isLoading,
+                            hasError: hasError,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -218,57 +140,146 @@ class ProfileView extends StatelessWidget {
   }
 }
 
-class _ProfileInfoRow extends StatelessWidget {
-  const _ProfileInfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
+class _ProfileActivity {
+  const _ProfileActivity(this.stats, this.recentEntries);
+
+  static const empty = _ProfileActivity(
+    ListeningStats.empty,
+    <ListeningHistoryEntry>[],
+  );
+
+  final ListeningStats stats;
+  final List<ListeningHistoryEntry> recentEntries;
+}
+
+class _ProfileHero extends StatelessWidget {
+  const _ProfileHero({
+    required this.displayName,
+    required this.initials,
+    required this.isWide,
+    required this.onBack,
   });
 
-  final IconData icon;
-  final String label;
-  final String value;
+  final String displayName;
+  final String initials;
+  final bool isWide;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: AppTheme.cardSurfaceOf(context),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: AppTheme.textSecondaryOf(context)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    letterSpacing: 0.4,
-                    color: AppTheme.textMutedOf(context),
+    final avatarSize = isWide ? 160.0 : 108.0;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.62, 1],
+          colors: [
+            const Color(0xFF1DB954),
+            const Color(0xFF145C3A),
+            AppTheme.backgroundOf(context),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1184),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                isWide ? 32 : 18,
+                8,
+                isWide ? 32 : 18,
+                28,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: onBack,
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                      if (isWide)
+                        const Text(
+                          'Profile',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.textPrimaryOf(context),
+                  SizedBox(height: isWide ? 28 : 18),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      CircleAvatar(
+                        radius: avatarSize / 2,
+                        backgroundColor: const Color(0xFF1DB954),
+                        foregroundColor: Colors.black,
+                        child: Text(
+                          initials,
+                          style: TextStyle(
+                            fontSize: avatarSize * 0.48,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: isWide ? 28 : 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!isWide)
+                              const Text(
+                                'PROFILE',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.1,
+                                ),
+                              ),
+                            Text(
+                              displayName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: isWide ? 40 : 28,
+                                fontWeight: FontWeight.w800,
+                                height: 1.05,
+                                letterSpacing: -0.8,
+                              ),
+                            ),
+                            if (isWide) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Your music profile',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

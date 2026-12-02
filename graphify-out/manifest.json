@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "lib/widgets/sidebar_nav.dart": {
-    "mtime": 1795938850.222334,
-    "seen": 1795953424.3829067,
-    "ast_hash": "6d42afb079232259f5f6e296f155b77a",
+    "mtime": 1796145168.0784044,
+    "seen": 1796145441.1131566,
+    "ast_hash": "19d5d1bd0d75f9c5bc574aabd0510ff3",
     "semantic_hash": ""
   },
   "lib/widgets/song_artwork_widget.dart": {
@@ -1860,9 +1860,9 @@
     "semantic_hash": ""
   },
   "lib/views/profile_view.dart": {
-    "mtime": 1795173253.8824327,
-    "seen": 1795174852.590085,
-    "ast_hash": "4f5e45f874d0ec83e7d29630a8f60ded",
+    "mtime": 1796145072.5777564,
+    "seen": 1796145441.1111803,
+    "ast_hash": "5dc7835f51db2a0a5d476d02ddd1caf9",
     "semantic_hash": ""
   },
   "lib/views/recents_view.dart": {
@@ -5073,6 +5073,24 @@
     "mtime": 1796047740.016645,
     "seen": 1796134527.9004903,
     "ast_hash": "23caf4bac157a4ee7298b89b895387cb",
+    "semantic_hash": ""
+  },
+  "lib/widgets/profile_activity_sections.dart": {
+    "mtime": 1796142588.343141,
+    "seen": 1796145441.112974,
+    "ast_hash": "f6f230d3516cd4e5d27a1077aaafd438",
+    "semantic_hash": ""
+  },
+  "lib/widgets/profile_library_section.dart": {
+    "mtime": 1796145072.5943086,
+    "seen": 1796145441.112978,
+    "ast_hash": "fbefe1222606e155a1e221b3981e7258",
+    "semantic_hash": ""
+  },
+  "test/profile_view_test.dart": {
+    "mtime": 1796145049.2242396,
+    "seen": 1796145441.140678,
+    "ast_hash": "5265514b2d55c3d5316fca0888b60b3c",
     "semantic_hash": ""
   }
 }
