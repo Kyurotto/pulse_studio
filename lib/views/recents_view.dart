@@ -63,9 +63,9 @@ class _RecentsViewState extends State<RecentsView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundOf(context),
+      backgroundColor: AppTheme.pageBackgroundOf(context),
       appBar: AppBar(
-        backgroundColor: AppTheme.surfaceOf(context),
+        backgroundColor: AppTheme.glassOf(context, AppTheme.surfaceOf(context)),
         elevation: 0,
         leading: IconButton(
           icon: Icon(

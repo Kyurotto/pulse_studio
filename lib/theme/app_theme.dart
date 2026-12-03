@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/local_database.dart';
+import '../services/custom_background_service.dart';
 
 /// App theme constants and styles for the Music Player Dashboard.
 /// Designed with the Hallmark 'Atmospheric' & 'Modern Minimal' genres in mind:
@@ -89,6 +90,52 @@ class AppTheme {
   // Context-aware color resolvers
   static Color backgroundOf(BuildContext context) =>
       isDark(context) ? background : lightBackground;
+
+  /// Page background used by top-level screens. When the user has uploaded a
+  /// custom background image/animation it returns transparent so the app-wide
+  /// wallpaper rendered in `main.dart` is visible behind every screen.
+  static Color pageBackgroundOf(BuildContext context) {
+    final base = backgroundOf(context); // registers a Theme dependency
+    return CustomBackgroundService.instance.hasBackground
+        ? Colors.transparent
+        : base;
+  }
+
+  /// Same as [pageBackgroundOf] but for screens that use a fixed background
+  /// color instead of the theme-aware one.
+  static Color pageBackground(BuildContext context, Color fallback) {
+    backgroundOf(context); // registers a Theme dependency
+    return CustomBackgroundService.instance.hasBackground
+        ? Colors.transparent
+        : fallback;
+  }
+
+  /// Opacity used for the "glass" panels (sidebar, header, right panel, nav)
+  /// when a custom background is active. Low enough to let the wallpaper show
+  /// through, high enough to keep labels readable.
+  static const double glassPanelOpacity = 0.72;
+
+  /// Panel surface for navigation chrome (sidebar, header, bottom nav, right
+  /// panel). Becomes translucent when a custom background is active so the
+  /// uploaded image/animation is visible behind the whole app; otherwise it
+  /// stays exactly as before.
+  static Color panelSurfaceOf(BuildContext context) =>
+      glassOf(context, surfaceOf(context));
+
+  /// Wraps any solid panel/app-bar color with [glassPanelOpacity] while a
+  /// custom background is active. With no background it returns [solid]
+  /// unchanged, preserving the original look.
+  static Color glassOf(
+    BuildContext context,
+    Color solid, {
+    double opacity = glassPanelOpacity,
+  }) {
+    // Register a Theme dependency so panels repaint on theme switches.
+    isDark(context);
+    return CustomBackgroundService.instance.hasBackground
+        ? solid.withValues(alpha: opacity)
+        : solid;
+  }
   static Color surfaceOf(BuildContext context) =>
       isDark(context) ? surface : lightSurface;
   static Color cardSurfaceOf(BuildContext context) =>

@@ -88,7 +88,7 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
         return Container(
           width: widget.width,
           decoration: BoxDecoration(
-            color: AppTheme.surfaceOf(context),
+            color: AppTheme.panelSurfaceOf(context),
             border: Border(
               right: BorderSide(color: AppTheme.borderOf(context), width: 1),
             ),

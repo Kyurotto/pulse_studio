@@ -22,6 +22,7 @@ import '../widgets/spotify_import_dialog.dart';
 import '../widgets/song_artwork_widget.dart';
 import '../services/display_rate_service.dart';
 import '../services/audio_capabilities.dart';
+import '../services/custom_background_service.dart';
 import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
@@ -822,11 +823,14 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
 
         return Scaffold(
           key: _scaffoldKey,
-          backgroundColor: AppTheme.backgroundOf(context),
+          backgroundColor: AppTheme.pageBackgroundOf(context),
           drawer: Drawer(
-            backgroundColor: AppTheme.isDark(context)
-                ? const Color(0xFF121212)
-                : AppTheme.lightSurface,
+            backgroundColor: AppTheme.glassOf(
+        context,
+        AppTheme.isDark(context)
+            ? const Color(0xFF121212)
+            : AppTheme.lightSurface,
+      ),
             child: SafeArea(
               child: SidebarNav(
                 controller: _controller,
@@ -1008,7 +1012,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surfaceOf(context),
+        color: AppTheme.panelSurfaceOf(context),
         border: Border(
           top: BorderSide(color: AppTheme.borderOf(context), width: 1),
         ),
@@ -1185,7 +1189,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         vertical: 12,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceOf(context),
+        color: AppTheme.panelSurfaceOf(context),
         border: Border(
           bottom: BorderSide(color: AppTheme.borderOf(context), width: 1),
         ),
@@ -1265,6 +1269,53 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                 ),
               ),
             ),
+          ),
+          const SizedBox(width: 6),
+          ValueListenableBuilder<Uint8List?>(
+            valueListenable: CustomBackgroundService.instance.imageBytesNotifier,
+            builder: (context, bgBytes, _) {
+              final hasBg = bgBytes != null;
+              if (!hasBg) {
+                return IconButton(
+                  tooltip: 'Upload background image or animation',
+                  icon: Icon(
+                    Icons.wallpaper_rounded,
+                    size: 22,
+                    color: AppTheme.textPrimaryOf(context),
+                  ),
+                  onPressed: () async {
+                    await CustomBackgroundService.instance
+                        .pickAndSaveBackground();
+                  },
+                );
+              }
+              return PopupMenuButton<String>(
+                tooltip: 'Background options',
+                icon: Icon(
+                  Icons.wallpaper_rounded,
+                  size: 22,
+                  color: AppTheme.primaryOf(context),
+                ),
+                onSelected: (value) async {
+                  if (value == 'upload') {
+                    await CustomBackgroundService.instance
+                        .pickAndSaveBackground();
+                  } else if (value == 'clear') {
+                    await CustomBackgroundService.instance.clearBackground();
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: 'upload',
+                    child: Text('Change Image / Animation'),
+                  ),
+                  PopupMenuItem(
+                    value: 'clear',
+                    child: Text('Remove Background'),
+                  ),
+                ],
+              );
+            },
           ),
           if (_isGuestMode) ...[
             const SizedBox(width: 8),

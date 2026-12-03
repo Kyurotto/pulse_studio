@@ -259,7 +259,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             songs.any((s) => s.id == currentSongId);
 
         return Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: AppTheme.pageBackground(context, Colors.black),
           extendBodyBehindAppBar: true,
           appBar: AppBar(
             backgroundColor: Colors.transparent,
@@ -801,7 +801,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
           bottomSheet: AudioCapabilities.isDesktopUi(context)
               ? null
               : Container(
-                  color: Colors.black,
+                  color: AppTheme.glassOf(context, Colors.black),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

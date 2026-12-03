@@ -102,7 +102,7 @@ class _RightActivityPanelState extends State<RightActivityPanel>
             return Container(
               width: 320,
               decoration: BoxDecoration(
-                color: AppTheme.surfaceOf(context),
+                color: AppTheme.panelSurfaceOf(context),
                 border: Border(
                   left: BorderSide(color: AppTheme.borderOf(context), width: 1),
                 ),

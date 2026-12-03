@@ -11,6 +11,8 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'data/local_database.dart';
 import 'firebase_web_options.dart';
 import 'services/audio_capabilities.dart';
+import 'services/custom_background_service.dart';
+import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
 import 'services/radio_discovery_service.dart';
 import 'services/system_media_session_service.dart';
@@ -20,6 +22,7 @@ import 'views/music_dashboard_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CustomBackgroundService.instance.init();
 
   // Windows: initialize the libmpv-backed engine before the player controller
   // is built. Widget tests never run main(), so they keep using just_audio.
@@ -116,15 +119,59 @@ class MusicApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AppTheme.themeModeNotifier,
       builder: (context, themeMode, _) {
-        return MaterialApp(
-          title: 'Pulse Studio',
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.lightTheme,
-          darkTheme: AppTheme.darkTheme,
-          themeMode: themeMode,
-          // Always go through AuthGate when enabled (local session works on every platform).
-          // When disabled (e.g. in tests), mount MusicDashboardView directly.
-          home: firebaseEnabled ? const AuthGate() : const MusicDashboardView(),
+        return ValueListenableBuilder<Uint8List?>(
+          valueListenable: CustomBackgroundService.instance.imageBytesNotifier,
+          builder: (context, bgBytes, _) {
+            final hasBg = bgBytes != null;
+            final lightTheme = hasBg
+                ? AppTheme.lightTheme.copyWith(
+                    scaffoldBackgroundColor: Colors.transparent,
+                  )
+                : AppTheme.lightTheme;
+            final darkTheme = hasBg
+                ? AppTheme.darkTheme.copyWith(
+                    scaffoldBackgroundColor: Colors.transparent,
+                  )
+                : AppTheme.darkTheme;
+
+            return MaterialApp(
+              title: 'Pulse Studio',
+              debugShowCheckedModeBanner: false,
+              theme: lightTheme,
+              darkTheme: darkTheme,
+              themeMode: themeMode,
+              builder: (context, child) {
+                if (child == null) {
+                  return const SizedBox.shrink();
+                }
+                final interactiveChild = ClickFeedbackOverlay(child: child);
+                if (bgBytes == null) {
+                  return interactiveChild;
+                }
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.memory(
+                      bgBytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
+                    ColoredBox(
+                      color: (isDark ? Colors.black : Colors.white)
+                          .withValues(alpha: 0.55),
+                    ),
+                    interactiveChild,
+                  ],
+                );
+              },
+              // Always go through AuthGate when enabled (local session works on every platform).
+              // When disabled (e.g. in tests), mount MusicDashboardView directly.
+              home: firebaseEnabled
+                  ? const AuthGate()
+                  : const MusicDashboardView(),
+            );
+          },
         );
       },
     );
