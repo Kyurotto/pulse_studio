@@ -28,9 +28,12 @@ class BottomPlayerBar extends StatelessWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: AppTheme.isDark(context)
-                ? const Color(0xFF0F131D)
-                : AppTheme.lightSurface,
+            color: AppTheme.glassOf(
+              context,
+              AppTheme.isDark(context)
+                  ? const Color(0xFF0F131D)
+                  : AppTheme.lightSurface,
+            ),
             border: Border(
               top: BorderSide(color: AppTheme.borderOf(context), width: 1),
             ),

@@ -90,7 +90,7 @@ class _ProfileViewState extends State<ProfileView> {
     required bool hasError,
   }) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundOf(context),
+      backgroundColor: AppTheme.pageBackgroundOf(context),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 760;

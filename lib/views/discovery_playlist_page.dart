@@ -62,9 +62,9 @@ class DiscoveryPlaylistPage extends StatelessWidget {
     final cover = songs.firstOrNull;
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: AppTheme.pageBackground(context, AppTheme.background),
       appBar: AppBar(
-        backgroundColor: AppTheme.surface,
+        backgroundColor: AppTheme.glassOf(context, AppTheme.surface),
         foregroundColor: AppTheme.textPrimary,
         elevation: 0,
         title: Text(

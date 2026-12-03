@@ -146,7 +146,7 @@ class _BiometricLockViewState extends State<BiometricLockView> {
         : 'Unlock with Biometrics';
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: AppTheme.pageBackground(context, AppTheme.background),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -1146,7 +1146,7 @@ class _AuthViewState extends State<AuthView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: AppTheme.pageBackground(context, AppTheme.background),
       appBar: widget.popOnSuccess
           ? AppBar(
               backgroundColor: Colors.transparent,

@@ -125,7 +125,7 @@ class _DesktopLyricsViewState extends State<DesktopLyricsView> {
     final currentSong = widget.controller.currentSong;
     if (currentSong == null) {
       return Container(
-        color: AppTheme.backgroundOf(context),
+        color: AppTheme.pageBackgroundOf(context),
         alignment: Alignment.center,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -156,13 +156,13 @@ class _DesktopLyricsViewState extends State<DesktopLyricsView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.backgroundOf(context),
+        color: AppTheme.pageBackgroundOf(context),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
             topColor,
-            AppTheme.backgroundOf(context),
+            AppTheme.pageBackgroundOf(context),
           ],
           stops: const [0.0, 0.45],
         ),

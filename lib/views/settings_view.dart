@@ -1037,7 +1037,8 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = AppTheme.backgroundOf(context);
+    final bgColor = AppTheme.pageBackgroundOf(context);
+    final appBarColor = AppTheme.glassOf(context, AppTheme.surfaceOf(context));
     final textPrimary = AppTheme.textPrimaryOf(context);
     final textSecondary = AppTheme.textSecondaryOf(context);
     final textMuted = AppTheme.textMutedOf(context);
@@ -1045,7 +1046,7 @@ class _SettingsViewState extends State<SettingsView> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: bgColor,
+        backgroundColor: appBarColor,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
@@ -1254,13 +1255,15 @@ class _SettingsViewState extends State<SettingsView> {
       MaterialPageRoute(
         builder: (subContext) => StatefulBuilder(
           builder: (ctx, setSubState) {
-            final bgColor = AppTheme.backgroundOf(ctx);
+            final bgColor = AppTheme.pageBackgroundOf(ctx);
+            final appBarColor =
+                AppTheme.glassOf(ctx, AppTheme.surfaceOf(ctx));
             final textPrimary = AppTheme.textPrimaryOf(ctx);
 
             return Scaffold(
               backgroundColor: bgColor,
               appBar: AppBar(
-                backgroundColor: bgColor,
+                backgroundColor: appBarColor,
                 elevation: 0,
                 leading: IconButton(
                   icon: Icon(Icons.arrow_back_rounded, color: textPrimary),
