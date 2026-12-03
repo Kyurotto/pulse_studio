@@ -405,27 +405,38 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
             style: TextStyle(color: AppTheme.textSecondary),
           ),
         ),
-        if (_preview == null)
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            ),
-            onPressed: _isLoading ? null : _previewLink,
-            icon: _isLoading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.search_rounded, size: 18),
-            label: Text(_isLoading ? 'Checking…' : 'Check link'),
-          )
-        else
+        if (_preview == null) ...[
+          Builder(
+            builder: (context) {
+              final buttonBg = AppTheme.primaryOf(context);
+              final buttonFg = AppTheme.isDark(context)
+                  ? Colors.black
+                  : Colors.white;
+              return ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: buttonBg,
+                  foregroundColor: buttonFg,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                ),
+                onPressed: _isLoading ? null : _previewLink,
+                icon: _isLoading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: buttonFg,
+                        ),
+                      )
+                    : const Icon(Icons.search_rounded, size: 18),
+                label: Text(_isLoading ? 'Checking…' : 'Check link'),
+              );
+            },
+          ),
+        ] else
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentGreen,

@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride, TargetPlatform;
+    show debugDefaultTargetPlatformOverride, TargetPlatform, Uint8List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/listening_history.dart';
 import 'package:music/models/song_model.dart';
+import 'package:music/services/custom_background_service.dart';
 import 'package:music/views/profile_view.dart';
 import 'package:music/widgets/profile_activity_sections.dart';
 import 'package:music/widgets/profile_library_section.dart';
@@ -260,5 +261,32 @@ void main() {
     expect(find.text('3 plays'), findsOneWidget);
     expect(find.text('Latest: Track newer'), findsOneWidget);
     expect(find.text('Latest: Track older'), findsNothing);
+  });
+
+  testWidgets('hides green hero gradient when a custom background is active', (
+    tester,
+  ) async {
+    CustomBackgroundService.instance.imageBytesNotifier.value =
+        Uint8List.fromList([1, 2, 3, 4]);
+    addTearDown(() {
+      CustomBackgroundService.instance.imageBytesNotifier.value = null;
+    });
+
+    await tester.pumpWidget(const MaterialApp(home: ProfileView()));
+    await tester.pumpAndSettle();
+
+    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+    expect(scaffold.backgroundColor, Colors.transparent);
+
+    final heroContainers = tester.widgetList<Container>(find.byType(Container));
+    final hasGreenHeroGradient = heroContainers.any((container) {
+      final decoration = container.decoration;
+      if (decoration is BoxDecoration && decoration.gradient is LinearGradient) {
+        final gradient = decoration.gradient! as LinearGradient;
+        return gradient.colors.contains(const Color(0xFF1DB954));
+      }
+      return false;
+    });
+    expect(hasGreenHeroGradient, isFalse);
   });
 }

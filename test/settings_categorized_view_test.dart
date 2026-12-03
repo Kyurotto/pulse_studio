@@ -802,4 +802,73 @@ void main() {
       controller.dispose();
     },
   );
+
+  testWidgets(
+    'Two-pane desktop places Settings in left sidebar and removes it from AppBar',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Settings'),
+        ),
+        findsNothing,
+      );
+      final settingsFinder = find.text('Settings');
+      expect(settingsFinder, findsOneWidget);
+      final dividerRect = tester.getRect(find.byType(VerticalDivider));
+      final settingsRect = tester.getRect(settingsFinder);
+      expect(settingsRect.right, lessThan(dividerRect.left));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Phone single-pane keeps Settings left-aligned in AppBar',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.centerTitle, isFalse);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Settings'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
 }

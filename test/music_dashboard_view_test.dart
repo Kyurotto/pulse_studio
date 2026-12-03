@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -244,6 +246,72 @@ void main() {
     expect(controller.currentNavIndex, 0);
     expect(controller.searchQuery, isEmpty);
     expect(find.text('Popular Radio'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets(
+    'Windows shows Home icon to the left of the search bar and clears search',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final controller = MusicPlayerController();
+      final service = _FakeRadioService();
+
+      await _pumpDashboard(
+        tester,
+        controller: controller,
+        radioService: service,
+        size: const Size(800, 844),
+      );
+
+      final menuFinder = find.byTooltip('Open menu');
+      final homeFinder = find.byTooltip('Home');
+      final searchFieldFinder = find.byType(TextField);
+      expect(homeFinder, findsOneWidget);
+      expect(
+        tester.getTopLeft(homeFinder).dx,
+        lessThan(tester.getTopLeft(searchFieldFinder).dx),
+      );
+      expect(
+        tester.getTopLeft(homeFinder).dx,
+        greaterThan(tester.getTopRight(menuFinder).dx + 40),
+      );
+      expect(tester.getSize(searchFieldFinder).width, lessThanOrEqualTo(426));
+
+      await tester.enterText(searchFieldFinder, 'Hev Abi');
+      await tester.pump();
+      expect(controller.searchQuery, 'Hev Abi');
+
+      await tester.tap(homeFinder);
+      await tester.pump();
+      expect(controller.currentNavIndex, 0);
+      expect(controller.searchQuery, isEmpty);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets('Phone does not show the top-header Home icon', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    final controller = MusicPlayerController();
+    final service = _FakeRadioService();
+
+    await _pumpDashboard(
+      tester,
+      controller: controller,
+      radioService: service,
+      size: const Size(390, 844),
+    );
+
+    expect(find.byTooltip('Home'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
