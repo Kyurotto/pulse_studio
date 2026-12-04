@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "audio_session_keepalive.h"
+#include "app_volume_channel.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -33,6 +34,7 @@ class FlutterWindow : public Win32Window {
   // Keeps a silent WASAPI session open so Pulse Studio appears in Windows
   // Volume Mixer immediately on launch.
   AudioSessionKeepalive audio_session_keepalive_;
+  std::unique_ptr<AppVolumeChannel> app_volume_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
