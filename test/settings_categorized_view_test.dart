@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/services/audio_capabilities.dart';
+import 'package:music/services/custom_background_service.dart';
 import 'package:music/theme/app_theme.dart';
 import 'package:music/views/settings_view.dart';
 
@@ -44,10 +45,7 @@ void main() {
         find.text('Gapless playback • Autoplay • Equalizer'),
         findsOneWidget,
       );
-      expect(
-        find.text('Data saver mode • Download network'),
-        findsOneWidget,
-      );
+      expect(find.text('Data saver mode • Download network'), findsOneWidget);
       expect(
         find.text('Wi-Fi streaming quality • Audio download quality'),
         findsOneWidget,
@@ -102,6 +100,152 @@ void main() {
       expect(find.text('Reduce animations'), findsOneWidget);
 
       // Clean up controller
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      testWidgets(
+        'Settings category surfaces stay readable over uploaded images on ${platform.name} in ${brightness.name} mode',
+        (WidgetTester tester) async {
+          debugDefaultTargetPlatformOverride = platform;
+          final isPhone = platform == TargetPlatform.android;
+          tester.view.physicalSize = isPhone
+              ? const Size(390, 844)
+              : const Size(1200, 900);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            debugDefaultTargetPlatformOverride = null;
+            tester.view.resetPhysicalSize();
+            CustomBackgroundService.instance.imageBytesNotifier.value = null;
+          });
+
+          final backgroundNotifier =
+              CustomBackgroundService.instance.imageBytesNotifier;
+          backgroundNotifier.value = null;
+          final controller = MusicPlayerController();
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: brightness == Brightness.light
+                  ? ThemeData.light()
+                  : ThemeData.dark(),
+              home: SettingsView(controller: controller),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final initialScaffold = tester.widget<Scaffold>(
+            find.byType(Scaffold).first,
+          );
+          expect(
+            initialScaffold.backgroundColor,
+            brightness == Brightness.light
+                ? AppTheme.lightBackground
+                : AppTheme.background,
+          );
+
+          backgroundNotifier.value = Uint8List.fromList([0]);
+          await tester.pumpAndSettle();
+
+          final settingsScaffold = tester.widget<Scaffold>(
+            find.byType(Scaffold).first,
+          );
+          final expectedSurface =
+              (brightness == Brightness.light
+                      ? AppTheme.lightSurface
+                      : AppTheme.surface)
+                  .withValues(alpha: 0.94);
+          expect(settingsScaffold.backgroundColor, expectedSurface);
+          expect(
+            tester.widget<AppBar>(find.byType(AppBar).first).backgroundColor,
+            expectedSurface,
+          );
+
+          final imageOverlay = brightness == Brightness.light
+              ? Color.alphaBlend(
+                  Colors.white.withValues(alpha: 0.55),
+                  Colors.black,
+                )
+              : Color.alphaBlend(
+                  Colors.black.withValues(alpha: 0.55),
+                  Colors.white,
+                );
+          final visibleSurface = Color.alphaBlend(
+            expectedSurface,
+            imageOverlay,
+          );
+          for (final title in [
+            'Account',
+            'Content and display',
+            'Playback',
+            'Data-saving and offline',
+            'Media quality',
+          ]) {
+            final titleWidget = tester.widget<Text>(find.text(title));
+            final foreground = titleWidget.style!.color!;
+            final lighter =
+                foreground.computeLuminance() >
+                    visibleSurface.computeLuminance()
+                ? foreground.computeLuminance()
+                : visibleSurface.computeLuminance();
+            final darker =
+                foreground.computeLuminance() >
+                    visibleSurface.computeLuminance()
+                ? visibleSurface.computeLuminance()
+                : foreground.computeLuminance();
+            expect(
+              (lighter + 0.05) / (darker + 0.05),
+              greaterThanOrEqualTo(4.5),
+              reason: '$title should remain readable over the uploaded image.',
+            );
+          }
+
+          await tester.tap(find.text('Content and display'));
+          await tester.pumpAndSettle();
+          expect(find.text('Display & Animations'), findsOneWidget);
+          expect(
+            tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
+            expectedSurface,
+          );
+
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+          controller.dispose();
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'Settings keep the existing transparent background on unsupported platforms',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        CustomBackgroundService.instance.imageBytesNotifier.value = null;
+      });
+
+      CustomBackgroundService.instance.imageBytesNotifier.value =
+          Uint8List.fromList([0]);
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: SettingsView(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+        Colors.transparent,
+      );
+
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       controller.dispose();
@@ -182,6 +326,27 @@ void main() {
       // 1. Account category in light mode
       await tester.tap(find.text('Account'));
       await tester.pumpAndSettle();
+
+      if (kIsWeb || AudioCapabilities.isWindows || AudioCapabilities.isMobile) {
+        final logoutLabel = tester.widget<Text>(find.text('Log out'));
+        final logoutButton = tester.widget<OutlinedButton>(
+          find.ancestor(
+            of: find.text('Log out'),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        final backgroundColor = logoutButton.style?.backgroundColor?.resolve(
+          {},
+        );
+        expect(backgroundColor, AppTheme.lightCardSurface);
+
+        final background = backgroundColor!.computeLuminance();
+        final foreground = logoutLabel.style!.color!.computeLuminance();
+        final lighter = foreground > background ? foreground : background;
+        final darker = foreground > background ? background : foreground;
+
+        expect((lighter + 0.05) / (darker + 0.05), greaterThanOrEqualTo(4.5));
+      }
 
       // Verify "Edit" button pill has black text and black icon
       final editText = tester.widget<Text>(find.text('Edit'));
@@ -451,6 +616,186 @@ void main() {
       expect(find.textContaining('separate, never counted'), findsNothing);
       expect(find.text('Audio & Downloads'), findsNothing);
       expect(find.text('Clear Playback Cache (3.0 MB)'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Desktop two-pane layout renders nav + embedded panes on Windows >= 750px',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Two-pane layout has a VerticalDivider and defaults to Account pane.
+      expect(find.byType(VerticalDivider), findsOneWidget);
+      expect(find.text('Account'), findsOneWidget);
+      expect(find.text('Content and display'), findsOneWidget);
+      expect(find.text('Playback'), findsOneWidget);
+      expect(find.text('Data-saving and offline'), findsOneWidget);
+      expect(find.text('Media quality'), findsOneWidget);
+      expect(find.text('Log out'), findsOneWidget);
+
+      // Switching categories updates the right pane inline without pushing.
+      await tester.tap(find.text('Content and display'));
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Reduce animations'), findsOneWidget);
+      expect(find.text('Log out'), findsNothing);
+
+      final reduceAnimSwitch = find.ancestor(
+        of: find.text('Reduce animations'),
+        matching: find.byType(SwitchListTile),
+      );
+      await tester.tap(reduceAnimSwitch);
+      await tester.pumpAndSettle();
+      expect(controller.reduceAnimations, isTrue);
+
+      await tester.tap(find.text('Playback'));
+      await tester.pumpAndSettle();
+      expect(find.text('Crossfade'), findsOneWidget);
+      expect(find.text('Equalizer'), findsOneWidget);
+
+      await tester.tap(find.text('Data-saving and offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Data Saver Mode'), findsOneWidget);
+
+      await tester.tap(find.text('Media quality'));
+      await tester.pumpAndSettle();
+      expect(find.text('Wi-Fi streaming quality'), findsOneWidget);
+      expect(find.text('Audio download quality'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Desktop search selects target category and scrolls to the tapped item',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(1000, 480);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Open search and look up Equalizer (near the bottom of Playback pane).
+      await tester.tap(find.byIcon(Icons.search_rounded));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'equalizer');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Equalizer'), findsOneWidget);
+      await tester.tap(find.text('Equalizer'));
+      await tester.pumpAndSettle();
+
+      // Search closes, Playback pane is shown, and Equalizer is scrolled into view.
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Crossfade'), findsOneWidget);
+      expect(find.text('Equalizer'), findsOneWidget);
+      final eqBox = tester.getRect(find.text('Equalizer'));
+      expect(eqBox.bottom, lessThanOrEqualTo(480));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Two-pane layout stays disabled on narrow Windows, mobile, and non-Windows desktop',
+    (WidgetTester tester) async {
+      final controller = MusicPlayerController();
+
+      // 1. Narrow Windows (< 750px) keeps stacked layout.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      tester.view.physicalSize = const Size(700, 800);
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(VerticalDivider), findsNothing);
+      expect(find.text('Log out'), findsNothing);
+
+      // 2. Wide Android keeps stacked layout.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(1000, 800);
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(VerticalDivider), findsNothing);
+      expect(find.text('Log out'), findsNothing);
+
+      // 3. Wide Linux stays untouched (stacked layout).
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsView(controller: controller)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(VerticalDivider), findsNothing);
+      expect(find.text('Log out'), findsNothing);
+
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.resetPhysicalSize();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Desktop guest mode defaults to Content and display and gates Account tab',
+    (WidgetTester tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsView(controller: controller, guestMode: true),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(VerticalDivider), findsOneWidget);
+      expect(find.text('Theme'), findsOneWidget);
+      expect(find.text('Sign in to manage your account'), findsOneWidget);
+
+      await tester.tap(find.text('Account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in required'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
