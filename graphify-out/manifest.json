@@ -156,8 +156,8 @@
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796227353.6570265,
-    "seen": 1796230139.8183117,
+    "mtime": 1796441914.5684824,
+    "seen": 1796442629.8171096,
     "ast_hash": "0427005c3666cd768d009c743b57226c",
     "semantic_hash": ""
   },
@@ -240,8 +240,8 @@
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1796309264.632051,
-    "seen": 1796309461.8384845,
+    "mtime": 1796442419.3038201,
+    "seen": 1796442629.8639843,
     "ast_hash": "70799b13741ecb0ca0fabb6e18409b2d",
     "semantic_hash": ""
   },
@@ -462,9 +462,9 @@
     "semantic_hash": "3c5c50588ce1c1e8430ea645e2db73fb"
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796309330.4293177,
-    "seen": 1796309461.8922,
-    "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
+    "mtime": 1796441614.0325801,
+    "seen": 1796442630.052245,
+    "ast_hash": "c5102042669e2f93eabdb7046001c67c",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -474,14 +474,14 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "windows/runner/flutter_window.cpp": {
-    "mtime": 1795938618.0000646,
-    "seen": 1795938736.8458974,
+    "mtime": 1796441914.5844953,
+    "seen": 1796442630.0558536,
     "ast_hash": "99306c5696d021993b3a58d2ae34cfdd",
     "semantic_hash": ""
   },
   "windows/runner/flutter_window.h": {
-    "mtime": 1795938618.0011473,
-    "seen": 1795938736.8459027,
+    "mtime": 1796441914.586497,
+    "seen": 1796442630.0558648,
     "ast_hash": "56538d3c841af95a04331109e9683447",
     "semantic_hash": ""
   },
@@ -1458,8 +1458,8 @@
     "semantic_hash": ""
   },
   "windows/runner/CMakeLists.txt": {
-    "mtime": 1795938617.9943044,
-    "seen": 1795938736.9017856,
+    "mtime": 1796441914.5824957,
+    "seen": 1796442630.5901947,
     "ast_hash": "dae6e1acdeb50dbbe2822d7d8361036d",
     "semantic_hash": ""
   },
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "test/settings_categorized_view_test.dart": {
-    "mtime": 1796309293.352542,
-    "seen": 1796309461.8870776,
-    "ast_hash": "7edb73b68774e918056d07e77b9f7dd9",
+    "mtime": 1796442419.7398705,
+    "seen": 1796442630.0352046,
+    "ast_hash": "5d71e5805f06bf1373867b21e703d1c6",
     "semantic_hash": ""
   },
   "test/no_autoplay_on_enrichment_test.dart": {
@@ -2088,8 +2088,8 @@
     "semantic_hash": ""
   },
   "lib/services/media_kit_playback_engine.dart": {
-    "mtime": 1795331543.140024,
-    "seen": 1795332137.333011,
+    "mtime": 1796441914.5714955,
+    "seen": 1796442629.836811,
     "ast_hash": "268e681ddc600fe5c6b619dcfe089259",
     "semantic_hash": ""
   },
@@ -2988,8 +2988,8 @@
     "semantic_hash": ""
   },
   "test/audio_session_keepalive_test.dart": {
-    "mtime": 1795938617.9900644,
-    "seen": 1795938736.827847,
+    "mtime": 1796385370.4222305,
+    "seen": 1796442629.9923398,
     "ast_hash": "3b132343349961cfc6a702211fe488fb",
     "semantic_hash": ""
   },

@@ -802,7 +802,6 @@ void main() {
       controller.dispose();
     },
   );
-
   testWidgets(
     'Two-pane desktop places Settings in left sidebar and removes it from AppBar',
     (WidgetTester tester) async {
