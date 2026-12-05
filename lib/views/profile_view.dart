@@ -4,6 +4,7 @@ import '../auth/auth_service.dart';
 import '../data/local_database.dart';
 import '../models/listening_history.dart';
 import '../models/song_model.dart';
+import '../services/custom_background_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/profile_activity_sections.dart';
 import '../widgets/profile_library_section.dart';
@@ -169,119 +170,132 @@ class _ProfileHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avatarSize = isWide ? 160.0 : 108.0;
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0, 0.62, 1],
-          colors: [
-            const Color(0xFF1DB954),
-            const Color(0xFF145C3A),
-            AppTheme.backgroundOf(context),
-          ],
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1184),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                isWide ? 32 : 18,
-                8,
-                isWide ? 32 : 18,
-                28,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Back',
-                        onPressed: onBack,
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      ),
-                      if (isWide)
-                        const Text(
-                          'Profile',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+    return ValueListenableBuilder<Object?>(
+      valueListenable: CustomBackgroundService.instance.imageBytesNotifier,
+      builder: (context, bgBytes, _) {
+        final hasBackground = bgBytes != null;
+        final primaryTextColor =
+            hasBackground ? AppTheme.textPrimaryOf(context) : Colors.white;
+        final secondaryTextColor =
+            hasBackground ? AppTheme.textSecondaryOf(context) : Colors.white70;
+
+        return Container(
+          decoration: hasBackground
+              ? null
+              : BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.62, 1],
+                    colors: [
+                      const Color(0xFF1DB954),
+                      const Color(0xFF145C3A),
+                      AppTheme.backgroundOf(context),
                     ],
                   ),
-                  SizedBox(height: isWide ? 28 : 18),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                ),
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1184),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    isWide ? 32 : 18,
+                    8,
+                    isWide ? 32 : 18,
+                    28,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: avatarSize / 2,
-                        backgroundColor: const Color(0xFF1DB954),
-                        foregroundColor: Colors.black,
-                        child: Text(
-                          initials,
-                          style: TextStyle(
-                            fontSize: avatarSize * 0.48,
-                            fontWeight: FontWeight.w900,
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Back',
+                            onPressed: onBack,
+                            icon: Icon(
+                              Icons.arrow_back_rounded,
+                              color: primaryTextColor,
+                              size: 30,
+                            ),
                           ),
-                        ),
-                      ),
-                      SizedBox(width: isWide ? 28 : 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (!isWide)
-                              const Text(
-                                'PROFILE',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.1,
-                                ),
-                              ),
+                          if (isWide)
                             Text(
-                              displayName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                              'Profile',
                               style: TextStyle(
-                                color: Colors.white,
-                                fontSize: isWide ? 40 : 28,
-                                fontWeight: FontWeight.w800,
-                                height: 1.05,
-                                letterSpacing: -0.8,
+                                color: secondaryTextColor,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            if (isWide) ...[
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Your music profile',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 14,
-                                ),
+                        ],
+                      ),
+                      SizedBox(height: isWide ? 28 : 18),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          CircleAvatar(
+                            radius: avatarSize / 2,
+                            backgroundColor: const Color(0xFF1DB954),
+                            foregroundColor: Colors.black,
+                            child: Text(
+                              initials,
+                              style: TextStyle(
+                                fontSize: avatarSize * 0.48,
+                                fontWeight: FontWeight.w900,
                               ),
-                            ],
-                          ],
-                        ),
+                            ),
+                          ),
+                          SizedBox(width: isWide ? 28 : 18),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (!isWide)
+                                  Text(
+                                    'PROFILE',
+                                    style: TextStyle(
+                                      color: secondaryTextColor,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 1.1,
+                                    ),
+                                  ),
+                                Text(
+                                  displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: primaryTextColor,
+                                    fontSize: isWide ? 40 : 28,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.05,
+                                    letterSpacing: -0.8,
+                                  ),
+                                ),
+                                if (isWide) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Your music profile',
+                                    style: TextStyle(
+                                      color: secondaryTextColor,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

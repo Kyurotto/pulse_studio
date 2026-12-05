@@ -1181,8 +1181,95 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     );
   }
 
+  bool get _isAtHome =>
+      _selectedPlaylistId == null &&
+      !_showDesktopLyrics &&
+      _controller.currentNavIndex == 0 &&
+      _searchTextController.text.trim().isEmpty;
+
+  void _goHome() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_searchTextController.text.isNotEmpty) {
+      _searchTextController.clear();
+    }
+    _controller.setSearchQuery('');
+    setState(() {
+      _selectedPlaylistId = null;
+      _showDesktopLyrics = false;
+    });
+    _controller.setNavIndex(0);
+    if (_pageScrollController.hasClients) {
+      _pageScrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
   Widget _buildTopHeader(bool isMobile, bool isDesktop) {
     final isPhone = !kIsWeb && isMobile;
+    final showHomeButton = kIsWeb || AudioCapabilities.isWindows;
+    final searchBar = Container(
+      height: 42,
+      decoration: BoxDecoration(
+        color: AppTheme.cardSurfaceOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.borderOf(context), width: 1),
+      ),
+      child: TextField(
+        controller: _searchTextController,
+        maxLines: 1,
+        textAlignVertical: TextAlignVertical.center,
+        onChanged: (val) {
+          _controller.setSearchQuery(val);
+          if (val.trim().isNotEmpty) {
+            if (_selectedPlaylistId != null) {
+              setState(() => _selectedPlaylistId = null);
+            }
+            if (_controller.currentNavIndex != 0) {
+              _controller.setNavIndex(0);
+            }
+          }
+        },
+        style: TextStyle(
+          fontSize: 14,
+          color: AppTheme.textPrimaryOf(context),
+        ),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'Search songs, artists, albums...',
+          hintStyle: TextStyle(
+            fontSize: 13,
+            color: AppTheme.textMutedOf(context),
+          ),
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            size: 20,
+            color: AppTheme.textSecondaryOf(context),
+          ),
+          suffixIcon: _searchTextController.text.isNotEmpty
+              ? IconButton(
+                  icon: Icon(
+                    Icons.clear_rounded,
+                    size: 16,
+                    color: AppTheme.textMutedOf(context),
+                  ),
+                  onPressed: () {
+                    _searchTextController.clear();
+                    _controller.setSearchQuery('');
+                  },
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+        ),
+      ),
+    );
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: isPhone ? 12 : 24,
@@ -1208,68 +1295,34 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
           ),
           const SizedBox(width: 6),
 
-          // Search Input Bar (always visible)
-          Expanded(
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                color: AppTheme.cardSurfaceOf(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.borderOf(context), width: 1),
-              ),
-              child: TextField(
-                controller: _searchTextController,
-                maxLines: 1,
-                textAlignVertical: TextAlignVertical.center,
-                onChanged: (val) {
-                  _controller.setSearchQuery(val);
-                  if (val.trim().isNotEmpty) {
-                    if (_selectedPlaylistId != null) {
-                      setState(() => _selectedPlaylistId = null);
-                    }
-                    if (_controller.currentNavIndex != 0) {
-                      _controller.setNavIndex(0);
-                    }
-                  }
-                },
-                style: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.textPrimaryOf(context),
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Search songs, artists, albums...',
-                  hintStyle: TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.textMutedOf(context),
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: AppTheme.textSecondaryOf(context),
-                  ),
-                  suffixIcon: _searchTextController.text.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(
-                            Icons.clear_rounded,
-                            size: 16,
-                            color: AppTheme.textMutedOf(context),
-                          ),
-                          onPressed: () {
-                            _searchTextController.clear();
-                            _controller.setSearchQuery('');
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+          // Search Input Bar (centered with Home icon on Windows & Browser)
+          if (showHomeButton)
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 474),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Home',
+                        icon: Icon(
+                          Icons.home_rounded,
+                          size: 24,
+                          color: _isAtHome
+                              ? AppTheme.primaryOf(context)
+                              : AppTheme.textPrimaryOf(context),
+                        ),
+                        onPressed: _goHome,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(child: searchBar),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
+            )
+          else
+            Expanded(child: searchBar),
           const SizedBox(width: 6),
           ValueListenableBuilder<Uint8List?>(
             valueListenable: CustomBackgroundService.instance.imageBytesNotifier,

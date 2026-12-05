@@ -1197,7 +1197,7 @@ class _SettingsViewState extends State<SettingsView> {
       appBar: AppBar(
         backgroundColor: appBarColor,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_rounded, color: textPrimary),
           onPressed: () {
@@ -1223,14 +1223,16 @@ class _SettingsViewState extends State<SettingsView> {
                 ),
                 onChanged: (_) => _updateState(() {}),
               )
-            : Text(
-                'Settings',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
-                ),
-              ),
+            : (useTwoPane
+                  ? null
+                  : Text(
+                      'Settings',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: textPrimary,
+                      ),
+                    )),
         actions: [
           if (_isSearching)
             IconButton(
@@ -2778,6 +2780,17 @@ class _SettingsCategoryNav extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+            child: Text(
+              'Settings',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: textPrimary,
+              ),
+            ),
+          ),
           for (final category in categories)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
