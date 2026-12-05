@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796441914.5684824,
-    "seen": 1796442629.8171096,
-    "ast_hash": "0427005c3666cd768d009c743b57226c",
+    "mtime": 1796445358.053406,
+    "seen": 1796446951.66389,
+    "ast_hash": "bc182195d938aa77f213319b863603aa",
     "semantic_hash": ""
   },
   "lib/data/local_database.dart": {
@@ -474,15 +474,15 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "windows/runner/flutter_window.cpp": {
-    "mtime": 1796441914.5844953,
-    "seen": 1796442630.0558536,
-    "ast_hash": "99306c5696d021993b3a58d2ae34cfdd",
+    "mtime": 1796445358.0868692,
+    "seen": 1796446951.7279818,
+    "ast_hash": "94d733d8480a6ee95220bbd6b9ab7eda",
     "semantic_hash": ""
   },
   "windows/runner/flutter_window.h": {
-    "mtime": 1796441914.586497,
-    "seen": 1796442630.0558648,
-    "ast_hash": "56538d3c841af95a04331109e9683447",
+    "mtime": 1796445358.0888693,
+    "seen": 1796446951.7279854,
+    "ast_hash": "d3da1b5bda0dd3adcb07866cd36065a4",
     "semantic_hash": ""
   },
   "windows/runner/main.cpp": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "windows/runner/CMakeLists.txt": {
-    "mtime": 1796441914.5824957,
-    "seen": 1796442630.5901947,
-    "ast_hash": "dae6e1acdeb50dbbe2822d7d8361036d",
+    "mtime": 1796445358.071936,
+    "seen": 1796446951.8683827,
+    "ast_hash": "1fe35c101dc185aec3efcde61a25469e",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
@@ -1878,9 +1878,9 @@
     "semantic_hash": ""
   },
   "test/settings_categorized_view_test.dart": {
-    "mtime": 1796442419.7398705,
-    "seen": 1796442630.0352046,
-    "ast_hash": "5d71e5805f06bf1373867b21e703d1c6",
+    "mtime": 1796446882.9393399,
+    "seen": 1796446951.7216282,
+    "ast_hash": "7edb73b68774e918056d07e77b9f7dd9",
     "semantic_hash": ""
   },
   "test/no_autoplay_on_enrichment_test.dart": {
@@ -2088,9 +2088,9 @@
     "semantic_hash": ""
   },
   "lib/services/media_kit_playback_engine.dart": {
-    "mtime": 1796441914.5714955,
-    "seen": 1796442629.836811,
-    "ast_hash": "268e681ddc600fe5c6b619dcfe089259",
+    "mtime": 1796445358.0614207,
+    "seen": 1796446951.6688495,
+    "ast_hash": "9fe9e77b5c3e04e3943778618e9e4b1c",
     "semantic_hash": ""
   },
   "lib/services/playback_engine.dart": {
@@ -5133,6 +5133,2586 @@
     "mtime": 1796309294.9203415,
     "seen": 1796309461.888669,
     "ast_hash": "7590a446a0af70b630bb16a83755cc36",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/scripts/dashboard.py": {
+    "mtime": 1796445355.0447488,
+    "seen": 1796446951.655222,
+    "ast_hash": "07968ba59042db882da57db6422f5b5d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/scripts/h1_reference.py": {
+    "mtime": 1796445355.0467584,
+    "seen": 1796446951.6552308,
+    "ast_hash": "3d0d1b0f16f250edd7fcb5e67043472d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/scripts/secret_scan.py": {
+    "mtime": 1796445355.049756,
+    "seen": 1796446951.6552367,
+    "ast_hash": "e3ec6dcce1a363f43e4dbd4aa58475f4",
+    "semantic_hash": ""
+  },
+  "lib/services/app_volume_service.dart": {
+    "mtime": 1796445358.0564182,
+    "seen": 1796446951.666376,
+    "ast_hash": "93aa58df73915ccc823e2f86aefbca09",
+    "semantic_hash": ""
+  },
+  "windows/runner/app_volume_channel.cpp": {
+    "mtime": 1796445358.0817566,
+    "seen": 1796446951.7275062,
+    "ast_hash": "80e7da5ae37eae9f3f0ccf48510c4509",
+    "semantic_hash": ""
+  },
+  "windows/runner/app_volume_channel.h": {
+    "mtime": 1796445358.083856,
+    "seen": 1796446951.7275107,
+    "ast_hash": "cc21c511296af95ffe2eeafba5bc9707",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/SKILL.md": {
+    "mtime": 1796445354.2775755,
+    "seen": 1796446951.7947345,
+    "ast_hash": "375e8debfef4c845cee50cac11975a5b",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/anti-patterns.md": {
+    "mtime": 1796445354.28089,
+    "seen": 1796446951.7947412,
+    "ast_hash": "67eeec57e8fffba833fe63764e2802f7",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/assets.md": {
+    "mtime": 1796445354.2829556,
+    "seen": 1796446951.7947443,
+    "ast_hash": "bb89939f35ef1050c893f2000a4893ac",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/color.md": {
+    "mtime": 1796445354.2849877,
+    "seen": 1796446951.7947483,
+    "ast_hash": "4fa4ce7d67feeaf2ef9cb2e7809ebd74",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/component-cookbook.md": {
+    "mtime": 1796445354.2860897,
+    "seen": 1796446951.7947512,
+    "ast_hash": "757922ad90573bdff62a5ade37ecba23",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/c1-outlined-chip.md": {
+    "mtime": 1796445354.2894824,
+    "seen": 1796446951.7947545,
+    "ast_hash": "e0380862ce5f7d9b9d4bff057f7948ba",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/c2-inline-form-as-cta.md": {
+    "mtime": 1796445354.2907913,
+    "seen": 1796446951.7947574,
+    "ast_hash": "dfa6ec433c6f459e971c11f00beda8e0",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/c3-typographic-link.md": {
+    "mtime": 1796445354.292802,
+    "seen": 1796446951.794761,
+    "ast_hash": "65b6a6717a99445cdf5b004eb2ab4e71",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/c4-sticky-bottom-bar.md": {
+    "mtime": 1796445354.2946148,
+    "seen": 1796446951.794764,
+    "ast_hash": "ee49dfae4acf741d7eb00f6e13e36368",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f1-bento-grid.md": {
+    "mtime": 1796445354.295624,
+    "seen": 1796446951.794767,
+    "ast_hash": "56e4ffcc34e1296b896abefe19de12c2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f2-sticky-scroll-stack.md": {
+    "mtime": 1796445354.296635,
+    "seen": 1796446951.7947698,
+    "ast_hash": "cc6e48996ee461bf778c7f6d3539a337",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f3-tabular-spec-sheet.md": {
+    "mtime": 1796445354.2976356,
+    "seen": 1796446951.7947726,
+    "ast_hash": "d88500b91e7a4c7d5ffc6c89e9373648",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f4-step-sequence.md": {
+    "mtime": 1796445354.2986336,
+    "seen": 1796446951.7947757,
+    "ast_hash": "1fa4053851ee66b3ce330769a4a69831",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f5-annotated-screenshot.md": {
+    "mtime": 1796445354.3000574,
+    "seen": 1796446951.7947788,
+    "ast_hash": "db054b286be958578aa91289c89e523a",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/f6-product-card-grid.md": {
+    "mtime": 1796445354.301071,
+    "seen": 1796446951.7947812,
+    "ast_hash": "e6068713ae7b8354e198dab6ebad39c2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft1-mast-headed.md": {
+    "mtime": 1796445354.3020713,
+    "seen": 1796446951.794784,
+    "ast_hash": "71184d87af98d5be544c87863c48744c",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft2-inline-rule-single-line.md": {
+    "mtime": 1796445354.303536,
+    "seen": 1796446951.794787,
+    "ast_hash": "df1f748ee41d2ca8a8d66ec6a8345e6d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft3-index-style-category-list.md": {
+    "mtime": 1796445354.304553,
+    "seen": 1796446951.794789,
+    "ast_hash": "7d15149ea2a9373a3930bd6f642c24ea",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft4-dense-typographic.md": {
+    "mtime": 1796445354.305552,
+    "seen": 1796446951.7947927,
+    "ast_hash": "6389a5ffbde587ea61e5271b70bf8e3f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft5-statement.md": {
+    "mtime": 1796445354.306551,
+    "seen": 1796446951.7947958,
+    "ast_hash": "8b519503a163d1a8e5ad48d1792af181",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft6-letter-close.md": {
+    "mtime": 1796445354.3075523,
+    "seen": 1796446951.7947986,
+    "ast_hash": "d74507deebbba28380536496f4bfa6db",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft7-newsletter-first.md": {
+    "mtime": 1796445354.3095508,
+    "seen": 1796446951.7948012,
+    "ast_hash": "38b1fca4ccea18e3c27932068240f1c2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/ft8-marquee-scroll.md": {
+    "mtime": 1796445354.3105514,
+    "seen": 1796446951.7948036,
+    "ast_hash": "23a89edfebfd339a673e30152e94452f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h1-marquee.md": {
+    "mtime": 1796445354.3115509,
+    "seen": 1796446951.794806,
+    "ast_hash": "1004e4c27ce5605675e213a8f478216d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h2-split-diptych.md": {
+    "mtime": 1796445354.3126886,
+    "seen": 1796446951.7948086,
+    "ast_hash": "11a4deca92a0e9934d32b35ef364ef46",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h3-quote-led.md": {
+    "mtime": 1796445354.313701,
+    "seen": 1796446951.7948105,
+    "ast_hash": "07d17854c699a43b07253700598d3fb3",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h4-stat-led.md": {
+    "mtime": 1796445354.314699,
+    "seen": 1796446951.794813,
+    "ast_hash": "d0c7aae4da6af4936f33f03841ab6bf9",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h5-letter-hero.md": {
+    "mtime": 1796445354.3166995,
+    "seen": 1796446951.794816,
+    "ast_hash": "0f035029bfe0c8fab68a452b0c32c176",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h6-photographic-fold.md": {
+    "mtime": 1796445354.3172076,
+    "seen": 1796446951.7948182,
+    "ast_hash": "128db96850e41b9db1fcbc05a05871e0",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h7-demo-video-clipped-by-viewport-edge.md": {
+    "mtime": 1796445354.3202195,
+    "seen": 1796446951.7948203,
+    "ast_hash": "8a8cc260d84c34fd3d279e2006e3c01f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h8-mockup-split-browser-framed.md": {
+    "mtime": 1796445354.3212202,
+    "seen": 1796446951.7948227,
+    "ast_hash": "8f9ac1151a4341ec791032e06d8b84a8",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/h9-custom-illustration-centerpiece.md": {
+    "mtime": 1796445354.3222191,
+    "seen": 1796446951.7948258,
+    "ast_hash": "de05bd5b2506b724ffa199b14be5be0d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n1-wordmark-2-links.md": {
+    "mtime": 1796445354.3242192,
+    "seen": 1796446951.7948282,
+    "ast_hash": "3d4646aa3b36217f0b550addfe3ed817",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n10-floating-on-scroll-morph.md": {
+    "mtime": 1796445354.3252184,
+    "seen": 1796446951.7948303,
+    "ast_hash": "3ad2dd4aff4113c48fec68c8fa13cca2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n11-mega-menu.md": {
+    "mtime": 1796445354.3262188,
+    "seen": 1796446951.7948332,
+    "ast_hash": "81fb3453d0aa5d9687632a2aeddf9af7",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n12-banner-retract.md": {
+    "mtime": 1796445354.3272188,
+    "seen": 1796446951.7948356,
+    "ast_hash": "c89fad9144e8b2cdd33441a08657351f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n13-inline-cmdk-pill.md": {
+    "mtime": 1796445354.3297276,
+    "seen": 1796446951.7948377,
+    "ast_hash": "b1aa6eb494e4ab51be96f14d9c8de386",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n1b-saas-three-section.md": {
+    "mtime": 1796445354.3312287,
+    "seen": 1796446951.79484,
+    "ast_hash": "a70343a1d13fb9cc92ba9bea0c48cb21",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n2-floating-chip.md": {
+    "mtime": 1796445354.3332436,
+    "seen": 1796446951.794843,
+    "ast_hash": "ec75783e88fe4b9f4bf5e94cecc8b364",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n3-side-rail.md": {
+    "mtime": 1796445354.3342438,
+    "seen": 1796446951.7948453,
+    "ast_hash": "6473551ea9e671948935b5070fe80d01",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n4-hidden-behind-k.md": {
+    "mtime": 1796445354.3362422,
+    "seen": 1796446951.7948477,
+    "ast_hash": "3477f3a17dc3563707877048a5028b5e",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n5-floating-pill.md": {
+    "mtime": 1796445354.3387623,
+    "seen": 1796446951.79485,
+    "ast_hash": "9f56ea9d0ec4ad0535e4bfc7a6a465ba",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n6-newspaper-masthead.md": {
+    "mtime": 1796445354.34119,
+    "seen": 1796446951.7948525,
+    "ast_hash": "a5c1c136fe4430bcdc3a7eef0825895d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n7-brutal-slab.md": {
+    "mtime": 1796445354.3422008,
+    "seen": 1796446951.794855,
+    "ast_hash": "f5ac03e718256462a29b7da0e100c57c",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n8-terminal-command.md": {
+    "mtime": 1796445354.3432002,
+    "seen": 1796446951.7948573,
+    "ast_hash": "6ca782b4d324dd487f50afe755fd83ed",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/n9-edge-aligned-minimal.md": {
+    "mtime": 1796445354.3452017,
+    "seen": 1796446951.79486,
+    "ast_hash": "18a927c6257efa32b2c07c8ff41a08fe",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/s1-left-margin-numbered.md": {
+    "mtime": 1796445354.346202,
+    "seen": 1796446951.794862,
+    "ast_hash": "70cdcbf71bc502371996343403c32529",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/s2-hanging.md": {
+    "mtime": 1796445354.3472004,
+    "seen": 1796446951.7948644,
+    "ast_hash": "e37a9648995a657137285d227e9899c7",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/s3-sticky-pinned.md": {
+    "mtime": 1796445354.348209,
+    "seen": 1796446951.794867,
+    "ast_hash": "516c0418ee63a3441bf317d041b937d2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/s4-inline-no-break.md": {
+    "mtime": 1796445354.3492084,
+    "seen": 1796446951.79487,
+    "ast_hash": "b3f9073862be369d58eb726bd0fa8545",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/s5-bottom-anchored.md": {
+    "mtime": 1796445354.3502085,
+    "seen": 1796446951.7948723,
+    "ast_hash": "81facb95d97a3a24c6aead2efe86d9b5",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/t1-pull-quote-with-marginalia.md": {
+    "mtime": 1796445354.3512099,
+    "seen": 1796446951.7948751,
+    "ast_hash": "d7b2dd85795741f29f37fe61a2a1cd4f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/t2-logo-wall-hairline.md": {
+    "mtime": 1796445354.352208,
+    "seen": 1796446951.7948775,
+    "ast_hash": "0627279157e97b08c08b22ba3dd58be8",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/t3-single-huge-quote.md": {
+    "mtime": 1796445354.353835,
+    "seen": 1796446951.79488,
+    "ast_hash": "08c00825f3c1ad38678a86e4f9b88f81",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/components/t4-numbered-stat-strip.md": {
+    "mtime": 1796445354.3548458,
+    "seen": 1796446951.7948823,
+    "ast_hash": "8cd7b7d9f434c8e934d45d3401fc6cbc",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/contract.md": {
+    "mtime": 1796445354.3560002,
+    "seen": 1796446951.794885,
+    "ast_hash": "9f3b43447032e7e91c6f6e9bed5791aa",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/copy.md": {
+    "mtime": 1796445354.3581133,
+    "seen": 1796446951.7948875,
+    "ast_hash": "dc4d146c81a4526bc7546d08188d877d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/custom-craft.md": {
+    "mtime": 1796445354.360339,
+    "seen": 1796446951.7948897,
+    "ast_hash": "8a27744c22bb9ea60f9efb31db48c365",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/custom-theme.md": {
+    "mtime": 1796445354.3624406,
+    "seen": 1796446951.794892,
+    "ast_hash": "2be97611b291800034b6a348bb179c86",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/design-md.md": {
+    "mtime": 1796445354.362947,
+    "seen": 1796446951.794895,
+    "ast_hash": "ce64319d5ad41f043af85381f5bd2447",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/export-formats.md": {
+    "mtime": 1796445354.3645873,
+    "seen": 1796446951.794897,
+    "ast_hash": "1a7e5a030956198cafd259c61c586909",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/floating-nav.md": {
+    "mtime": 1796445354.3666253,
+    "seen": 1796446951.7948997,
+    "ast_hash": "d74fd3531b613fbc2f443c467c1deebe",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/genres/atmospheric.md": {
+    "mtime": 1796445354.3676195,
+    "seen": 1796446951.794902,
+    "ast_hash": "a2648c838bab0eb283ec37dbe09ec6cc",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/genres/editorial.md": {
+    "mtime": 1796445354.369836,
+    "seen": 1796446951.7949042,
+    "ast_hash": "75c137c601e757b4af1e083836b0905a",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/genres/modern-minimal.md": {
+    "mtime": 1796445354.3708394,
+    "seen": 1796446951.7949066,
+    "ast_hash": "01f60d6af3a3b1aa5e27e4b5df5a8e1a",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/genres/playful.md": {
+    "mtime": 1796445354.3728356,
+    "seen": 1796446951.7949088,
+    "ast_hash": "b60a67dc7eb6ff775bbfa6a210408877",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/hero-enrichment.md": {
+    "mtime": 1796445354.3748188,
+    "seen": 1796446951.7949111,
+    "ast_hash": "96d34ec01b8e8ee56695bc7d402459e4",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/imagery-kit.md": {
+    "mtime": 1796445354.3761184,
+    "seen": 1796446951.7949135,
+    "ast_hash": "400397e1db62eeffda9d45bf1f7fc351",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/interaction-and-states.md": {
+    "mtime": 1796445354.3776064,
+    "seen": 1796446951.7949162,
+    "ast_hash": "2ea4e06fa962e3e467046e1ebefe4bc7",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/layout-and-space.md": {
+    "mtime": 1796445354.379617,
+    "seen": 1796446951.7949193,
+    "ast_hash": "609a07d773ca0d2e68a4f15e624c8f11",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures.md": {
+    "mtime": 1796445354.380618,
+    "seen": 1796446951.7949216,
+    "ast_hash": "10ecc08d56a8ad51ad65b5b708f94849",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/01-bento-grid.md": {
+    "mtime": 1796445354.3820572,
+    "seen": 1796446951.794924,
+    "ast_hash": "9c93daf763834fdbb562def8ed7e54c4",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/02-long-document.md": {
+    "mtime": 1796445354.3840141,
+    "seen": 1796446951.7949262,
+    "ast_hash": "55b023bdc205aeca31547df532220547",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/03-marquee-hero.md": {
+    "mtime": 1796445354.385211,
+    "seen": 1796446951.7949283,
+    "ast_hash": "dc1f4670d755cb7cc1975f360ab23633",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/04-stat-led.md": {
+    "mtime": 1796445354.3862216,
+    "seen": 1796446951.7949307,
+    "ast_hash": "18a8d70351f6aec071882bc55aa07478",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/05-workbench.md": {
+    "mtime": 1796445354.387222,
+    "seen": 1796446951.7949328,
+    "ast_hash": "7ea1a98705cf6482c509660b00791f5c",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/06-conversational-faq.md": {
+    "mtime": 1796445354.3882213,
+    "seen": 1796446951.7949352,
+    "ast_hash": "f44b16a06d104c49036ceeff2260530f",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/07-manifesto.md": {
+    "mtime": 1796445354.3902328,
+    "seen": 1796446951.7949374,
+    "ast_hash": "b4cb5fa43f6b5dda4844639bcb21b267",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/08-photographic.md": {
+    "mtime": 1796445354.3922303,
+    "seen": 1796446951.7949402,
+    "ast_hash": "6ae5f45f6788fe584c86b22219082ee8",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/09-quote-led.md": {
+    "mtime": 1796445354.39324,
+    "seen": 1796446951.7949424,
+    "ast_hash": "1724f51e379d0ec1e6aa1a665790ec8a",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/10-specimen.md": {
+    "mtime": 1796445354.3944995,
+    "seen": 1796446951.7949448,
+    "ast_hash": "32aa0e4d3ed0c4bbf728aef26c7a0a06",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/11-catalogue.md": {
+    "mtime": 1796445354.3965209,
+    "seen": 1796446951.794947,
+    "ast_hash": "ee5c502e2cbf3265012aca91130b3bbc",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/12-letter.md": {
+    "mtime": 1796445354.3975234,
+    "seen": 1796446951.794949,
+    "ast_hash": "4b6fb196aa6d54e2bb0e287006b86154",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/13-index-first.md": {
+    "mtime": 1796445354.3999689,
+    "seen": 1796446951.7949514,
+    "ast_hash": "98db03d735bfa3f4f873f727978d40ef",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/14-narrative-workflow.md": {
+    "mtime": 1796445354.4013007,
+    "seen": 1796446951.7949538,
+    "ast_hash": "cd653a15c7176744e66c00b4c495fea5",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/15-split-studio.md": {
+    "mtime": 1796445354.4030101,
+    "seen": 1796446951.7949557,
+    "ast_hash": "96346ba8bd78142196da2bbdbf882751",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/16-feature-stack.md": {
+    "mtime": 1796445354.4050827,
+    "seen": 1796446951.794958,
+    "ast_hash": "3b56722572870155c4e87aad13e31118",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/17-type-specimen.md": {
+    "mtime": 1796445354.406198,
+    "seen": 1796446951.79496,
+    "ast_hash": "0307319e2aaa64f485e7894740963e10",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/18-portfolio-grid.md": {
+    "mtime": 1796445354.4087157,
+    "seen": 1796446951.7949624,
+    "ast_hash": "6e7a3269193318071e0be6f5aa6ed0c6",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/19-map-diagram.md": {
+    "mtime": 1796445354.4111702,
+    "seen": 1796446951.7949646,
+    "ast_hash": "406d97afe91a7cd61cd552cd63814903",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/20-ecosystem-index.md": {
+    "mtime": 1796445354.4131825,
+    "seen": 1796446951.7949667,
+    "ast_hash": "112545b1fc821abd66964b2349ca2b70",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/macrostructures/21-component-playground.md": {
+    "mtime": 1796445354.4142241,
+    "seen": 1796446951.7949688,
+    "ast_hash": "3904363b8c88ee461324c4e17b2df148",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/microinteractions.md": {
+    "mtime": 1796445354.4162362,
+    "seen": 1796446951.7949712,
+    "ast_hash": "7ba36c553be66f4f3d47b892a14ea8fa",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/motion.md": {
+    "mtime": 1796445354.4182346,
+    "seen": 1796446951.7949731,
+    "ast_hash": "65b222e75e46fb2a923f002254cc41e2",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/preview-examples.md": {
+    "mtime": 1796445354.4205413,
+    "seen": 1796446951.7949758,
+    "ast_hash": "540a4ece2fb1661fcd328213bbc995a4",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/responsive.md": {
+    "mtime": 1796445354.4235396,
+    "seen": 1796446951.7949786,
+    "ast_hash": "5e0ad8a6ba85daf781453a7e6b8235ea",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/slop-test.md": {
+    "mtime": 1796445354.4270601,
+    "seen": 1796446951.7949808,
+    "ast_hash": "121191d1a0e6b46a8210b61ae2e6dfe1",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/structure.md": {
+    "mtime": 1796445354.428075,
+    "seen": 1796446951.794983,
+    "ast_hash": "38e096d46adc16b8b542bf6ea8eb43e5",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/study.md": {
+    "mtime": 1796445354.431391,
+    "seen": 1796446951.7949853,
+    "ast_hash": "be0cde229d866e7efe2df3d585ebdc37",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/themes/carnival.md": {
+    "mtime": 1796445354.4334476,
+    "seen": 1796446951.7949874,
+    "ast_hash": "e98a6708e9def7aed36282632801f8b1",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/themes/cobalt.md": {
+    "mtime": 1796445354.4355328,
+    "seen": 1796446951.7949898,
+    "ast_hash": "9a019a8dcac7c7ddc8728f66c0bfd598",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/themes/grid.md": {
+    "mtime": 1796445354.4375322,
+    "seen": 1796446951.7949922,
+    "ast_hash": "d187612ae886ec4538ebec1b8d465dde",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/themes/hum.md": {
+    "mtime": 1796445354.4409883,
+    "seen": 1796446951.7949948,
+    "ast_hash": "b8cbb13e7c79966e4100020595e8188d",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/themes/lumen.md": {
+    "mtime": 1796445354.443993,
+    "seen": 1796446951.794997,
+    "ast_hash": "f2692e83ac7d03e8f9ca62f6ae239f00",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/typography.md": {
+    "mtime": 1796445354.445539,
+    "seen": 1796446951.7949996,
+    "ast_hash": "671744da4b214661ee13319e48272d7c",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/verbs/audit.md": {
+    "mtime": 1796445354.4478667,
+    "seen": 1796446951.7950017,
+    "ast_hash": "ade1461425029caa8875022a560565b8",
+    "semantic_hash": ""
+  },
+  ".claude/skills/hallmark/references/verbs/redesign.md": {
+    "mtime": 1796445354.4502633,
+    "seen": 1796446951.7950041,
+    "ast_hash": "d17ada8f7ebe4d63c108e65a1ca5e0cf",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/apk-redteam-pipeline/SKILL.md": {
+    "mtime": 1796445354.4522626,
+    "seen": 1796446951.8287702,
+    "ast_hash": "fdf57e6f78957290b09b8384e1427d5e",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/bb-local-toolkit/SKILL.md": {
+    "mtime": 1796445354.4576898,
+    "seen": 1796446951.8287742,
+    "ast_hash": "31bcc82e37c089c45cd0796eb6487ba6",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/bb-methodology/SKILL.md": {
+    "mtime": 1796445354.461273,
+    "seen": 1796446951.8287776,
+    "ast_hash": "7d1eba2f42c81c82f6fc7ed902199d00",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/bug-bounty/SKILL.md": {
+    "mtime": 1796445354.4646268,
+    "seen": 1796446951.8287807,
+    "ast_hash": "efdae4f02443454479358d83a35de064",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/bugcrowd-reporting/SKILL.md": {
+    "mtime": 1796445354.4673865,
+    "seen": 1796446951.828783,
+    "ast_hash": "75e7042c2e1f9f72595f6d275b65e6df",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/cloud-iam-deep/SKILL.md": {
+    "mtime": 1796445354.4711282,
+    "seen": 1796446951.8287861,
+    "ast_hash": "db297bf0dbdb3df1856a717357689c08",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/enterprise-vpn-attack/SKILL.md": {
+    "mtime": 1796445354.4736147,
+    "seen": 1796446951.8289976,
+    "ast_hash": "bc5514229f19ee4818ce510cf8c02e4f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/evidence-hygiene/SKILL.md": {
+    "mtime": 1796445354.4780743,
+    "seen": 1796446951.829003,
+    "ast_hash": "f638ecfe094c659e63f572b1cab1cbb4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/exploit-completion/SKILL.md": {
+    "mtime": 1796445354.4800725,
+    "seen": 1796446951.8290083,
+    "ast_hash": "7c2f56f11ab6d06bbd181f592af2b744",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/SKILL.md": {
+    "mtime": 1796445354.5375373,
+    "seen": 1796446951.8292432,
+    "ast_hash": "375e8debfef4c845cee50cac11975a5b",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/anti-patterns.md": {
+    "mtime": 1796445354.541537,
+    "seen": 1796446951.8292463,
+    "ast_hash": "67eeec57e8fffba833fe63764e2802f7",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/assets.md": {
+    "mtime": 1796445354.5435536,
+    "seen": 1796446951.829249,
+    "ast_hash": "bb89939f35ef1050c893f2000a4893ac",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/color.md": {
+    "mtime": 1796445354.5447996,
+    "seen": 1796446951.829252,
+    "ast_hash": "4fa4ce7d67feeaf2ef9cb2e7809ebd74",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/component-cookbook.md": {
+    "mtime": 1796445354.546813,
+    "seen": 1796446951.8292549,
+    "ast_hash": "757922ad90573bdff62a5ade37ecba23",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/c1-outlined-chip.md": {
+    "mtime": 1796445354.548812,
+    "seen": 1796446951.829258,
+    "ast_hash": "e0380862ce5f7d9b9d4bff057f7948ba",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/c2-inline-form-as-cta.md": {
+    "mtime": 1796445354.5498106,
+    "seen": 1796446951.8292608,
+    "ast_hash": "dfa6ec433c6f459e971c11f00beda8e0",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/c3-typographic-link.md": {
+    "mtime": 1796445354.5508118,
+    "seen": 1796446951.829264,
+    "ast_hash": "65b6a6717a99445cdf5b004eb2ab4e71",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/c4-sticky-bottom-bar.md": {
+    "mtime": 1796445354.551811,
+    "seen": 1796446951.8292665,
+    "ast_hash": "ee49dfae4acf741d7eb00f6e13e36368",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f1-bento-grid.md": {
+    "mtime": 1796445354.5538192,
+    "seen": 1796446951.829269,
+    "ast_hash": "56e4ffcc34e1296b896abefe19de12c2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f2-sticky-scroll-stack.md": {
+    "mtime": 1796445354.5548193,
+    "seen": 1796446951.8292716,
+    "ast_hash": "cc6e48996ee461bf778c7f6d3539a337",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f3-tabular-spec-sheet.md": {
+    "mtime": 1796445354.55782,
+    "seen": 1796446951.829274,
+    "ast_hash": "d88500b91e7a4c7d5ffc6c89e9373648",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f4-step-sequence.md": {
+    "mtime": 1796445354.5588205,
+    "seen": 1796446951.8292763,
+    "ast_hash": "1fa4053851ee66b3ce330769a4a69831",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f5-annotated-screenshot.md": {
+    "mtime": 1796445354.5598173,
+    "seen": 1796446951.8292787,
+    "ast_hash": "db054b286be958578aa91289c89e523a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/f6-product-card-grid.md": {
+    "mtime": 1796445354.5618196,
+    "seen": 1796446951.8292813,
+    "ast_hash": "e6068713ae7b8354e198dab6ebad39c2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft1-mast-headed.md": {
+    "mtime": 1796445354.5628188,
+    "seen": 1796446951.829284,
+    "ast_hash": "71184d87af98d5be544c87863c48744c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft2-inline-rule-single-line.md": {
+    "mtime": 1796445354.5638201,
+    "seen": 1796446951.8292863,
+    "ast_hash": "df1f748ee41d2ca8a8d66ec6a8345e6d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft3-index-style-category-list.md": {
+    "mtime": 1796445354.5648198,
+    "seen": 1796446951.8292892,
+    "ast_hash": "7d15149ea2a9373a3930bd6f642c24ea",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft4-dense-typographic.md": {
+    "mtime": 1796445354.5668988,
+    "seen": 1796446951.8292916,
+    "ast_hash": "6389a5ffbde587ea61e5271b70bf8e3f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft5-statement.md": {
+    "mtime": 1796445354.5679078,
+    "seen": 1796446951.8292944,
+    "ast_hash": "8b519503a163d1a8e5ad48d1792af181",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft6-letter-close.md": {
+    "mtime": 1796445354.5684156,
+    "seen": 1796446951.8292968,
+    "ast_hash": "d74507deebbba28380536496f4bfa6db",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft7-newsletter-first.md": {
+    "mtime": 1796445354.570428,
+    "seen": 1796446951.8292994,
+    "ast_hash": "38b1fca4ccea18e3c27932068240f1c2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/ft8-marquee-scroll.md": {
+    "mtime": 1796445354.5714293,
+    "seen": 1796446951.8293016,
+    "ast_hash": "23a89edfebfd339a673e30152e94452f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h1-marquee.md": {
+    "mtime": 1796445354.5734274,
+    "seen": 1796446951.8293037,
+    "ast_hash": "1004e4c27ce5605675e213a8f478216d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h2-split-diptych.md": {
+    "mtime": 1796445354.5744262,
+    "seen": 1796446951.8293061,
+    "ast_hash": "11a4deca92a0e9934d32b35ef364ef46",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h3-quote-led.md": {
+    "mtime": 1796445354.575428,
+    "seen": 1796446951.8293085,
+    "ast_hash": "07d17854c699a43b07253700598d3fb3",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h4-stat-led.md": {
+    "mtime": 1796445354.5834923,
+    "seen": 1796446951.8293104,
+    "ast_hash": "d0c7aae4da6af4936f33f03841ab6bf9",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h5-letter-hero.md": {
+    "mtime": 1796445354.584504,
+    "seen": 1796446951.8293133,
+    "ast_hash": "0f035029bfe0c8fab68a452b0c32c176",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h6-photographic-fold.md": {
+    "mtime": 1796445354.5875037,
+    "seen": 1796446951.829316,
+    "ast_hash": "128db96850e41b9db1fcbc05a05871e0",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h7-demo-video-clipped-by-viewport-edge.md": {
+    "mtime": 1796445354.5875037,
+    "seen": 1796446951.8293183,
+    "ast_hash": "8a8cc260d84c34fd3d279e2006e3c01f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h8-mockup-split-browser-framed.md": {
+    "mtime": 1796445354.5885036,
+    "seen": 1796446951.8293204,
+    "ast_hash": "8f9ac1151a4341ec791032e06d8b84a8",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/h9-custom-illustration-centerpiece.md": {
+    "mtime": 1796445354.592282,
+    "seen": 1796446951.829323,
+    "ast_hash": "de05bd5b2506b724ffa199b14be5be0d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n1-wordmark-2-links.md": {
+    "mtime": 1796445354.5932827,
+    "seen": 1796446951.8293257,
+    "ast_hash": "3d4646aa3b36217f0b550addfe3ed817",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n10-floating-on-scroll-morph.md": {
+    "mtime": 1796445354.5947216,
+    "seen": 1796446951.8293278,
+    "ast_hash": "3ad2dd4aff4113c48fec68c8fa13cca2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n11-mega-menu.md": {
+    "mtime": 1796445354.596039,
+    "seen": 1796446951.8293302,
+    "ast_hash": "81fb3453d0aa5d9687632a2aeddf9af7",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n12-banner-retract.md": {
+    "mtime": 1796445354.5972176,
+    "seen": 1796446951.8293333,
+    "ast_hash": "c89fad9144e8b2cdd33441a08657351f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n13-inline-cmdk-pill.md": {
+    "mtime": 1796445354.5985725,
+    "seen": 1796446951.8293352,
+    "ast_hash": "b1aa6eb494e4ab51be96f14d9c8de386",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n1b-saas-three-section.md": {
+    "mtime": 1796445354.5995846,
+    "seen": 1796446951.8293376,
+    "ast_hash": "a70343a1d13fb9cc92ba9bea0c48cb21",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n2-floating-chip.md": {
+    "mtime": 1796445354.6008463,
+    "seen": 1796446951.82934,
+    "ast_hash": "ec75783e88fe4b9f4bf5e94cecc8b364",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n3-side-rail.md": {
+    "mtime": 1796445354.6018567,
+    "seen": 1796446951.829342,
+    "ast_hash": "6473551ea9e671948935b5070fe80d01",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n4-hidden-behind-k.md": {
+    "mtime": 1796445354.6018567,
+    "seen": 1796446951.8293443,
+    "ast_hash": "3477f3a17dc3563707877048a5028b5e",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n5-floating-pill.md": {
+    "mtime": 1796445354.6038592,
+    "seen": 1796446951.8293464,
+    "ast_hash": "9f56ea9d0ec4ad0535e4bfc7a6a465ba",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n6-newspaper-masthead.md": {
+    "mtime": 1796445354.60486,
+    "seen": 1796446951.8293486,
+    "ast_hash": "a5c1c136fe4430bcdc3a7eef0825895d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n7-brutal-slab.md": {
+    "mtime": 1796445354.6068578,
+    "seen": 1796446951.8293507,
+    "ast_hash": "f5ac03e718256462a29b7da0e100c57c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n8-terminal-command.md": {
+    "mtime": 1796445354.6078591,
+    "seen": 1796446951.8293526,
+    "ast_hash": "6ca782b4d324dd487f50afe755fd83ed",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/n9-edge-aligned-minimal.md": {
+    "mtime": 1796445354.608858,
+    "seen": 1796446951.829355,
+    "ast_hash": "18a927c6257efa32b2c07c8ff41a08fe",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/s1-left-margin-numbered.md": {
+    "mtime": 1796445354.6128626,
+    "seen": 1796446951.8293576,
+    "ast_hash": "70cdcbf71bc502371996343403c32529",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/s2-hanging.md": {
+    "mtime": 1796445354.613861,
+    "seen": 1796446951.8293598,
+    "ast_hash": "e37a9648995a657137285d227e9899c7",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/s3-sticky-pinned.md": {
+    "mtime": 1796445354.6148703,
+    "seen": 1796446951.829362,
+    "ast_hash": "516c0418ee63a3441bf317d041b937d2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/s4-inline-no-break.md": {
+    "mtime": 1796445354.6148703,
+    "seen": 1796446951.8293643,
+    "ast_hash": "b3f9073862be369d58eb726bd0fa8545",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/s5-bottom-anchored.md": {
+    "mtime": 1796445354.61612,
+    "seen": 1796446951.829366,
+    "ast_hash": "81facb95d97a3a24c6aead2efe86d9b5",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/t1-pull-quote-with-marginalia.md": {
+    "mtime": 1796445354.6178186,
+    "seen": 1796446951.8293684,
+    "ast_hash": "d7b2dd85795741f29f37fe61a2a1cd4f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/t2-logo-wall-hairline.md": {
+    "mtime": 1796445354.6190248,
+    "seen": 1796446951.8293703,
+    "ast_hash": "0627279157e97b08c08b22ba3dd58be8",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/t3-single-huge-quote.md": {
+    "mtime": 1796445354.620047,
+    "seen": 1796446951.8293724,
+    "ast_hash": "08c00825f3c1ad38678a86e4f9b88f81",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/components/t4-numbered-stat-strip.md": {
+    "mtime": 1796445354.6224337,
+    "seen": 1796446951.8293748,
+    "ast_hash": "8cd7b7d9f434c8e934d45d3401fc6cbc",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/contract.md": {
+    "mtime": 1796445354.6245227,
+    "seen": 1796446951.829377,
+    "ast_hash": "9f3b43447032e7e91c6f6e9bed5791aa",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/copy.md": {
+    "mtime": 1796445354.6265697,
+    "seen": 1796446951.829379,
+    "ast_hash": "dc4d146c81a4526bc7546d08188d877d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/custom-craft.md": {
+    "mtime": 1796445354.633583,
+    "seen": 1796446951.8293817,
+    "ast_hash": "8a27744c22bb9ea60f9efb31db48c365",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/custom-theme.md": {
+    "mtime": 1796445354.6355848,
+    "seen": 1796446951.8293848,
+    "ast_hash": "2be97611b291800034b6a348bb179c86",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/design-md.md": {
+    "mtime": 1796445354.6377282,
+    "seen": 1796446951.829387,
+    "ast_hash": "ce64319d5ad41f043af85381f5bd2447",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/export-formats.md": {
+    "mtime": 1796445354.6397326,
+    "seen": 1796446951.8293893,
+    "ast_hash": "1a7e5a030956198cafd259c61c586909",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/floating-nav.md": {
+    "mtime": 1796445354.6419969,
+    "seen": 1796446951.8293912,
+    "ast_hash": "d74fd3531b613fbc2f443c467c1deebe",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/genres/atmospheric.md": {
+    "mtime": 1796445354.6440103,
+    "seen": 1796446951.8293936,
+    "ast_hash": "a2648c838bab0eb283ec37dbe09ec6cc",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/genres/editorial.md": {
+    "mtime": 1796445354.645265,
+    "seen": 1796446951.829396,
+    "ast_hash": "75c137c601e757b4af1e083836b0905a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/genres/modern-minimal.md": {
+    "mtime": 1796445354.6477299,
+    "seen": 1796446951.8294003,
+    "ast_hash": "01f60d6af3a3b1aa5e27e4b5df5a8e1a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/genres/playful.md": {
+    "mtime": 1796445354.648309,
+    "seen": 1796446951.8294046,
+    "ast_hash": "b60a67dc7eb6ff775bbfa6a210408877",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/hero-enrichment.md": {
+    "mtime": 1796445354.6493225,
+    "seen": 1796446951.8294082,
+    "ast_hash": "96d34ec01b8e8ee56695bc7d402459e4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/imagery-kit.md": {
+    "mtime": 1796445354.6513228,
+    "seen": 1796446951.8294125,
+    "ast_hash": "400397e1db62eeffda9d45bf1f7fc351",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/interaction-and-states.md": {
+    "mtime": 1796445354.6523213,
+    "seen": 1796446951.8294158,
+    "ast_hash": "2ea4e06fa962e3e467046e1ebefe4bc7",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/layout-and-space.md": {
+    "mtime": 1796445354.6543233,
+    "seen": 1796446951.8294199,
+    "ast_hash": "609a07d773ca0d2e68a4f15e624c8f11",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures.md": {
+    "mtime": 1796445354.656324,
+    "seen": 1796446951.8294241,
+    "ast_hash": "10ecc08d56a8ad51ad65b5b708f94849",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/01-bento-grid.md": {
+    "mtime": 1796445354.6588323,
+    "seen": 1796446951.8294282,
+    "ast_hash": "9c93daf763834fdbb562def8ed7e54c4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/02-long-document.md": {
+    "mtime": 1796445354.6608436,
+    "seen": 1796446951.8294318,
+    "ast_hash": "55b023bdc205aeca31547df532220547",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/03-marquee-hero.md": {
+    "mtime": 1796445354.6630867,
+    "seen": 1796446951.8294344,
+    "ast_hash": "dc1f4670d755cb7cc1975f360ab23633",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/04-stat-led.md": {
+    "mtime": 1796445354.6660857,
+    "seen": 1796446951.829437,
+    "ast_hash": "18a8d70351f6aec071882bc55aa07478",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/05-workbench.md": {
+    "mtime": 1796445354.6670864,
+    "seen": 1796446951.8294394,
+    "ast_hash": "7ea1a98705cf6482c509660b00791f5c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/06-conversational-faq.md": {
+    "mtime": 1796445354.668597,
+    "seen": 1796446951.829442,
+    "ast_hash": "f44b16a06d104c49036ceeff2260530f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/07-manifesto.md": {
+    "mtime": 1796445354.6711278,
+    "seen": 1796446951.8294446,
+    "ast_hash": "b4cb5fa43f6b5dda4844639bcb21b267",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/08-photographic.md": {
+    "mtime": 1796445354.674155,
+    "seen": 1796446951.8294475,
+    "ast_hash": "6ae5f45f6788fe584c86b22219082ee8",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/09-quote-led.md": {
+    "mtime": 1796445354.6783674,
+    "seen": 1796446951.8294501,
+    "ast_hash": "1724f51e379d0ec1e6aa1a665790ec8a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/10-specimen.md": {
+    "mtime": 1796445354.6793664,
+    "seen": 1796446951.8294525,
+    "ast_hash": "32aa0e4d3ed0c4bbf728aef26c7a0a06",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/11-catalogue.md": {
+    "mtime": 1796445354.682366,
+    "seen": 1796446951.8294551,
+    "ast_hash": "ee5c502e2cbf3265012aca91130b3bbc",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/12-letter.md": {
+    "mtime": 1796445354.684598,
+    "seen": 1796446951.829457,
+    "ast_hash": "4b6fb196aa6d54e2bb0e287006b86154",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/13-index-first.md": {
+    "mtime": 1796445354.6856115,
+    "seen": 1796446951.8294594,
+    "ast_hash": "98db03d735bfa3f4f873f727978d40ef",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/14-narrative-workflow.md": {
+    "mtime": 1796445354.6877906,
+    "seen": 1796446951.829462,
+    "ast_hash": "cd653a15c7176744e66c00b4c495fea5",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/15-split-studio.md": {
+    "mtime": 1796445354.68908,
+    "seen": 1796446951.8294644,
+    "ast_hash": "96346ba8bd78142196da2bbdbf882751",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/16-feature-stack.md": {
+    "mtime": 1796445354.6936197,
+    "seen": 1796446951.8294666,
+    "ast_hash": "3b56722572870155c4e87aad13e31118",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/17-type-specimen.md": {
+    "mtime": 1796445354.6946313,
+    "seen": 1796446951.8294692,
+    "ast_hash": "0307319e2aaa64f485e7894740963e10",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/18-portfolio-grid.md": {
+    "mtime": 1796445354.6956327,
+    "seen": 1796446951.8294716,
+    "ast_hash": "6e7a3269193318071e0be6f5aa6ed0c6",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/19-map-diagram.md": {
+    "mtime": 1796445354.6967652,
+    "seen": 1796446951.8294737,
+    "ast_hash": "406d97afe91a7cd61cd552cd63814903",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/20-ecosystem-index.md": {
+    "mtime": 1796445354.6977754,
+    "seen": 1796446951.829476,
+    "ast_hash": "112545b1fc821abd66964b2349ca2b70",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/macrostructures/21-component-playground.md": {
+    "mtime": 1796445354.6992657,
+    "seen": 1796446951.8294785,
+    "ast_hash": "3904363b8c88ee461324c4e17b2df148",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/microinteractions.md": {
+    "mtime": 1796445354.7005692,
+    "seen": 1796446951.829482,
+    "ast_hash": "7ba36c553be66f4f3d47b892a14ea8fa",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/motion.md": {
+    "mtime": 1796445354.7018702,
+    "seen": 1796446951.8294854,
+    "ast_hash": "65b222e75e46fb2a923f002254cc41e2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/preview-examples.md": {
+    "mtime": 1796445354.7038805,
+    "seen": 1796446951.8294876,
+    "ast_hash": "540a4ece2fb1661fcd328213bbc995a4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/responsive.md": {
+    "mtime": 1796445354.7048824,
+    "seen": 1796446951.82949,
+    "ast_hash": "5e0ad8a6ba85daf781453a7e6b8235ea",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/slop-test.md": {
+    "mtime": 1796445354.7082107,
+    "seen": 1796446951.8294928,
+    "ast_hash": "121191d1a0e6b46a8210b61ae2e6dfe1",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/structure.md": {
+    "mtime": 1796445354.711435,
+    "seen": 1796446951.829495,
+    "ast_hash": "38e096d46adc16b8b542bf6ea8eb43e5",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/study.md": {
+    "mtime": 1796445354.713539,
+    "seen": 1796446951.829497,
+    "ast_hash": "be0cde229d866e7efe2df3d585ebdc37",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/themes/carnival.md": {
+    "mtime": 1796445354.716537,
+    "seen": 1796446951.8295,
+    "ast_hash": "e98a6708e9def7aed36282632801f8b1",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/themes/cobalt.md": {
+    "mtime": 1796445354.7175372,
+    "seen": 1796446951.8295028,
+    "ast_hash": "9a019a8dcac7c7ddc8728f66c0bfd598",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/themes/grid.md": {
+    "mtime": 1796445354.7188575,
+    "seen": 1796446951.829505,
+    "ast_hash": "d187612ae886ec4538ebec1b8d465dde",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/themes/hum.md": {
+    "mtime": 1796445354.7208683,
+    "seen": 1796446951.8295076,
+    "ast_hash": "b8cbb13e7c79966e4100020595e8188d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/themes/lumen.md": {
+    "mtime": 1796445354.7235963,
+    "seen": 1796446951.82951,
+    "ast_hash": "f2692e83ac7d03e8f9ca62f6ae239f00",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/typography.md": {
+    "mtime": 1796445354.7265875,
+    "seen": 1796446951.8295124,
+    "ast_hash": "671744da4b214661ee13319e48272d7c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/verbs/audit.md": {
+    "mtime": 1796445354.7356372,
+    "seen": 1796446951.8295147,
+    "ast_hash": "ade1461425029caa8875022a560565b8",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hallmark/references/verbs/redesign.md": {
+    "mtime": 1796445354.7376497,
+    "seen": 1796446951.8295171,
+    "ast_hash": "d17ada8f7ebe4d63c108e65a1ca5e0cf",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-api-misconfig/SKILL.md": {
+    "mtime": 1796445354.74067,
+    "seen": 1796446951.829519,
+    "ast_hash": "0904c269e3e6ec7eb6181cf632b3fbae",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-aspnet/SKILL.md": {
+    "mtime": 1796445354.7421947,
+    "seen": 1796446951.8295217,
+    "ast_hash": "0b92db8905d303615c75f79690a27a67",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-ato/SKILL.md": {
+    "mtime": 1796445354.7444496,
+    "seen": 1796446951.8295245,
+    "ast_hash": "02d8470c1e47af788d648303b6be28b9",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-auth-bypass/SKILL.md": {
+    "mtime": 1796445354.746451,
+    "seen": 1796446951.829527,
+    "ast_hash": "0eda81beb94e664eea46db94debc6e6f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-brute-force/SKILL.md": {
+    "mtime": 1796445354.749452,
+    "seen": 1796446951.8295293,
+    "ast_hash": "b8cfa3fabb9a89336c769faad44abff9",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-business-logic/SKILL.md": {
+    "mtime": 1796445354.7579997,
+    "seen": 1796446951.8295317,
+    "ast_hash": "d38236eb0c6075d4d0350df1efb3d1fb",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-cache-poison/SKILL.md": {
+    "mtime": 1796445354.7609885,
+    "seen": 1796446951.8295343,
+    "ast_hash": "64a6fb625a047bf589bd5ada2b66a15c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-captcha-bypass/SKILL.md": {
+    "mtime": 1796445354.763299,
+    "seen": 1796446951.8295362,
+    "ast_hash": "e70336e1096b5d19dbb8b0ce023eedb2",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-cicd/SKILL.md": {
+    "mtime": 1796445354.765316,
+    "seen": 1796446951.8295398,
+    "ast_hash": "139e1a2a36159b84d381f76c4f939292",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-clickjacking/SKILL.md": {
+    "mtime": 1796445354.767219,
+    "seen": 1796446951.8295424,
+    "ast_hash": "a860d9511a62602b9ab0e81e6d2f2505",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-cloud-misconfig/SKILL.md": {
+    "mtime": 1796445354.769748,
+    "seen": 1796446951.829545,
+    "ast_hash": "3c8f4dae44116dcb7dd843aefc9f795c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-cors/SKILL.md": {
+    "mtime": 1796445354.7722225,
+    "seen": 1796446951.8295474,
+    "ast_hash": "d4b60b71436a3aa66643a581f0e1fec5",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-csrf/SKILL.md": {
+    "mtime": 1796445354.7772782,
+    "seen": 1796446951.8295498,
+    "ast_hash": "28c8c51e563d39aa5781de44e163f9ac",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-deserialization/SKILL.md": {
+    "mtime": 1796445354.7782774,
+    "seen": 1796446951.829552,
+    "ast_hash": "ed39aaa07384e0ff41b9a9cbb6fcddfd",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-dispatch/SKILL.md": {
+    "mtime": 1796445354.8042822,
+    "seen": 1796446951.8295538,
+    "ast_hash": "3166ac6c00a68965014c9e55671b10b4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-dom/SKILL.md": {
+    "mtime": 1796445354.807604,
+    "seen": 1796446951.829556,
+    "ast_hash": "6b6fd05016c1ec8ffdca8ab60d61f682",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-exceptional-conditions/SKILL.md": {
+    "mtime": 1796445354.8100326,
+    "seen": 1796446951.8295581,
+    "ast_hash": "d82670b267d30547e9d1e2eb2696c68e",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-file-upload/SKILL.md": {
+    "mtime": 1796445354.811258,
+    "seen": 1796446951.8295605,
+    "ast_hash": "9610b52eee3afd88cd60d6cef09da15d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-fintech-graphql/SKILL.md": {
+    "mtime": 1796445354.8162718,
+    "seen": 1796446951.829563,
+    "ast_hash": "2e6302b783c761597934287c8692e6bb",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-forgot-password/SKILL.md": {
+    "mtime": 1796445354.8192713,
+    "seen": 1796446951.8295653,
+    "ast_hash": "be3ebdb140a244a38df9a933f32bce37",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-graphql/SKILL.md": {
+    "mtime": 1796445354.8225121,
+    "seen": 1796446951.8295674,
+    "ast_hash": "473c04efe92afd9472d9adc1f8efcd50",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-grpc/SKILL.md": {
+    "mtime": 1796445354.8283832,
+    "seen": 1796446951.8295698,
+    "ast_hash": "ccb055307f61342993138279be4333d9",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-host-header/SKILL.md": {
+    "mtime": 1796445354.8354185,
+    "seen": 1796446951.8295724,
+    "ast_hash": "56809a3fadd91fd0448c8e62aed200c0",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-html-injection/SKILL.md": {
+    "mtime": 1796445354.84038,
+    "seen": 1796446951.8295755,
+    "ast_hash": "55174223ef22b36bc19e7ba31cc7f2c4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-http-smuggling/SKILL.md": {
+    "mtime": 1796445354.8454974,
+    "seen": 1796446951.8295777,
+    "ast_hash": "14ddf9e86e15903ca669ffa5f3a2d3ab",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-idor/SKILL.md": {
+    "mtime": 1796445354.8479066,
+    "seen": 1796446951.8295803,
+    "ast_hash": "cf23dcc0b208cf68456073a34884d956",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-jwt-crypto/SKILL.md": {
+    "mtime": 1796445354.851124,
+    "seen": 1796446951.829583,
+    "ast_hash": "ca511e1b779bebe75d0711670ef8f282",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-k8s/SKILL.md": {
+    "mtime": 1796445354.8555963,
+    "seen": 1796446951.8295848,
+    "ast_hash": "f6c57d9c172469bb2b5f61c82d284a0c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-laravel/SKILL.md": {
+    "mtime": 1796445354.8603084,
+    "seen": 1796446951.8295877,
+    "ast_hash": "68287491f96fdd22f3319590800a0847",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-ldap/SKILL.md": {
+    "mtime": 1796445354.86715,
+    "seen": 1796446951.82959,
+    "ast_hash": "ae229c5a9b8646f9d76dc4e52d1c60ce",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-lfi/SKILL.md": {
+    "mtime": 1796445354.870924,
+    "seen": 1796446951.8295925,
+    "ast_hash": "fe0838938f3252a9fcc7515d3ec72f75",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-llm-ai/SKILL.md": {
+    "mtime": 1796445354.8745215,
+    "seen": 1796446951.8295949,
+    "ast_hash": "7452de02813c372731d901d656b3c3f4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-mfa-bypass/SKILL.md": {
+    "mtime": 1796445354.8799622,
+    "seen": 1796446951.8295972,
+    "ast_hash": "70dc43d1f97887916e684f9cd4d37bfe",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-misc/SKILL.md": {
+    "mtime": 1796445354.883982,
+    "seen": 1796446951.8295991,
+    "ast_hash": "9253a7371839aa852f023f18d501985f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-nextjs/SKILL.md": {
+    "mtime": 1796445354.8885286,
+    "seen": 1796446951.8296015,
+    "ast_hash": "e25795ca10b984cc3a2803304dbf895c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-nodejs/SKILL.md": {
+    "mtime": 1796445354.8952444,
+    "seen": 1796446951.8296037,
+    "ast_hash": "5326c54f743991dfa3ab29b0f79a96bd",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-nosqli/SKILL.md": {
+    "mtime": 1796445354.902635,
+    "seen": 1796446951.8296058,
+    "ast_hash": "bcb65ac0931bb0928f352798aa8ba43a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-ntlm-info/SKILL.md": {
+    "mtime": 1796445354.9086258,
+    "seen": 1796446951.8296082,
+    "ast_hash": "192d1e7981bea393445a285e340cfc55",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-oauth/SKILL.md": {
+    "mtime": 1796445354.9116402,
+    "seen": 1796446951.8296103,
+    "ast_hash": "f94aca4e44f4679afde8eb19e6212925",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-open-redirect/SKILL.md": {
+    "mtime": 1796445354.9136412,
+    "seen": 1796446951.8296125,
+    "ast_hash": "12a64ea2320e86f9bd47b3104574ac0c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-race-condition/SKILL.md": {
+    "mtime": 1796445354.9176388,
+    "seen": 1796446951.8296154,
+    "ast_hash": "05b2142f10e40de7bac1d08e8007aae4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-rag-vector/SKILL.md": {
+    "mtime": 1796445354.9206774,
+    "seen": 1796446951.829618,
+    "ast_hash": "d1acb895312359a942281e42423c7396",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-rce/SKILL.md": {
+    "mtime": 1796445354.9229546,
+    "seen": 1796446951.8296201,
+    "ast_hash": "4d52ea166d00ec93fcdf8e1b6cd2027a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-saml/SKILL.md": {
+    "mtime": 1796445354.9258566,
+    "seen": 1796446951.8296225,
+    "ast_hash": "7ba0961ef2ea2517a49a165635a19f83",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-session/SKILL.md": {
+    "mtime": 1796445354.9348702,
+    "seen": 1796446951.8296251,
+    "ast_hash": "4b288f481e0d17be8e31151ac67e3e6c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-shadow-api/SKILL.md": {
+    "mtime": 1796445354.9368844,
+    "seen": 1796446951.8296273,
+    "ast_hash": "c6545c06b042bbfdcee3a92d93296d23",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-sharepoint/SKILL.md": {
+    "mtime": 1796445354.9410226,
+    "seen": 1796446951.8296294,
+    "ast_hash": "1f710348a1e3622312fe05ec51b4d3ec",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-source-leak/SKILL.md": {
+    "mtime": 1796445354.9451938,
+    "seen": 1796446951.8296316,
+    "ast_hash": "f385988b89b8841500861aa09ef53f8b",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-spa-api/SKILL.md": {
+    "mtime": 1796445354.9481952,
+    "seen": 1796446951.8296337,
+    "ast_hash": "43468e6553c377e735b9263c24287a27",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-springboot/SKILL.md": {
+    "mtime": 1796445354.9516537,
+    "seen": 1796446951.829636,
+    "ast_hash": "4c343f1d15d40834751fad2c79228ae9",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-sqli/SKILL.md": {
+    "mtime": 1796445354.9531968,
+    "seen": 1796446951.8296385,
+    "ast_hash": "b7e009eb771d74a6f295be18f06ef75f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-ssrf/SKILL.md": {
+    "mtime": 1796445354.9562109,
+    "seen": 1796446951.8296404,
+    "ast_hash": "0c7c9fd930d3be7583155e756c89b913",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-ssti/SKILL.md": {
+    "mtime": 1796445354.958469,
+    "seen": 1796446951.8296425,
+    "ast_hash": "0789e28483bcf0eb6ec1dc8bc3039829",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-subdomain/SKILL.md": {
+    "mtime": 1796445354.9614718,
+    "seen": 1796446951.8296444,
+    "ast_hash": "1e0fdb3ab03e4bfc8cb8a652d1dfafca",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-tls-network/SKILL.md": {
+    "mtime": 1796445354.964044,
+    "seen": 1796446951.829647,
+    "ast_hash": "1fb4183f8cd9e045d32096aa2a522ea1",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-websocket/SKILL.md": {
+    "mtime": 1796445354.9670544,
+    "seen": 1796446951.8296492,
+    "ast_hash": "042f7d2adea0f967ad898d32d044688a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-xss/SKILL.md": {
+    "mtime": 1796445354.9705756,
+    "seen": 1796446951.8296516,
+    "ast_hash": "6e31348f8fa234966f58d18f5cc620cd",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/hunt-xxe/SKILL.md": {
+    "mtime": 1796445354.973895,
+    "seen": 1796446951.8296542,
+    "ast_hash": "f0b0ddcf333bd88e6fcf87b235b63e90",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/ios-redteam-pipeline/SKILL.md": {
+    "mtime": 1796445354.9770937,
+    "seen": 1796446951.8296566,
+    "ast_hash": "c11c2879da21170ab2efd1713ef37bf3",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/m365-entra-attack/SKILL.md": {
+    "mtime": 1796445354.9806314,
+    "seen": 1796446951.829659,
+    "ast_hash": "029d222dd812e6a4ac16acf58215815d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/meme-coin-audit/SKILL.md": {
+    "mtime": 1796445354.9872544,
+    "seen": 1796446951.8296611,
+    "ast_hash": "21d3d79f45a55938217ceb4bb1b0e620",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/mid-engagement-ir-detection/SKILL.md": {
+    "mtime": 1796445354.99061,
+    "seen": 1796446951.8296635,
+    "ast_hash": "196bfefb9396b45a1e065d6c08366361",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/README.md": {
+    "mtime": 1796445354.992608,
+    "seen": 1796446951.829666,
+    "ast_hash": "3187d9628bbf125c958bf062d2b1b671",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/SKILL.md": {
+    "mtime": 1796445354.9956086,
+    "seen": 1796446951.829668,
+    "ast_hash": "909f0d6daeea0d42a350b665ec83d371",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/breach-and-credentials.md": {
+    "mtime": 1796445354.998634,
+    "seen": 1796446951.8296704,
+    "ast_hash": "4a0452a682877f5708a7228502d1577f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/dork-corpus.md": {
+    "mtime": 1796445354.9996338,
+    "seen": 1796446951.8296723,
+    "ast_hash": "15df6c5643f605aa3f13953993543a3a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/helpers-and-automation.md": {
+    "mtime": 1796445355.0016346,
+    "seen": 1796446951.8296747,
+    "ast_hash": "b04650615e097f13c57536a34ce9f90b",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/identity-fabric.md": {
+    "mtime": 1796445355.0026853,
+    "seen": 1796446951.829677,
+    "ast_hash": "b9fb1cd9bc9fde334d69c99d3a6c995c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/people-osint.md": {
+    "mtime": 1796445355.003697,
+    "seen": 1796446951.8296793,
+    "ast_hash": "9316ff20a893c68e2f1660cdde1c72df",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/probes-and-wordlists.md": {
+    "mtime": 1796445355.0067687,
+    "seen": 1796446951.8296814,
+    "ast_hash": "bf0003e073a71449a6896fb52536bb50",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/recon-stack.md": {
+    "mtime": 1796445355.0087698,
+    "seen": 1796446951.8296838,
+    "ast_hash": "15003aec267453feaa6f3ee089797a85",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/recon-techniques.md": {
+    "mtime": 1796445355.0097687,
+    "seen": 1796446951.8296857,
+    "ast_hash": "6a2f39b4ae02001f1a577dd51ddb03ea",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/saas-public-surfaces.md": {
+    "mtime": 1796445355.01177,
+    "seen": 1796446951.829688,
+    "ast_hash": "a0b2d3f47f6cc09038a81b552f2513cb",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/secret-patterns.md": {
+    "mtime": 1796445355.0129404,
+    "seen": 1796446951.8296907,
+    "ast_hash": "8d339c7ed8220a883ecfc6a9f5231c99",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/secret-validators.md": {
+    "mtime": 1796445355.0153332,
+    "seen": 1796446951.829693,
+    "ast_hash": "046f32f068278f260025aef060ecd1d5",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/sector-notes.md": {
+    "mtime": 1796445355.0178952,
+    "seen": 1796446951.8296955,
+    "ast_hash": "d731d93c11267ea7b868aa8ee2556318",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/severity-matrix.md": {
+    "mtime": 1796445355.0189083,
+    "seen": 1796446951.8296978,
+    "ast_hash": "27af06603238f5d14168d19acd11c23b",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/specialized-osint.md": {
+    "mtime": 1796445355.0204146,
+    "seen": 1796446951.8296998,
+    "ast_hash": "956b249130b4629e5ceb8504b9422df4",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/references/tooling-install.md": {
+    "mtime": 1796445355.0218968,
+    "seen": 1796446951.8297021,
+    "ast_hash": "2b8050f19060eaf140810255bfc3f55a",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/offensive-osint/scripts/assets/FONT-LICENSE.txt": {
+    "mtime": 1796445355.0249074,
+    "seen": 1796446951.8297045,
+    "ast_hash": "ecc4931c9beb2cfd4fbe4cfa504cf70c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/okta-attack/SKILL.md": {
+    "mtime": 1796445355.0519905,
+    "seen": 1796446951.8297064,
+    "ast_hash": "dc804014631aa408e4badeebd9b8241e",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/osint-methodology/README.md": {
+    "mtime": 1796445355.053431,
+    "seen": 1796446951.8297088,
+    "ast_hash": "702268a334caa58dc108900baa5d8875",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/osint-methodology/SKILL.md": {
+    "mtime": 1796445355.057287,
+    "seen": 1796446951.8297112,
+    "ast_hash": "87844e9c881c4c2d73f8841a53a9ca57",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/recon-scope-triage/SKILL.md": {
+    "mtime": 1796445355.0604818,
+    "seen": 1796446951.8297133,
+    "ast_hash": "9843a5d89c8b14ad56ef6369bfdec82e",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/redteam-mindset/SKILL.md": {
+    "mtime": 1796445355.063674,
+    "seen": 1796446951.8297162,
+    "ast_hash": "ba13eef0fa48a551a63dde6a9088e451",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/redteam-report-template/SKILL.md": {
+    "mtime": 1796445355.0660172,
+    "seen": 1796446951.8297186,
+    "ast_hash": "4171bf94c2403c456da6843ef0cc2d54",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/regression-hunting/SKILL.md": {
+    "mtime": 1796445355.0680168,
+    "seen": 1796446951.8299508,
+    "ast_hash": "28d94ad5e516fece139e7360a7f6cb34",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/report-writing/SKILL.md": {
+    "mtime": 1796445355.070819,
+    "seen": 1796446951.8299532,
+    "ast_hash": "7ba93f6443827c05abd7e290934a4f9f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/security-arsenal/SKILL.md": {
+    "mtime": 1796445355.0720952,
+    "seen": 1796446951.8301644,
+    "ast_hash": "cf23f42d72ca63f2cf44734aa8a8cdce",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/supply-chain-attack-recon/SKILL.md": {
+    "mtime": 1796445355.0771215,
+    "seen": 1796446951.8301675,
+    "ast_hash": "b866f4c12715b2fdc2e6bbef73b0d545",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/triage-validation/SKILL.md": {
+    "mtime": 1796445355.0791192,
+    "seen": 1796446951.8301702,
+    "ast_hash": "e5a8e3d4a109e8e59bbe809a9764625d",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/vmware-vcenter-attack/SKILL.md": {
+    "mtime": 1796445355.0841203,
+    "seen": 1796446951.8301723,
+    "ast_hash": "29f3dc72fd4515c23fabb1756dba3d2c",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/web2-recon/SKILL.md": {
+    "mtime": 1796445355.0886283,
+    "seen": 1796446951.8301752,
+    "ast_hash": "bcf3616e320d7f8c43915ca1c3672a9f",
+    "semantic_hash": ""
+  },
+  ".codebuddy/skills/web3-audit/SKILL.md": {
+    "mtime": 1796445355.114146,
+    "seen": 1796446951.8301778,
+    "ast_hash": "4779f8ad302221aa7c45069153d562f6",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/SKILL.md": {
+    "mtime": 1796445355.141758,
+    "seen": 1796446951.8334038,
+    "ast_hash": "375e8debfef4c845cee50cac11975a5b",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/anti-patterns.md": {
+    "mtime": 1796445355.1447716,
+    "seen": 1796446951.8334086,
+    "ast_hash": "67eeec57e8fffba833fe63764e2802f7",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/assets.md": {
+    "mtime": 1796445355.1467738,
+    "seen": 1796446951.8334122,
+    "ast_hash": "bb89939f35ef1050c893f2000a4893ac",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/color.md": {
+    "mtime": 1796445355.1477697,
+    "seen": 1796446951.8334172,
+    "ast_hash": "4fa4ce7d67feeaf2ef9cb2e7809ebd74",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/component-cookbook.md": {
+    "mtime": 1796445355.1508334,
+    "seen": 1796446951.8334208,
+    "ast_hash": "757922ad90573bdff62a5ade37ecba23",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/c1-outlined-chip.md": {
+    "mtime": 1796445355.1528313,
+    "seen": 1796446951.8334239,
+    "ast_hash": "e0380862ce5f7d9b9d4bff057f7948ba",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/c2-inline-form-as-cta.md": {
+    "mtime": 1796445355.153831,
+    "seen": 1796446951.8334272,
+    "ast_hash": "dfa6ec433c6f459e971c11f00beda8e0",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/c3-typographic-link.md": {
+    "mtime": 1796445355.15583,
+    "seen": 1796446951.8334298,
+    "ast_hash": "65b6a6717a99445cdf5b004eb2ab4e71",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/c4-sticky-bottom-bar.md": {
+    "mtime": 1796445355.158375,
+    "seen": 1796446951.8334334,
+    "ast_hash": "ee49dfae4acf741d7eb00f6e13e36368",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f1-bento-grid.md": {
+    "mtime": 1796445355.1593857,
+    "seen": 1796446951.8334363,
+    "ast_hash": "56e4ffcc34e1296b896abefe19de12c2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f2-sticky-scroll-stack.md": {
+    "mtime": 1796445355.1723833,
+    "seen": 1796446951.8334384,
+    "ast_hash": "cc6e48996ee461bf778c7f6d3539a337",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f3-tabular-spec-sheet.md": {
+    "mtime": 1796445355.1733928,
+    "seen": 1796446951.8334413,
+    "ast_hash": "d88500b91e7a4c7d5ffc6c89e9373648",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f4-step-sequence.md": {
+    "mtime": 1796445355.175406,
+    "seen": 1796446951.8334436,
+    "ast_hash": "1fa4053851ee66b3ce330769a4a69831",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f5-annotated-screenshot.md": {
+    "mtime": 1796445355.1765325,
+    "seen": 1796446951.8334465,
+    "ast_hash": "db054b286be958578aa91289c89e523a",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/f6-product-card-grid.md": {
+    "mtime": 1796445355.177041,
+    "seen": 1796446951.8334491,
+    "ast_hash": "e6068713ae7b8354e198dab6ebad39c2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft1-mast-headed.md": {
+    "mtime": 1796445355.1780536,
+    "seen": 1796446951.833452,
+    "ast_hash": "71184d87af98d5be544c87863c48744c",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft2-inline-rule-single-line.md": {
+    "mtime": 1796445355.179053,
+    "seen": 1796446951.833455,
+    "ast_hash": "df1f748ee41d2ca8a8d66ec6a8345e6d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft3-index-style-category-list.md": {
+    "mtime": 1796445355.1813395,
+    "seen": 1796446951.833458,
+    "ast_hash": "7d15149ea2a9373a3930bd6f642c24ea",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft4-dense-typographic.md": {
+    "mtime": 1796445355.1823359,
+    "seen": 1796446951.8334603,
+    "ast_hash": "6389a5ffbde587ea61e5271b70bf8e3f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft5-statement.md": {
+    "mtime": 1796445355.1833353,
+    "seen": 1796446951.8334627,
+    "ast_hash": "8b519503a163d1a8e5ad48d1792af181",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft6-letter-close.md": {
+    "mtime": 1796445355.1843367,
+    "seen": 1796446951.833465,
+    "ast_hash": "d74507deebbba28380536496f4bfa6db",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft7-newsletter-first.md": {
+    "mtime": 1796445355.1858182,
+    "seen": 1796446951.8334675,
+    "ast_hash": "38b1fca4ccea18e3c27932068240f1c2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/ft8-marquee-scroll.md": {
+    "mtime": 1796445355.1872761,
+    "seen": 1796446951.8334699,
+    "ast_hash": "23a89edfebfd339a673e30152e94452f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h1-marquee.md": {
+    "mtime": 1796445355.1912868,
+    "seen": 1796446951.8334723,
+    "ast_hash": "1004e4c27ce5605675e213a8f478216d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h2-split-diptych.md": {
+    "mtime": 1796445355.1924376,
+    "seen": 1796446951.833475,
+    "ast_hash": "11a4deca92a0e9934d32b35ef364ef46",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h3-quote-led.md": {
+    "mtime": 1796445355.1942046,
+    "seen": 1796446951.8334777,
+    "ast_hash": "07d17854c699a43b07253700598d3fb3",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h4-stat-led.md": {
+    "mtime": 1796445355.1952162,
+    "seen": 1796446951.8334801,
+    "ast_hash": "d0c7aae4da6af4936f33f03841ab6bf9",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h5-letter-hero.md": {
+    "mtime": 1796445355.1962163,
+    "seen": 1796446951.8334825,
+    "ast_hash": "0f035029bfe0c8fab68a452b0c32c176",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h6-photographic-fold.md": {
+    "mtime": 1796445355.197217,
+    "seen": 1796446951.8334851,
+    "ast_hash": "128db96850e41b9db1fcbc05a05871e0",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h7-demo-video-clipped-by-viewport-edge.md": {
+    "mtime": 1796445355.1982183,
+    "seen": 1796446951.8334875,
+    "ast_hash": "8a8cc260d84c34fd3d279e2006e3c01f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h8-mockup-split-browser-framed.md": {
+    "mtime": 1796445355.200728,
+    "seen": 1796446951.83349,
+    "ast_hash": "8f9ac1151a4341ec791032e06d8b84a8",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/h9-custom-illustration-centerpiece.md": {
+    "mtime": 1796445355.2019072,
+    "seen": 1796446951.8334928,
+    "ast_hash": "de05bd5b2506b724ffa199b14be5be0d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n1-wordmark-2-links.md": {
+    "mtime": 1796445355.2031229,
+    "seen": 1796446951.8334951,
+    "ast_hash": "3d4646aa3b36217f0b550addfe3ed817",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n10-floating-on-scroll-morph.md": {
+    "mtime": 1796445355.204135,
+    "seen": 1796446951.8334978,
+    "ast_hash": "3ad2dd4aff4113c48fec68c8fa13cca2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n11-mega-menu.md": {
+    "mtime": 1796445355.207151,
+    "seen": 1796446951.8335009,
+    "ast_hash": "81fb3453d0aa5d9687632a2aeddf9af7",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n12-banner-retract.md": {
+    "mtime": 1796445355.211404,
+    "seen": 1796446951.833505,
+    "ast_hash": "c89fad9144e8b2cdd33441a08657351f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n13-inline-cmdk-pill.md": {
+    "mtime": 1796445355.249252,
+    "seen": 1796446951.8335073,
+    "ast_hash": "b1aa6eb494e4ab51be96f14d9c8de386",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n1b-saas-three-section.md": {
+    "mtime": 1796445355.251252,
+    "seen": 1796446951.8335097,
+    "ast_hash": "a70343a1d13fb9cc92ba9bea0c48cb21",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n2-floating-chip.md": {
+    "mtime": 1796445355.253261,
+    "seen": 1796446951.8335123,
+    "ast_hash": "ec75783e88fe4b9f4bf5e94cecc8b364",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n3-side-rail.md": {
+    "mtime": 1796445355.2542617,
+    "seen": 1796446951.8335161,
+    "ast_hash": "6473551ea9e671948935b5070fe80d01",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n4-hidden-behind-k.md": {
+    "mtime": 1796445355.39964,
+    "seen": 1796446951.8335185,
+    "ast_hash": "3477f3a17dc3563707877048a5028b5e",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n5-floating-pill.md": {
+    "mtime": 1796445355.4131572,
+    "seen": 1796446951.8335228,
+    "ast_hash": "9f56ea9d0ec4ad0535e4bfc7a6a465ba",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n6-newspaper-masthead.md": {
+    "mtime": 1796445355.4155126,
+    "seen": 1796446951.833525,
+    "ast_hash": "a5c1c136fe4430bcdc3a7eef0825895d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n7-brutal-slab.md": {
+    "mtime": 1796445355.416512,
+    "seen": 1796446951.8335273,
+    "ast_hash": "f5ac03e718256462a29b7da0e100c57c",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n8-terminal-command.md": {
+    "mtime": 1796445355.417513,
+    "seen": 1796446951.8335297,
+    "ast_hash": "6ca782b4d324dd487f50afe755fd83ed",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/n9-edge-aligned-minimal.md": {
+    "mtime": 1796445355.4185152,
+    "seen": 1796446951.8335316,
+    "ast_hash": "18a927c6257efa32b2c07c8ff41a08fe",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/s1-left-margin-numbered.md": {
+    "mtime": 1796445355.419515,
+    "seen": 1796446951.8335352,
+    "ast_hash": "70cdcbf71bc502371996343403c32529",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/s2-hanging.md": {
+    "mtime": 1796445355.420514,
+    "seen": 1796446951.8335376,
+    "ast_hash": "e37a9648995a657137285d227e9899c7",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/s3-sticky-pinned.md": {
+    "mtime": 1796445355.4225132,
+    "seen": 1796446951.8335397,
+    "ast_hash": "516c0418ee63a3441bf317d041b937d2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/s4-inline-no-break.md": {
+    "mtime": 1796445355.430073,
+    "seen": 1796446951.8335445,
+    "ast_hash": "b3f9073862be369d58eb726bd0fa8545",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/s5-bottom-anchored.md": {
+    "mtime": 1796445355.4315815,
+    "seen": 1796446951.8335478,
+    "ast_hash": "81facb95d97a3a24c6aead2efe86d9b5",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/t1-pull-quote-with-marginalia.md": {
+    "mtime": 1796445355.4331026,
+    "seen": 1796446951.83355,
+    "ast_hash": "d7b2dd85795741f29f37fe61a2a1cd4f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/t2-logo-wall-hairline.md": {
+    "mtime": 1796445355.4344707,
+    "seen": 1796446951.8335524,
+    "ast_hash": "0627279157e97b08c08b22ba3dd58be8",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/t3-single-huge-quote.md": {
+    "mtime": 1796445355.4354842,
+    "seen": 1796446951.833555,
+    "ast_hash": "08c00825f3c1ad38678a86e4f9b88f81",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/components/t4-numbered-stat-strip.md": {
+    "mtime": 1796445355.4364836,
+    "seen": 1796446951.833558,
+    "ast_hash": "8cd7b7d9f434c8e934d45d3401fc6cbc",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/contract.md": {
+    "mtime": 1796445355.4374847,
+    "seen": 1796446951.8335612,
+    "ast_hash": "9f3b43447032e7e91c6f6e9bed5791aa",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/copy.md": {
+    "mtime": 1796445355.4444864,
+    "seen": 1796446951.8335633,
+    "ast_hash": "dc4d146c81a4526bc7546d08188d877d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/custom-craft.md": {
+    "mtime": 1796445355.4465296,
+    "seen": 1796446951.8335667,
+    "ast_hash": "8a27744c22bb9ea60f9efb31db48c365",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/custom-theme.md": {
+    "mtime": 1796445355.4496808,
+    "seen": 1796446951.833569,
+    "ast_hash": "2be97611b291800034b6a348bb179c86",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/design-md.md": {
+    "mtime": 1796445355.4506958,
+    "seen": 1796446951.8335717,
+    "ast_hash": "ce64319d5ad41f043af85381f5bd2447",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/export-formats.md": {
+    "mtime": 1796445355.4526958,
+    "seen": 1796446951.833574,
+    "ast_hash": "1a7e5a030956198cafd259c61c586909",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/floating-nav.md": {
+    "mtime": 1796445355.4586954,
+    "seen": 1796446951.8335764,
+    "ast_hash": "d74fd3531b613fbc2f443c467c1deebe",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/genres/atmospheric.md": {
+    "mtime": 1796445355.4606967,
+    "seen": 1796446951.833579,
+    "ast_hash": "a2648c838bab0eb283ec37dbe09ec6cc",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/genres/editorial.md": {
+    "mtime": 1796445355.461695,
+    "seen": 1796446951.8335812,
+    "ast_hash": "75c137c601e757b4af1e083836b0905a",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/genres/modern-minimal.md": {
+    "mtime": 1796445355.4626942,
+    "seen": 1796446951.8335836,
+    "ast_hash": "01f60d6af3a3b1aa5e27e4b5df5a8e1a",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/genres/playful.md": {
+    "mtime": 1796445355.4646933,
+    "seen": 1796446951.8335862,
+    "ast_hash": "b60a67dc7eb6ff775bbfa6a210408877",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/hero-enrichment.md": {
+    "mtime": 1796445355.465698,
+    "seen": 1796446951.8335888,
+    "ast_hash": "96d34ec01b8e8ee56695bc7d402459e4",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/imagery-kit.md": {
+    "mtime": 1796445355.5120263,
+    "seen": 1796446951.8335912,
+    "ast_hash": "400397e1db62eeffda9d45bf1f7fc351",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/interaction-and-states.md": {
+    "mtime": 1796445355.5140388,
+    "seen": 1796446951.8335938,
+    "ast_hash": "2ea4e06fa962e3e467046e1ebefe4bc7",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/layout-and-space.md": {
+    "mtime": 1796445355.5150404,
+    "seen": 1796446951.8335962,
+    "ast_hash": "609a07d773ca0d2e68a4f15e624c8f11",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures.md": {
+    "mtime": 1796445355.5177991,
+    "seen": 1796446951.8335984,
+    "ast_hash": "10ecc08d56a8ad51ad65b5b708f94849",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/01-bento-grid.md": {
+    "mtime": 1796445355.519811,
+    "seen": 1796446951.8336005,
+    "ast_hash": "9c93daf763834fdbb562def8ed7e54c4",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/02-long-document.md": {
+    "mtime": 1796445355.521811,
+    "seen": 1796446951.8336031,
+    "ast_hash": "55b023bdc205aeca31547df532220547",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/03-marquee-hero.md": {
+    "mtime": 1796445355.5268106,
+    "seen": 1796446951.8336053,
+    "ast_hash": "dc1f4670d755cb7cc1975f360ab23633",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/04-stat-led.md": {
+    "mtime": 1796445355.5302682,
+    "seen": 1796446951.8336077,
+    "ast_hash": "18a8d70351f6aec071882bc55aa07478",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/05-workbench.md": {
+    "mtime": 1796445355.5322678,
+    "seen": 1796446951.83361,
+    "ast_hash": "7ea1a98705cf6482c509660b00791f5c",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/06-conversational-faq.md": {
+    "mtime": 1796445355.5362659,
+    "seen": 1796446951.8336122,
+    "ast_hash": "f44b16a06d104c49036ceeff2260530f",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/07-manifesto.md": {
+    "mtime": 1796445355.5382643,
+    "seen": 1796446951.8336148,
+    "ast_hash": "b4cb5fa43f6b5dda4844639bcb21b267",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/08-photographic.md": {
+    "mtime": 1796445355.5402665,
+    "seen": 1796446951.8336174,
+    "ast_hash": "6ae5f45f6788fe584c86b22219082ee8",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/09-quote-led.md": {
+    "mtime": 1796445355.544264,
+    "seen": 1796446951.83362,
+    "ast_hash": "1724f51e379d0ec1e6aa1a665790ec8a",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/10-specimen.md": {
+    "mtime": 1796445355.552264,
+    "seen": 1796446951.833622,
+    "ast_hash": "32aa0e4d3ed0c4bbf728aef26c7a0a06",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/11-catalogue.md": {
+    "mtime": 1796445355.5613353,
+    "seen": 1796446951.8336265,
+    "ast_hash": "ee5c502e2cbf3265012aca91130b3bbc",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/12-letter.md": {
+    "mtime": 1796445355.5643358,
+    "seen": 1796446951.8336291,
+    "ast_hash": "4b6fb196aa6d54e2bb0e287006b86154",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/13-index-first.md": {
+    "mtime": 1796445355.580653,
+    "seen": 1796446951.8336315,
+    "ast_hash": "98db03d735bfa3f4f873f727978d40ef",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/14-narrative-workflow.md": {
+    "mtime": 1796445355.586657,
+    "seen": 1796446951.833634,
+    "ast_hash": "cd653a15c7176744e66c00b4c495fea5",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/15-split-studio.md": {
+    "mtime": 1796445355.5946522,
+    "seen": 1796446951.833636,
+    "ast_hash": "96346ba8bd78142196da2bbdbf882751",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/16-feature-stack.md": {
+    "mtime": 1796445355.5986533,
+    "seen": 1796446951.8336384,
+    "ast_hash": "3b56722572870155c4e87aad13e31118",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/17-type-specimen.md": {
+    "mtime": 1796445355.599655,
+    "seen": 1796446951.8336408,
+    "ast_hash": "0307319e2aaa64f485e7894740963e10",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/18-portfolio-grid.md": {
+    "mtime": 1796445355.600653,
+    "seen": 1796446951.8336427,
+    "ast_hash": "6e7a3269193318071e0be6f5aa6ed0c6",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/19-map-diagram.md": {
+    "mtime": 1796445355.6026535,
+    "seen": 1796446951.8336453,
+    "ast_hash": "406d97afe91a7cd61cd552cd63814903",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/20-ecosystem-index.md": {
+    "mtime": 1796445355.603653,
+    "seen": 1796446951.833648,
+    "ast_hash": "112545b1fc821abd66964b2349ca2b70",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/macrostructures/21-component-playground.md": {
+    "mtime": 1796445355.6046543,
+    "seen": 1796446951.83365,
+    "ast_hash": "3904363b8c88ee461324c4e17b2df148",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/microinteractions.md": {
+    "mtime": 1796445355.6126778,
+    "seen": 1796446951.8336525,
+    "ast_hash": "7ba36c553be66f4f3d47b892a14ea8fa",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/motion.md": {
+    "mtime": 1796445355.6415837,
+    "seen": 1796446951.8336549,
+    "ast_hash": "65b222e75e46fb2a923f002254cc41e2",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/preview-examples.md": {
+    "mtime": 1796445355.6475968,
+    "seen": 1796446951.8336575,
+    "ast_hash": "540a4ece2fb1661fcd328213bbc995a4",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/responsive.md": {
+    "mtime": 1796445355.650758,
+    "seen": 1796446951.83366,
+    "ast_hash": "5e0ad8a6ba85daf781453a7e6b8235ea",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/slop-test.md": {
+    "mtime": 1796445355.6525254,
+    "seen": 1796446951.8336623,
+    "ast_hash": "121191d1a0e6b46a8210b61ae2e6dfe1",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/structure.md": {
+    "mtime": 1796445355.6535728,
+    "seen": 1796446951.8336656,
+    "ast_hash": "38e096d46adc16b8b542bf6ea8eb43e5",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/study.md": {
+    "mtime": 1796445355.655586,
+    "seen": 1796446951.8336678,
+    "ast_hash": "be0cde229d866e7efe2df3d585ebdc37",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/themes/carnival.md": {
+    "mtime": 1796445355.661123,
+    "seen": 1796446951.8336704,
+    "ast_hash": "e98a6708e9def7aed36282632801f8b1",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/themes/cobalt.md": {
+    "mtime": 1796445355.6631227,
+    "seen": 1796446951.8336728,
+    "ast_hash": "9a019a8dcac7c7ddc8728f66c0bfd598",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/themes/grid.md": {
+    "mtime": 1796445355.6651213,
+    "seen": 1796446951.833675,
+    "ast_hash": "d187612ae886ec4538ebec1b8d465dde",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/themes/hum.md": {
+    "mtime": 1796445355.6673276,
+    "seen": 1796446951.8336773,
+    "ast_hash": "b8cbb13e7c79966e4100020595e8188d",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/themes/lumen.md": {
+    "mtime": 1796445355.678056,
+    "seen": 1796446951.83368,
+    "ast_hash": "f2692e83ac7d03e8f9ca62f6ae239f00",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/typography.md": {
+    "mtime": 1796445355.6790583,
+    "seen": 1796446951.8336818,
+    "ast_hash": "671744da4b214661ee13319e48272d7c",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/verbs/audit.md": {
+    "mtime": 1796445355.6812053,
+    "seen": 1796446951.8336847,
+    "ast_hash": "ade1461425029caa8875022a560565b8",
+    "semantic_hash": ""
+  },
+  ".gemini/skills/hallmark/references/verbs/redesign.md": {
+    "mtime": 1796445355.6822178,
+    "seen": 1796446951.8336873,
+    "ast_hash": "d17ada8f7ebe4d63c108e65a1ca5e0cf",
     "semantic_hash": ""
   }
 }

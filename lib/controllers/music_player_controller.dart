@@ -21,6 +21,7 @@ import '../models/equalizer_preset.dart';
 import '../models/song_model.dart';
 import '../services/audio_capabilities.dart';
 import '../services/audio_equalizer_service.dart';
+import '../services/app_volume_service.dart';
 import '../services/media_kit_playback_engine.dart';
 import '../services/playback_engine.dart';
 import '../services/playlist_persistence_service.dart';
@@ -163,8 +164,8 @@ class MusicPlayerController extends ChangeNotifier {
   bool _isPlaying = false;
   Duration _currentPosition = Duration.zero;
   Duration _audioDuration = Duration.zero;
-  double _volume = 0.8;
-  double _prevVolume = 0.8;
+  double _volume = 1.0;
+  double _prevVolume = 1.0;
   bool _isMuted = false;
   bool _isShuffle = false;
   PlaybackRepeatMode _repeatMode = PlaybackRepeatMode.all;
@@ -190,7 +191,7 @@ class MusicPlayerController extends ChangeNotifier {
   PlaybackEngine _createPlaybackEngine() {
     if (AudioCapabilities.isWindows) {
       try {
-        return MediaKitPlaybackEngine(initialVolume: _effectiveVolume);
+        return MediaKitPlaybackEngine(initialVolume: 1.0);
       } catch (e) {
         debugPrint(
           '[MusicPlayerController] MediaKit engine init failed, falling back: $e',
@@ -333,11 +334,18 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   void _unmuteOnPlay() {
+    var changed = false;
     if (_isMuted) {
       _isMuted = false;
+      changed = true;
     }
     if (_volume <= 0.05) {
       _volume = _prevVolume > 0.05 ? _prevVolume : 0.8;
+      changed = true;
+    }
+    if (changed && AudioCapabilities.isWindows) {
+      _applyWindowsVolume();
+      _scheduleWindowsVolumePersist();
     }
   }
 
@@ -934,6 +942,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// Equalization happens on the audio session via [AudioEqualizerService], so
   /// volume no longer doubles as a fake preset gain.
   double get _effectiveVolume {
+    if (AudioCapabilities.isWindows) return 1.0;
     final baseVol = _isMuted ? 0.0 : (_volume > 0.05 ? _volume : 0.8);
     return baseVol.clamp(0.0, 1.0).toDouble();
   }
@@ -1129,6 +1138,9 @@ class MusicPlayerController extends ChangeNotifier {
     _queue = List<Song>.from(_allSongs);
 
     _initAudioPlayer();
+    if (AudioCapabilities.isWindows) {
+      unawaited(_initWindowsVolume());
+    }
     _bindNotificationControls();
     // Windows/Web only: publish the queue to the OS media hub (Windows 11
     // Quick Settings, volume flyout, Crest, browser media controls).
@@ -1166,6 +1178,78 @@ class MusicPlayerController extends ChangeNotifier {
     );
     unawaited(_loadEqualizerPreset());
     unawaited(_abandonedRemoteLoaded);
+  }
+
+  // The in-app slider is the source of truth for the Windows per-app volume
+  // (Spotify-style). These keys remember it across restarts; the OS mixer
+  // value alone is not enough because the audio session may not exist yet when
+  // the controller is built.
+  static const String _windowsVolumeSetting = 'windows_app_volume';
+  static const String _windowsMutedSetting = 'windows_app_muted';
+  Timer? _windowsVolumePersistTimer;
+
+  /// Set when the user moves the slider before the async restore finishes, so
+  /// a late restore cannot overwrite their choice.
+  bool _windowsVolumeTouched = false;
+
+  Future<void> _initWindowsVolume() async {
+    final savedVolume = double.tryParse(
+      (await LocalDatabase.instance.getSetting(_windowsVolumeSetting)) ?? '',
+    );
+    final savedMuted =
+        (await LocalDatabase.instance.getSetting(_windowsMutedSetting)) ==
+        'true';
+    if (_disposed || _windowsVolumeTouched) return;
+
+    if (savedVolume != null) {
+      _volume = savedVolume.clamp(0.0, 1.0);
+      _isMuted = savedMuted;
+      _prevVolume = _volume > 0 ? _volume : 0.8;
+      notifyListeners();
+    } else {
+      // First run: adopt whatever the OS session currently reports.
+      final state = await AppVolumeService.instance.read();
+      if (_disposed || _windowsVolumeTouched) return;
+      if (state != null) {
+        _volume = state.volume;
+        _isMuted = state.muted;
+        _prevVolume = _volume > 0 ? _volume : 0.8;
+        notifyListeners();
+      }
+    }
+
+    _applyWindowsVolume();
+    _scheduleWindowsVolumePersist();
+  }
+
+  /// Pushes the controller's volume/mute to the Windows audio session.
+  ///
+  /// No change listener is attached: Windows also reports endpoint (laptop
+  /// master) volume changes through the session, and mirroring those back into
+  /// [_volume] is exactly what made the in-app slider follow the laptop keys.
+  void _applyWindowsVolume() {
+    if (!AudioCapabilities.isWindows) return;
+    unawaited(AppVolumeService.instance.setVolume(_volume));
+    unawaited(AppVolumeService.instance.setMuted(_isMuted));
+  }
+
+  void _scheduleWindowsVolumePersist() {
+    if (!AudioCapabilities.isWindows) return;
+    _windowsVolumePersistTimer?.cancel();
+    _windowsVolumePersistTimer = Timer(const Duration(milliseconds: 300), () {
+      unawaited(
+        LocalDatabase.instance.saveSetting(
+          _windowsVolumeSetting,
+          _volume.toStringAsFixed(4),
+        ),
+      );
+      unawaited(
+        LocalDatabase.instance.saveSetting(
+          _windowsMutedSetting,
+          _isMuted ? 'true' : 'false',
+        ),
+      );
+    });
   }
 
   /// Routes the media notification's previous/next buttons to this controller.
@@ -1251,7 +1335,9 @@ class MusicPlayerController extends ChangeNotifier {
       _initAudioSession();
 
       // ignore: discarded_futures
-      _audioPlayer.setVolume(_volume).catchError((_) {});
+      _audioPlayer
+          .setVolume(AudioCapabilities.isWindows ? 1.0 : _volume)
+          .catchError((_) {});
 
       // The effect is attached to the pipeline at construction; push the
       // persisted gain once the player is available.
@@ -8438,10 +8524,16 @@ class MusicPlayerController extends ChangeNotifier {
     if (_volume > 0) {
       _isMuted = false;
     }
-    try {
+    if (AudioCapabilities.isWindows) {
+      _windowsVolumeTouched = true;
+      _applyWindowsVolume();
+      _scheduleWindowsVolumePersist();
+    } else {
+      try {
       // ignore: discarded_futures
       _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
-    } catch (_) {}
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
@@ -8454,10 +8546,16 @@ class MusicPlayerController extends ChangeNotifier {
       _prevVolume = _volume;
       _isMuted = true;
     }
-    try {
+    if (AudioCapabilities.isWindows) {
+      _windowsVolumeTouched = true;
+      _applyWindowsVolume();
+      _scheduleWindowsVolumePersist();
+    } else {
+      try {
       // ignore: discarded_futures
       _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
-    } catch (_) {}
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
@@ -10144,6 +10242,22 @@ class MusicPlayerController extends ChangeNotifier {
     _silentRetryTimer?.cancel();
     _importRetryTimer?.cancel();
     _connectivityTimer?.cancel();
+    _windowsVolumePersistTimer?.cancel();
+    if (AudioCapabilities.isWindows) {
+      // Flush the debounced slider value so a quick close keeps the last level.
+      unawaited(
+        LocalDatabase.instance.saveSetting(
+          _windowsVolumeSetting,
+          _volume.toStringAsFixed(4),
+        ),
+      );
+      unawaited(
+        LocalDatabase.instance.saveSetting(
+          _windowsMutedSetting,
+          _isMuted ? 'true' : 'false',
+        ),
+      );
+    }
     _interruptionSub?.cancel();
     _noisySub?.cancel();
     _stallWatchdog?.cancel();

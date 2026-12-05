@@ -17,7 +17,7 @@ import 'playback_engine.dart';
 /// Every controller-facing stream reports the *active* player only, so the
 /// queue/UI code never sees the outgoing track's position after a handoff.
 class MediaKitPlaybackEngine extends PlaybackEngine {
-  MediaKitPlaybackEngine({double initialVolume = 0.8})
+  MediaKitPlaybackEngine({double initialVolume = 1.0})
     : _baseVolume = initialVolume.clamp(0.0, 1.0).toDouble() {
     mk.MediaKit.ensureInitialized();
     for (var i = 0; i < 2; i++) {
