@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/music_player_controller.dart';
 import '../models/song_model.dart';
 import '../services/audio_capabilities.dart';
+import '../services/playlist_palette_service.dart';
 import '../services/radio_discovery_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_player_bar.dart';
@@ -74,11 +75,17 @@ class PlaylistScreen extends StatefulWidget {
 class _PlaylistScreenState extends State<PlaylistScreen> {
   int _selectedBottomNav = 0;
 
+  /// Accent derived from the playlist cover (or its first song's cover).
+  /// Null falls back to the playlist's stored gradient.
+  Color? _artworkAccent;
+  String _accentSource = '';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _resolveArtworkAccent();
       final songs = _resolveSongs();
       // Only pre-locate the tracks the user can actually see first. Huge
       // imported playlists used to queue hundreds of network lookups at once,
@@ -110,6 +117,48 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         widget.controller.prioritizePlaylistDownloads(songs);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant PlaylistScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playlist?.id != widget.playlist?.id ||
+        oldWidget.songs != widget.songs) {
+      _resolveArtworkAccent();
+    }
+  }
+
+  /// Resolves the header accent from playlist art, then the first song that
+  /// has artwork. Keyed by image URL so rebuilds don't re-run extraction.
+  void _resolveArtworkAccent([List<Song>? songs]) {
+    final source = _artworkSourceFor(songs ?? _resolveSongs());
+    if (source == _accentSource) return;
+
+    _accentSource = source;
+    if (source.isEmpty) {
+      if (_artworkAccent != null) setState(() => _artworkAccent = null);
+      return;
+    }
+
+    final cached = PlaylistPaletteService.instance.cachedFor(source);
+    if (cached != null) {
+      setState(() => _artworkAccent = cached);
+      return;
+    }
+
+    PlaylistPaletteService.instance.accentFor(source).then((accent) {
+      if (!mounted || source != _accentSource) return;
+      setState(() => _artworkAccent = accent);
+    });
+  }
+
+  String _artworkSourceFor(List<Song> songs) {
+    final explicit = widget.playlist?.imageUrl.trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    for (final song in songs) {
+      if (song.imageUrl.trim().isNotEmpty) return song.imageUrl.trim();
+    }
+    return '';
   }
 
   List<Song> _resolveSongs() {
@@ -257,6 +306,26 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         final isPlayingCurrent =
             widget.controller.isPlaying &&
             songs.any((s) => s.id == currentSongId);
+        final storedGradient =
+            widget.playlist?.gradient ?? const <Color>[];
+        final headerAccent =
+            _artworkAccent ??
+            (storedGradient.isNotEmpty ? storedGradient.first : null);
+        final headerGradient = headerAccent == null
+            ? null
+            : <Color>[
+                headerAccent.withValues(alpha: 0.55),
+                headerAccent.withValues(alpha: 0.18),
+                Colors.transparent,
+              ];
+
+        // Artwork can arrive after the first frame (imports, radio). Retry the
+        // accent once the effective artwork source changes.
+        if (_artworkSourceFor(songs) != _accentSource) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _resolveArtworkAccent(songs);
+          });
+        }
 
         return Scaffold(
           backgroundColor: AppTheme.pageBackground(context, Colors.black),
@@ -332,7 +401,31 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               ),
             ],
           ),
-          body: RefreshIndicator(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (headerGradient != null)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 420,
+                  child: IgnorePointer(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 450),
+                      curve: Curves.easeOut,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: headerGradient,
+                          stops: const [0, 0.6, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              RefreshIndicator(
             color: Colors.white,
             backgroundColor: const Color(0xFF222222),
             onRefresh: () async {
@@ -368,7 +461,9 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                           SongArtworkWidget(
                             imageUrl: widget.playlist!.imageUrl,
                             title: _displayTitle,
-                            gradientColors: widget.playlist?.gradient,
+                            gradientColors: headerAccent == null
+                                ? widget.playlist?.gradient
+                                : [headerAccent, headerAccent],
                             width: 220,
                             height: 220,
                             borderRadius: 16,
@@ -377,9 +472,13 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                         else
                           _CoverCollage2x2(
                             songs: songs,
-                            fallbackGradient:
-                                widget.playlist?.gradient ??
-                                const [Color(0xFF212121), Color(0xFF0D0D0D)],
+                            fallbackGradient: headerAccent == null
+                                ? (widget.playlist?.gradient ??
+                                      const [
+                                        Color(0xFF212121),
+                                        Color(0xFF0D0D0D),
+                                      ])
+                                : [headerAccent, headerAccent],
                           ),
                         const SizedBox(height: 24),
 
@@ -794,6 +893,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 ),
               ],
             ),
+          ),
+            ],
           ),
 
           // Bottom Sheet / Persistent widgets:

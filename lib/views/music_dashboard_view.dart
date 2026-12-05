@@ -81,6 +81,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   bool _isSearchingStation = false;
 
   String? _lastSongId;
+  bool _libraryCollapsed = false;
   bool _showDesktopLyrics = false;
   bool _autoLyricsSheetOpen = false;
   bool _lastIsPlaying = false;
@@ -124,6 +125,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
           }
         });
         _controller.loadSavedPlaylists();
+        unawaited(_loadLibraryCollapsed());
       }
     });
     _dynamicPopularRadios = _radioService.getPopularRadios();
@@ -132,6 +134,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     if (!isTest) {
       unawaited(_loadRadioDashboard());
+      unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _checkBiometricOffer();
       });
@@ -177,6 +180,38 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     await _radioService.refreshRecentStations();
     if (!mounted) return;
     setState(_refreshRadioState);
+  }
+
+  /// Per-user key so each account remembers its own library collapse state.
+  String get _libraryCollapsedKey {
+    final uid = AuthService.instance.currentUserId;
+    return uid.isEmpty
+        ? 'desktop_library_collapsed'
+        : 'desktop_library_collapsed_$uid';
+  }
+
+  Future<void> _loadLibraryCollapsed() async {
+    try {
+      final value = await LocalDatabase.instance.getSetting(
+        _libraryCollapsedKey,
+      );
+      if (!mounted) return;
+      final collapsed = value == 'true';
+      if (collapsed != _libraryCollapsed) {
+        setState(() => _libraryCollapsed = collapsed);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setLibraryCollapsed(bool collapsed) async {
+    if (_libraryCollapsed == collapsed) return;
+    setState(() => _libraryCollapsed = collapsed);
+    try {
+      await LocalDatabase.instance.setSetting(
+        _libraryCollapsedKey,
+        collapsed ? 'true' : 'false',
+      );
+    } catch (_) {}
   }
 
   Future<void> _checkBiometricOffer() async {
@@ -870,6 +905,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                         DesktopLibrarySidebar(
                           controller: _controller,
                           guestMode: _isGuestMode,
+                          collapsed: _libraryCollapsed,
+                          onCollapsedChanged: _setLibraryCollapsed,
                           selectedPlaylistId: _selectedPlaylistId,
                           onPlaylistSelected: _openPlaylist,
                           onCreatePlaylist: _showCreatePlaylistDialog,

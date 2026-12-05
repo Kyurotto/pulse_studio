@@ -25,7 +25,7 @@ void main() {
 
       bool createTapped = false;
       bool importTapped = false;
-      bool libraryTapped = false;
+      bool collapsed = false;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -34,7 +34,7 @@ void main() {
               controller: controller,
               onCreatePlaylist: () => createTapped = true,
               onImportSpotify: () => importTapped = true,
-              onLibraryTap: () => libraryTapped = true,
+              onCollapsedChanged: (value) => collapsed = value,
             ),
           ),
         ),
@@ -58,10 +58,10 @@ void main() {
       await tester.pump();
       expect(importTapped, isTrue);
 
-      // Tap Your Library
+      // Tap Your Library collapses the sidebar
       await tester.tap(find.text('Your Library'));
       await tester.pump();
-      expect(libraryTapped, isTrue);
+      expect(collapsed, isTrue);
     });
 
     testWidgets(
@@ -130,6 +130,49 @@ void main() {
         expect(selectedPlaylist, isNotNull);
       },
     );
+
+    testWidgets('Collapse toggle swaps between full library and rail', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      var collapsed = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => DesktopLibrarySidebar(
+                controller: controller,
+                collapsed: collapsed,
+                onCollapsedChanged: (value) =>
+                    setState(() => collapsed = value),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Your Library'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Collapse Your Library'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Your Library'), findsNothing);
+      expect(find.byTooltip('Expand Your Library'), findsOneWidget);
+      expect(find.byTooltip('Create playlist'), findsNothing);
+      expect(find.byIcon(Icons.add_rounded), findsNothing);
+
+      await tester.tap(find.byTooltip('Expand Your Library'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Your Library'), findsOneWidget);
+    });
 
     testWidgets(
       'Dashboard renders DesktopLibrarySidebar on desktop and hides it on mobile',

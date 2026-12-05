@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../models/song_model.dart';
+import '../services/playlist_palette_service.dart';
 import '../services/radio_discovery_service.dart';
 import '../theme/app_theme.dart';
 import 'animated_visualizer.dart';
@@ -43,6 +44,11 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
   final TextEditingController _searchController = TextEditingController();
   _PlaylistSortOrder _sortOrder = _PlaylistSortOrder.custom;
 
+  /// Accent derived from the playlist's cover art. Null means "no artwork or
+  /// extraction failed" — the hero then keeps its stored gradient.
+  Color? _artworkAccent;
+  String _accentSource = '';
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +56,7 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _triggerFastLocateAndAutoDownload();
+      _resolveArtworkAccent();
     });
   }
 
@@ -60,8 +67,43 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _triggerFastLocateAndAutoDownload();
+        _resolveArtworkAccent();
       });
     }
+  }
+
+  /// Resolves the header accent from playlist art, falling back to the first
+  /// song that actually has artwork. Updates are keyed by image URL so a
+  /// rebuild doesn't re-run extraction.
+  void _resolveArtworkAccent([List<Song>? songs]) {
+    final source = _artworkSourceFor(songs ?? _resolveSongs());
+    if (source == _accentSource) return;
+
+    _accentSource = source;
+    if (source.isEmpty) {
+      if (_artworkAccent != null) setState(() => _artworkAccent = null);
+      return;
+    }
+
+    final cached = PlaylistPaletteService.instance.cachedFor(source);
+    if (cached != null) {
+      setState(() => _artworkAccent = cached);
+      return;
+    }
+
+    PlaylistPaletteService.instance.accentFor(source).then((accent) {
+      if (!mounted || source != _accentSource) return;
+      setState(() => _artworkAccent = accent);
+    });
+  }
+
+  String _artworkSourceFor(List<Song> songs) {
+    final explicit = widget.playlist.imageUrl.trim();
+    if (explicit.isNotEmpty) return explicit;
+    for (final song in songs) {
+      if (song.imageUrl.trim().isNotEmpty) return song.imageUrl.trim();
+    }
+    return '';
   }
 
   void _triggerFastLocateAndAutoDownload() {
@@ -71,10 +113,12 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
         widget.playlist.id.startsWith('radio-') ||
         widget.playlist.id.startsWith('artist-') ||
         widget.playlist.id.startsWith('dailymix-') ||
-        songs.any((s) =>
-            s.id.startsWith('radio-') ||
-            s.id.startsWith('artist-') ||
-            s.id.startsWith('dm-'));
+        songs.any(
+          (s) =>
+              s.id.startsWith('radio-') ||
+              s.id.startsWith('artist-') ||
+              s.id.startsWith('dm-'),
+        );
     if (isRadio) {
       widget.controller.fastLocateRadioSongs(locateTargets);
     } else {
@@ -135,8 +179,9 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
           (!liveSong.audioUrl.startsWith('http') &&
               !liveSong.audioUrl.startsWith('asset') &&
               (!kIsWeb && !File(liveSong.audioUrl).existsSync()))) {
-        final cached =
-            MusicPlayerController.findCachedAudioFileSync(liveSong.id);
+        final cached = MusicPlayerController.findCachedAudioFileSync(
+          liveSong.id,
+        );
         if (cached != null &&
             cached.existsSync() &&
             cached.lengthSync() > 1024) {
@@ -240,6 +285,14 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
         songs.any((s) => s.id == currentSongId);
     final isPlayingThisPlaylist = canResumeQueue && widget.controller.isPlaying;
 
+    // Songs/artwork can arrive after the first frame (imports, radio). Retry
+    // the accent once the effective artwork source changes.
+    if (_artworkSourceFor(songs) != _accentSource) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _resolveArtworkAccent(songs);
+      });
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -266,10 +319,12 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
     final songIds = songs.map((s) => s.id).toSet();
     return queueIds.length == songIds.length && queueIds.containsAll(songIds);
   }
+
   Widget _buildHeroBanner(BuildContext context, List<Song> songs) {
-    final dominantColor = widget.playlist.gradient.isNotEmpty
+    final fallbackColor = widget.playlist.gradient.isNotEmpty
         ? widget.playlist.gradient.first
         : const Color(0xFF385A7C);
+    final dominantColor = _artworkAccent ?? fallbackColor;
 
     final topArtists = songs
         .map((s) => s.artist)
@@ -287,7 +342,9 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
 
     final creator = _getUserDisplayName();
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOut,
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),

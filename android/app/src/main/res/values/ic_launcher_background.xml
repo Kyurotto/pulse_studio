@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark colour sampled from the badge so adaptive icons read as a
+         circle-only mark with no square/box background. -->
+    <color name="ic_launcher_background">#08090D</color>
+</resources>

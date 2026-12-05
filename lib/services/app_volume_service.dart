@@ -58,4 +58,13 @@ class AppVolumeService {
       debugPrint('[AppVolumeService] setMuted failed: $error');
     }
   }
+
+  Future<void> setWindowTheme({required bool dark}) async {
+    if (!AudioCapabilities.isWindows) return;
+    try {
+      await _methods.invokeMethod('setWindowTheme', {'dark': dark});
+    } on PlatformException catch (error) {
+      debugPrint('[AppVolumeService] setWindowTheme failed: $error');
+    }
+  }
 }

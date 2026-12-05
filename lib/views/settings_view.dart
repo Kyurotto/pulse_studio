@@ -3137,16 +3137,6 @@ class _AccountPane extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 20),
-        Center(
-          child: Text(
-            'Pulse Studio • Crafted for audiophiles',
-            style: TextStyle(
-              fontSize: 11,
-              color: AppTheme.textMutedOf(context),
-            ),
-          ),
-        ),
       ],
     );
   }
