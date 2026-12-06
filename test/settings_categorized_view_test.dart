@@ -371,23 +371,23 @@ void main() {
       expect(crossfadeLabel.style?.color, AppTheme.lightTextPrimary);
 
       // Verify Slider activeTrackColor and thumbColor are black/dark in light mode
-      final sliderThemeFinder = find.byType(SliderTheme);
-      expect(sliderThemeFinder, findsOneWidget);
+      final sliderThemeFinder = find.byType(SliderTheme).first;
       final sliderTheme = tester.widget<SliderTheme>(sliderThemeFinder);
       expect(sliderTheme.data.activeTrackColor, AppTheme.lightPrimary);
       expect(sliderTheme.data.thumbColor, AppTheme.lightPrimary);
 
       // Verify Equalizer row reflects what the current platform can actually do.
       final eqSupported = AudioCapabilities.supportsEqualizer;
-      final eqIcon = tester.widget<Icon>(
-        find.byIcon(
-          eqSupported ? Icons.tune_rounded : Icons.lock_outline_rounded,
-        ),
+      final eqRowTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'Equalizer'),
       );
-      expect(
-        eqIcon.color,
-        eqSupported ? AppTheme.lightPrimary : AppTheme.lightTextMuted,
-      );
+      if (eqSupported) {
+        expect(eqRowTile.trailing, isA<Switch>());
+      } else {
+        final eqIcon = eqRowTile.trailing! as Icon;
+        expect(eqIcon.icon, Icons.lock_outline_rounded);
+        expect(eqIcon.color, AppTheme.lightTextMuted);
+      }
 
       final eqTitle = tester.widget<Text>(find.text('Equalizer'));
       expect(
@@ -454,8 +454,11 @@ void main() {
         final eqTile = tester.widget<ListTile>(
           find.widgetWithText(ListTile, 'Equalizer'),
         );
-        expect(eqTile.onTap, isNotNull);
-        expect(find.byIcon(Icons.tune_rounded), findsOneWidget);
+        // The row no longer opens a page: presets are picked from the inline
+        // dropdown on the graph card that sits right below it.
+        expect(eqTile.onTap, isNull);
+        expect(eqTile.trailing, isA<Switch>());
+        expect(find.byTooltip('Choose an equalizer preset'), findsOneWidget);
       } else {
         final eqTile = tester.widget<ListTile>(
           find.widgetWithText(ListTile, 'Equalizer'),
@@ -494,7 +497,7 @@ void main() {
       await tester.tap(find.widgetWithText(SwitchListTile, 'Automix'));
       await tester.pumpAndSettle();
 
-      final slider = tester.widget<Slider>(find.byType(Slider));
+      final slider = tester.widget<Slider>(find.byType(Slider).first);
       expect(slider.onChanged, isNull);
       expect(find.text('Turn on Automix to use crossfade'), findsOneWidget);
 
@@ -839,36 +842,32 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Phone single-pane keeps Settings left-aligned in AppBar',
-    (WidgetTester tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  testWidgets('Phone single-pane keeps Settings left-aligned in AppBar', (
+    WidgetTester tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-      tester.view.physicalSize = const Size(400, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
 
-      final controller = MusicPlayerController();
+    final controller = MusicPlayerController();
 
-      await tester.pumpWidget(
-        MaterialApp(home: SettingsView(controller: controller)),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MaterialApp(home: SettingsView(controller: controller)),
+    );
+    await tester.pumpAndSettle();
 
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(appBar.centerTitle, isFalse);
-      expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.text('Settings'),
-        ),
-        findsOneWidget,
-      );
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.centerTitle, isFalse);
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Settings')),
+      findsOneWidget,
+    );
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
-      controller.dispose();
-    },
-  );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
 }
