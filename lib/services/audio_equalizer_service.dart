@@ -140,7 +140,7 @@ class AudioEqualizerService {
     await _attachNative(sessionId, _targetBands);
   }
 
-  /// Applies [bands] (dB, -10..+10, low to high) to the native equalizer.
+  /// Applies [bands] (dB, -12..+12, low to high) to the native equalizer.
   ///
   /// The call is safe before the first track is loaded: the latest curve is
   /// stored and pushed as soon as the platform parameters are available.

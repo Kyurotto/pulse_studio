@@ -351,13 +351,21 @@ class MusicPlayerController extends ChangeNotifier {
 
   static const String _equalizerPresetSetting = 'equalizer_preset';
   static const String _equalizerBandsSetting = 'equalizer_custom_bands';
+  static const String _equalizerEnabledSetting = 'equalizer_enabled';
 
   String _equalizerPreset = 'Bass Boost';
   List<double> _customEqualizerBands = const [0, 0, 0, 0, 0];
+  bool _equalizerEnabled = true;
 
   String get equalizerPreset => _equalizerPreset;
 
   List<double> get customEqualizerBands => _customEqualizerBands;
+
+  /// Whether the equalizer curve is applied at all.
+  ///
+  /// Turning this off pushes a flat curve so the native Android effect and the
+  /// Windows libmpv filter both bypass, and the choice survives a restart.
+  bool get equalizerEnabled => _equalizerEnabled;
 
   EqualizerPreset get currentEqualizer {
     if (_equalizerPreset == EqualizerPreset.custom.name) {
@@ -384,7 +392,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// curve immediately instead of only updating the drawing.
   void setCustomEqualizerBands(List<double> bands, {bool save = true}) {
     _customEqualizerBands = List<double>.unmodifiable(
-      bands.map((band) => band.clamp(-10.0, 10.0).toDouble()),
+      bands.map((band) => band.clamp(-12.0, 12.0).toDouble()),
     );
     _equalizerPreset = EqualizerPreset.custom.name;
     _applyCurrentEqualizer();
@@ -395,11 +403,26 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Toggles the whole equalizer on or off and persists the choice.
+  void setEqualizerEnabled(bool enabled, {bool save = true}) {
+    if (_equalizerEnabled == enabled) return;
+    _equalizerEnabled = enabled;
+    _applyCurrentEqualizer();
+    notifyListeners();
+    if (save) unawaited(_persistEqualizerEnabled(_equalizerEnabled));
+  }
+
   void _applyCurrentEqualizer() {
+    // When disabled, send a flat curve; both the native Android stage and the
+    // libmpv filter treat all-zero gains as a bypass, so no preset stays
+    // audible behind the switch.
+    final bands = _equalizerEnabled
+        ? currentEqualizer.bands
+        : const <double>[0, 0, 0, 0, 0];
     // Fire-and-forget: the service queues the latest curve until the native
     // effect has published its band layout.
     // ignore: discarded_futures
-    _equalizer.applyBands(currentEqualizer.bands);
+    _equalizer.applyBands(bands);
     _applyDesktopDsp();
   }
 
@@ -412,7 +435,8 @@ class MusicPlayerController extends ChangeNotifier {
     // ignore: discarded_futures
     _audioPlayer.applyDsp(
       DspSettings(
-        equalizerEnabled: AudioCapabilities.supportsEqualizer,
+        equalizerEnabled:
+            _equalizerEnabled && AudioCapabilities.supportsEqualizer,
         bands: currentEqualizer.bands,
         normalize: _normalizeVolume,
         mono: _monoAudio,
@@ -428,9 +452,15 @@ class MusicPlayerController extends ChangeNotifier {
       final savedBands = await LocalDatabase.instance.getSetting(
         _equalizerBandsSetting,
       );
+      final savedEnabled = await LocalDatabase.instance.getSetting(
+        _equalizerEnabledSetting,
+      );
       _customEqualizerBands = _parseCustomBands(savedBands);
       if (savedPreset != null && savedPreset.isNotEmpty) {
         _equalizerPreset = EqualizerPreset.getByName(savedPreset).name;
+      }
+      if (savedEnabled != null && savedEnabled.isNotEmpty) {
+        _equalizerEnabled = savedEnabled == 'true' || savedEnabled == '1';
       }
     } catch (_) {}
     _applyCurrentEqualizer();
@@ -447,7 +477,7 @@ class MusicPlayerController extends ChangeNotifier {
         .toList();
     if (parsed.length != EqualizerPreset.frequencyLabels.length) return flat;
     return parsed
-        .map((value) => value.clamp(-10.0, 10.0).toDouble())
+        .map((value) => value.clamp(-12.0, 12.0).toDouble())
         .toList(growable: false);
   }
 
@@ -457,6 +487,9 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _persistEqualizerBands(List<double> bands) => LocalDatabase
       .instance
       .saveSetting(_equalizerBandsSetting, bands.join(','));
+
+  Future<void> _persistEqualizerEnabled(bool enabled) => LocalDatabase.instance
+      .saveSetting(_equalizerEnabledSetting, enabled.toString());
 
   static const String allowExplicitSettingKey = 'allow_explicit';
   static const String visualizerSettingKey = 'canvas_animation';
@@ -1158,14 +1191,12 @@ class MusicPlayerController extends ChangeNotifier {
     _startConnectivityWatcher();
     // Load previously imported playlists for the active user
     unawaited(
-      loadSavedPlaylists()
-          .then((_) => _restorePlaybackState())
-          .catchError((e) {
-            debugPrint(
-              '[MusicPlayerController] Initial loadSavedPlaylists skipped: $e',
-            );
-            return _restorePlaybackState();
-          }),
+      loadSavedPlaylists().then((_) => _restorePlaybackState()).catchError((e) {
+        debugPrint(
+          '[MusicPlayerController] Initial loadSavedPlaylists skipped: $e',
+        );
+        return _restorePlaybackState();
+      }),
     );
     _initPlaybackLifecycleListener();
     // Pre-extract offline audio assets so they are ready on disk immediately
@@ -8530,8 +8561,8 @@ class MusicPlayerController extends ChangeNotifier {
       _scheduleWindowsVolumePersist();
     } else {
       try {
-      // ignore: discarded_futures
-      _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
+        // ignore: discarded_futures
+        _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
       } catch (_) {}
     }
     notifyListeners();
@@ -8552,8 +8583,8 @@ class MusicPlayerController extends ChangeNotifier {
       _scheduleWindowsVolumePersist();
     } else {
       try {
-      // ignore: discarded_futures
-      _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
+        // ignore: discarded_futures
+        _audioPlayer.setVolume(_isMuted ? 0.0 : _volume).catchError((_) {});
       } catch (_) {}
     }
     notifyListeners();
@@ -10137,7 +10168,9 @@ class MusicPlayerController extends ChangeNotifier {
       title: title,
       artist: artist,
       album: json['album']?.toString() ?? '',
-      duration: Duration(milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0),
+      duration: Duration(
+        milliseconds: (json['durationMs'] as num?)?.toInt() ?? 0,
+      ),
       genre: json['genre']?.toString() ?? '',
       imageUrl: json['imageUrl']?.toString() ?? '',
       gradientColors: _gradientFor('$title$artist').colors,
@@ -10175,9 +10208,17 @@ class MusicPlayerController extends ChangeNotifier {
   Future<void> _restorePlaybackState() async {
     if (_disposed || _hasUserInitiatedPlayback || _isPlaying) return;
     try {
-      final raw = await LocalDatabase.instance.getSetting(_lastPlaybackStateKey);
-      if (raw == null || raw.isEmpty || _disposed || _hasUserInitiatedPlayback || _isPlaying) {
-        debugPrint('[MusicPlayerController] _restorePlaybackState: no saved state');
+      final raw = await LocalDatabase.instance.getSetting(
+        _lastPlaybackStateKey,
+      );
+      if (raw == null ||
+          raw.isEmpty ||
+          _disposed ||
+          _hasUserInitiatedPlayback ||
+          _isPlaying) {
+        debugPrint(
+          '[MusicPlayerController] _restorePlaybackState: no saved state',
+        );
         return;
       }
       final decoded = jsonDecode(raw);
@@ -10202,7 +10243,9 @@ class MusicPlayerController extends ChangeNotifier {
 
       _queue = restoredQueue;
       _currentIndex = savedIndex.clamp(0, _queue.length - 1);
-      _currentPosition = Duration(milliseconds: savedPosMs > 0 ? savedPosMs : 0);
+      _currentPosition = Duration(
+        milliseconds: savedPosMs > 0 ? savedPosMs : 0,
+      );
       _pendingHotSwapResumePosition = _currentPosition;
       _isPlaying = false;
       _hasRestoredPlaybackState = true;
