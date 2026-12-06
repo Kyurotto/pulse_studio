@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'data/local_database.dart';
 import 'firebase_web_options.dart';
 import 'services/audio_capabilities.dart';
+import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
 import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
@@ -119,6 +121,13 @@ class MusicApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AppTheme.themeModeNotifier,
       builder: (context, themeMode, _) {
+        if (!kIsWeb && Platform.isWindows) {
+          final dark = themeMode == ThemeMode.dark ||
+              (themeMode == ThemeMode.system &&
+                  WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+                      Brightness.dark);
+          unawaited(AppVolumeService.instance.setWindowTheme(dark: dark));
+        }
         return ValueListenableBuilder<Uint8List?>(
           valueListenable: CustomBackgroundService.instance.imageBytesNotifier,
           builder: (context, bgBytes, _) {

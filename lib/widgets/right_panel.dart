@@ -122,57 +122,15 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                         ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'NOW PLAYING',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppTheme.textPrimaryOf(context),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryOf(
-                              context,
-                            ).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isPlaying
-                                      ? AppTheme.accentGreen
-                                      : AppTheme.textMutedOf(context),
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                isPlaying ? 'LIVE' : 'IDLE',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: isPlaying
-                                      ? AppTheme.accentGreen
-                                      : AppTheme.textMutedOf(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'NOW PLAYING',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.2,
+                        color: AppTheme.textPrimaryOf(context),
+                      ),
                     ),
                   ),
 

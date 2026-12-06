@@ -79,13 +79,20 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ProfileView()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Profile'), findsNothing);
     expect(find.text('Your Library'), findsOneWidget);
     expect(find.text('Top artists'), findsOneWidget);
     expect(find.text('Recently played artists'), findsOneWidget);
     expect(find.text('Account details'), findsNothing);
     expect(find.text('Edit profile'), findsNothing);
     expect(find.text('Manage accounts'), findsNothing);
+
+    // The back arrow is pinned in the top bar, so it stays visible after the
+    // page content scrolls away.
+    expect(find.byTooltip('Back'), findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsOneWidget);
   });
 
   testWidgets('uses square playlist artwork on Windows', (tester) async {

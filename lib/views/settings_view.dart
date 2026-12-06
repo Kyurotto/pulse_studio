@@ -10,6 +10,7 @@ import '../models/equalizer_preset.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/equalizer_graph_card.dart';
 import 'auth_gate.dart';
 
 class SettingsView extends StatefulWidget {
@@ -59,6 +60,8 @@ class _SettingsViewState extends State<SettingsView> {
   String _streamingQuality = 'Automatic';
   String _downloadQuality = 'Automatic';
   String _equalizerPreset = 'Bass Boost';
+  bool _equalizerEnabled = true;
+  List<double> _equalizerBands = EqualizerPreset.getByName(null).bands;
 
   bool _canvasAnimation = true;
   bool _autoLyrics = false;
@@ -126,6 +129,10 @@ class _SettingsViewState extends State<SettingsView> {
     _selectedCategoryIndex = isGuestRestricted ? 1 : 0;
     if (widget.controller != null) {
       _equalizerPreset = widget.controller!.equalizerPreset;
+      _equalizerEnabled = widget.controller!.equalizerEnabled;
+      _equalizerBands = List<double>.from(
+        widget.controller!.currentEqualizer.bands,
+      );
       _reduceAnimations = widget.controller!.reduceAnimations;
     }
     CustomBackgroundService.instance.imageBytesNotifier.addListener(
@@ -190,6 +197,15 @@ class _SettingsViewState extends State<SettingsView> {
         if (settings.containsKey('equalizer_preset')) {
           _equalizerPreset = settings['equalizer_preset']!;
         }
+        if (settings.containsKey('equalizer_enabled')) {
+          _equalizerEnabled =
+              settings['equalizer_enabled'] == 'true' ||
+              settings['equalizer_enabled'] == '1';
+        }
+        _equalizerBands = List<double>.from(
+          widget.controller?.currentEqualizer.bands ??
+              EqualizerPreset.getByName(_equalizerPreset).bands,
+        );
         if (settings.containsKey('canvas_animation')) {
           _canvasAnimation = settings['canvas_animation'] == 'true';
         }
@@ -440,470 +456,56 @@ class _SettingsViewState extends State<SettingsView> {
     }
   }
 
-  Future<void> _showEqualizerPicker() async {
-    final initialPreset =
-        widget.controller?.currentEqualizer ??
-        EqualizerPreset.getByName(_equalizerPreset);
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        String activePresetName = initialPreset.name;
-        List<double> activeBands = List<double>.from(initialPreset.bands);
+  /// Applies a preset chosen from the inline dropdown. There is no separate
+  /// equalizer page any more, so this is the only place presets are changed.
+  void _selectEqualizerPreset(String name) {
+    final preset = EqualizerPreset.getByName(name);
+    final bands = preset.name == EqualizerPreset.custom.name
+        ? List<double>.from(
+            widget.controller?.customEqualizerBands ?? preset.bands,
+          )
+        : List<double>.from(preset.bands);
+    _updateState(() {
+      _equalizerPreset = preset.name;
+      _equalizerBands = bands;
+    });
+    widget.controller?.setEqualizerPreset(preset.name);
+    _saveSetting('equalizer_preset', preset.name);
+  }
 
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final activePreset = EqualizerPreset.getByName(activePresetName);
+  void _setEqualizerEnabled(bool value) {
+    _updateState(() => _equalizerEnabled = value);
+    widget.controller?.setEqualizerEnabled(value, save: false);
+    _saveSetting('equalizer_enabled', value.toString());
+  }
 
-            return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.88,
-              ),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceOf(sheetContext),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: AppTheme.borderOf(sheetContext),
-                    width: 1,
-                  ),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Drag Handle
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppTheme.textMutedOf(
-                            sheetContext,
-                          ).withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Header
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryOf(
-                                    sheetContext,
-                                  ).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(
-                                  Icons.graphic_eq_rounded,
-                                  color: AppTheme.primaryOf(sheetContext),
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Audio Equalizer',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.textPrimaryOf(
-                                        sheetContext,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    activePreset.name,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.primaryOf(sheetContext),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: AppTheme.textMutedOf(sheetContext),
-                            ),
-                            onPressed: () => Navigator.of(
-                              sheetContext,
-                            ).pop(activePresetName),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // 5-Band Frequency Sliders / Visual Curve Card
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.cardSurfaceOf(sheetContext),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: AppTheme.borderOf(sheetContext),
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'FREQUENCY RESPONSE (dB)',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 1.0,
-                                    color: AppTheme.textMutedOf(sheetContext),
-                                  ),
-                                ),
-                                Flexible(
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primaryOf(
-                                        sheetContext,
-                                      ).withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      activePreset.description,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: AppTheme.textSecondaryOf(
-                                          sheetContext,
-                                        ),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            // 5 Interactive / Animated Frequency Sliders
-                            SizedBox(
-                              height: 125,
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
-                                children: List.generate(5, (index) {
-                                  final db = activeBands[index];
-                                  final label =
-                                      EqualizerPreset.frequencyLabels[index];
-
-                                  return Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        '${db >= 0 ? '+' : ''}${db.toStringAsFixed(1)}',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: db != 0
-                                              ? AppTheme.primaryOf(sheetContext)
-                                              : AppTheme.textMutedOf(
-                                                  sheetContext,
-                                                ),
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: RotatedBox(
-                                          quarterTurns: -1,
-                                          child: SliderTheme(
-                                            data: SliderTheme.of(context).copyWith(
-                                              trackHeight: 3,
-                                              thumbShape:
-                                                  const RoundSliderThumbShape(
-                                                    enabledThumbRadius: 5,
-                                                  ),
-                                              overlayShape:
-                                                  const RoundSliderOverlayShape(
-                                                    overlayRadius: 10,
-                                                  ),
-                                              activeTrackColor:
-                                                  AppTheme.primaryOf(
-                                                    sheetContext,
-                                                  ),
-                                              inactiveTrackColor:
-                                                  AppTheme.borderOf(
-                                                    sheetContext,
-                                                  ),
-                                              thumbColor: AppTheme.primaryOf(
-                                                sheetContext,
-                                              ),
-                                            ),
-                                            child: Slider(
-                                              value: db,
-                                              min: -10.0,
-                                              max: 10.0,
-                                              onChanged: (newVal) {
-                                                setSheetState(() {
-                                                  activeBands[index] = newVal;
-                                                  activePresetName =
-                                                      EqualizerPreset
-                                                          .custom
-                                                          .name;
-                                                });
-                                                // Move the native equalizer
-                                                // while dragging, but only
-                                                // persist once the drag ends.
-                                                widget.controller
-                                                    ?.setCustomEqualizerBands(
-                                                      activeBands,
-                                                      save: false,
-                                                    );
-                                              },
-                                              onChangeEnd: (_) {
-                                                widget.controller
-                                                    ?.setCustomEqualizerBands(
-                                                      activeBands,
-                                                    );
-                                              },
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        label,
-                                        style: TextStyle(
-                                          fontSize: 9.5,
-                                          color: AppTheme.textSecondaryOf(
-                                            sheetContext,
-                                          ),
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                }),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Divider(height: 1, color: AppTheme.borderOf(sheetContext)),
-
-                    // Scrollable Presets List (Fixes the 28px bottom overflow!)
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        itemCount: EqualizerPreset.all.length,
-                        separatorBuilder: (_, index) =>
-                            const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final preset = EqualizerPreset.all[index];
-                          final isSelected = preset.name == activePresetName;
-
-                          return Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () {
-                                final bands =
-                                    preset.name == EqualizerPreset.custom.name
-                                    ? List<double>.from(
-                                        widget
-                                                .controller
-                                                ?.customEqualizerBands ??
-                                            preset.bands,
-                                      )
-                                    : List<double>.from(preset.bands);
-                                setSheetState(() {
-                                  activePresetName = preset.name;
-                                  activeBands = bands;
-                                });
-                                widget.controller?.setEqualizerPreset(
-                                  preset.name,
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 11,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppTheme.primaryOf(
-                                          sheetContext,
-                                        ).withValues(alpha: 0.12)
-                                      : AppTheme.cardSurfaceOf(
-                                          sheetContext,
-                                        ).withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppTheme.primaryOf(sheetContext)
-                                        : AppTheme.borderOf(sheetContext),
-                                    width: isSelected ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? AppTheme.primaryOf(sheetContext)
-                                            : AppTheme.surfaceOf(sheetContext),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Icon(
-                                        preset.icon,
-                                        color: isSelected
-                                            ? (AppTheme.isDark(sheetContext)
-                                                  ? Colors.black87
-                                                  : Colors.white)
-                                            : AppTheme.textMutedOf(
-                                                sheetContext,
-                                              ),
-                                        size: 18,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            preset.name,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.bold
-                                                  : FontWeight.w600,
-                                              color: isSelected
-                                                  ? AppTheme.primaryOf(
-                                                      sheetContext,
-                                                    )
-                                                  : AppTheme.textPrimaryOf(
-                                                      sheetContext,
-                                                    ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            preset.description,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: AppTheme.textSecondaryOf(
-                                                sheetContext,
-                                              ),
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (isSelected)
-                                      Icon(
-                                        Icons.check_circle_rounded,
-                                        color: AppTheme.primaryOf(sheetContext),
-                                        size: 20,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    // Apply Button
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 44,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryOf(sheetContext),
-                            foregroundColor: AppTheme.isDark(sheetContext)
-                                ? Colors.black87
-                                : Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            elevation: 0,
-                          ),
-                          onPressed: () =>
-                              Navigator.of(sheetContext).pop(activePresetName),
-                          child: const Text(
-                            'Apply Equalizer Preset',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+  void _onEqualizerBandChanged(int index, double value) {
+    _updateState(() {
+      // New list instance so the curve painter actually repaints.
+      _equalizerBands = List<double>.from(_equalizerBands)..[index] = value;
+      _equalizerPreset = EqualizerPreset.custom.name;
+    });
+    widget.controller?.setCustomEqualizerBands(
+      List<double>.from(_equalizerBands),
+      save: false,
     );
+  }
 
-    if (selected != null && mounted) {
-      _updateState(() => _equalizerPreset = selected);
-      widget.controller?.setEqualizerPreset(selected);
-      _saveSetting('equalizer_preset', selected);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Equalizer set to "$selected"',
-            style: TextStyle(color: AppTheme.textPrimaryOf(context)),
-          ),
-          backgroundColor: AppTheme.surfaceOf(context),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+  void _onEqualizerBandChangeEnd() {
+    widget.controller?.setCustomEqualizerBands(
+      List<double>.from(_equalizerBands),
+    );
+    _saveSetting('equalizer_preset', _equalizerPreset);
+  }
+
+  void _resetEqualizer() {
+    final flat = EqualizerPreset.all.first;
+    _updateState(() {
+      _equalizerBands = List<double>.filled(5, 0);
+      _equalizerPreset = flat.name;
+    });
+    widget.controller?.setEqualizerPreset(flat.name);
+    _saveSetting('equalizer_preset', flat.name);
   }
 
   Future<void> _clearCache() async {
@@ -1488,6 +1090,13 @@ class _SettingsViewState extends State<SettingsView> {
           monoAudio: _monoAudio,
           autoplay: _autoplay,
           equalizerPreset: _equalizerPreset,
+          equalizerEnabled: _equalizerEnabled,
+          equalizerBands: _equalizerBands,
+          onPresetSelected: _selectEqualizerPreset,
+          onEqualizerEnabledChanged: _setEqualizerEnabled,
+          onEqualizerBandChanged: _onEqualizerBandChanged,
+          onEqualizerBandChangeEnd: _onEqualizerBandChangeEnd,
+          onResetEqualizer: _resetEqualizer,
           crossfadeKey: _keyCrossfade,
           gaplessKey: _keyGapless,
           automixKey: _keyAutomix,
@@ -1527,7 +1136,6 @@ class _SettingsViewState extends State<SettingsView> {
             widget.controller?.setAutoplay(val, save: false);
             _saveSetting('autoplay', val.toString());
           },
-          onTapEqualizer: _showEqualizerPicker,
         );
       case 3:
         return _DataSavingPane(
@@ -2160,13 +1768,17 @@ class _SettingsViewState extends State<SettingsView> {
                   : AppTheme.textMutedOf(context),
             ),
           ),
-          trailing: Icon(
-            eqSupported ? Icons.tune_rounded : Icons.lock_outline_rounded,
-            color: eqSupported
-                ? AppTheme.primaryOf(context)
-                : AppTheme.textMutedOf(context),
-          ),
-          onTap: eqSupported ? _showEqualizerPicker : null,
+          trailing: eqSupported
+              ? Switch(
+                  value: _equalizerEnabled,
+                  onChanged: _setEqualizerEnabled,
+                  activeTrackColor: AppTheme.primaryOf(context),
+                )
+              : Icon(
+                  Icons.lock_outline_rounded,
+                  color: AppTheme.textMutedOf(context),
+                ),
+          onTap: eqSupported ? () => _openCategory('Playback', 2) : null,
         ),
       );
     }
@@ -2782,13 +2394,18 @@ class _SettingsCategoryNav extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
-            child: Text(
-              'Settings',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Settings',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: textPrimary,
+                  ),
+                ),
+              ],
             ),
           ),
           for (final category in categories)
@@ -3137,16 +2754,6 @@ class _AccountPane extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 20),
-        Center(
-          child: Text(
-            'Pulse Studio • Crafted for audiophiles',
-            style: TextStyle(
-              fontSize: 11,
-              color: AppTheme.textMutedOf(context),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -3265,6 +2872,9 @@ class _PlaybackPane extends StatelessWidget {
     required this.monoAudio,
     required this.autoplay,
     required this.equalizerPreset,
+    required this.equalizerEnabled,
+    required this.equalizerBands,
+    required this.onPresetSelected,
     required this.onCrossfadeChanged,
     required this.onCrossfadeChangeEnd,
     required this.onGaplessChanged,
@@ -3272,7 +2882,10 @@ class _PlaybackPane extends StatelessWidget {
     required this.onNormalizeVolumeChanged,
     required this.onMonoAudioChanged,
     required this.onAutoplayChanged,
-    required this.onTapEqualizer,
+    required this.onEqualizerEnabledChanged,
+    required this.onEqualizerBandChanged,
+    required this.onEqualizerBandChangeEnd,
+    required this.onResetEqualizer,
     this.crossfadeKey,
     this.gaplessKey,
     this.automixKey,
@@ -3289,6 +2902,9 @@ class _PlaybackPane extends StatelessWidget {
   final bool monoAudio;
   final bool autoplay;
   final String equalizerPreset;
+  final bool equalizerEnabled;
+  final List<double> equalizerBands;
+  final ValueChanged<String> onPresetSelected;
   final Key? crossfadeKey;
   final Key? gaplessKey;
   final Key? automixKey;
@@ -3303,7 +2919,10 @@ class _PlaybackPane extends StatelessWidget {
   final ValueChanged<bool> onNormalizeVolumeChanged;
   final ValueChanged<bool> onMonoAudioChanged;
   final ValueChanged<bool> onAutoplayChanged;
-  final VoidCallback onTapEqualizer;
+  final ValueChanged<bool> onEqualizerEnabledChanged;
+  final void Function(int index, double value) onEqualizerBandChanged;
+  final VoidCallback onEqualizerBandChangeEnd;
+  final VoidCallback onResetEqualizer;
 
   @override
   Widget build(BuildContext context) {
@@ -3476,14 +3095,33 @@ class _PlaybackPane extends StatelessWidget {
                       : AppTheme.textMutedOf(context),
                 ),
               ),
-              trailing: Icon(
-                eqSupported ? Icons.tune_rounded : Icons.lock_outline_rounded,
-                color: eqSupported
-                    ? AppTheme.primaryOf(context)
-                    : AppTheme.textMutedOf(context),
-              ),
-              onTap: eqSupported ? onTapEqualizer : null,
+              trailing: eqSupported
+                  ? Switch(
+                      value: equalizerEnabled,
+                      onChanged: onEqualizerEnabledChanged,
+                      activeTrackColor: AppTheme.primaryOf(context),
+                    )
+                  : Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppTheme.textMutedOf(context),
+                    ),
             ),
+            if (eqSupported) ...[
+              Divider(height: 1, color: AppTheme.borderOf(context)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+                child: EqualizerGraphCard(
+                  presetName: equalizerPreset,
+                  bands: equalizerBands,
+                  enabled: equalizerEnabled,
+                  supported: eqSupported,
+                  onPresetSelected: onPresetSelected,
+                  onBandChanged: onEqualizerBandChanged,
+                  onBandChangeEnd: onEqualizerBandChangeEnd,
+                  onReset: onResetEqualizer,
+                ),
+              ),
+            ],
           ],
         ),
       ],

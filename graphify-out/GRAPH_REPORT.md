@@ -1,17 +1,17 @@
-# Graph Report - music  (2026-12-05)
+# Graph Report - music  (2026-12-07)
 
 ## Corpus Check
-- 1176 files · ~1,876,395 words
+- 1257 files · ~2,129,166 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 166 file(s) not represented in the graph (top: (none) 25, .lock 19, .xcconfig 18)
+- Unclassified: 168 file(s) not represented in the graph (top: (none) 25, .lock 19, .xcconfig 18)
 
 ## Summary
-- 19152 nodes · 22145 edges · 1124 communities (1043 shown, 81 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 404 edges (avg confidence: 0.87)
+- 19976 nodes · 23010 edges · 1189 communities (1107 shown, 82 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 432 edges (avg confidence: 0.88)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `be65c483`
+- Built from commit: `90f12f69`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -30,7 +30,7 @@
 - just_audio_test.dart
 - .codebuddy/skills/hallmark/references/component-cookbook.md
 - media_kit_playback_engine.dart
-- music_dashboard_view_test.dart
+- app_volume_channel.cpp
 - settings_view.dart
 - auth_service.dart
 - b
@@ -39,18 +39,18 @@
 - auth_gate.dart
 - track_list_view.dart
 - spotify_export_service.dart
-- example_caching.dart
+- package:material_ui/material_ui.dart
 - discovery_sections.dart
 - app_theme.dart
 - forgot_password_dialog.dart
 - AudioPlayer
 - discovery_service.dart
 - desktop_playlist_detail_view.dart
-- auth_gate_saved_account_test.dart
+- equalizer_graph_card.dart
 - audio_equalizer_service.dart
-- listening_history.dart
+- package:flutter_test/flutter_test.dart
 - web_youtube_audio_resolver.dart
-- .$1
+- List
 - spotify_lyrics_sheet.dart
 - song_model.dart
 - AudioPlayer
@@ -58,7 +58,7 @@
 - macrostructures.md
 - _
 - WEB2 RECON PIPELINE
-- package:flutter_test/flutter_test.dart
+- auth_gate_saved_account_test.dart
 - WEB2 RECON PIPELINE
 - windows/runner/win32_window.cpp
 - WEB2 RECON PIPELINE
@@ -69,10 +69,11 @@
 - .claude/skills/hallmark/references/component-cookbook.md
 - Assets — sourcing canon for icons, logos, illustrations, photography, video
 - example/windows/runner/win32_window.cpp
+- AudioPlayer.java
 - playback_engine.dart
 - Payload & Detection Patterns
 - Payload & Detection Patterns
-- soundcloud_hls_downloader.dart
+- Native, managed, and packaged artifacts
 - Payload & Detection Patterns
 - Bug Bounty Methodology: Workflow + Mindset
 - EVIDENCE HYGIENE — PoC Capture & Redaction Discipline
@@ -86,12 +87,12 @@
 - .agents/skills/okta-attack/SKILL.md
 - BUGCROWD REPORTING — Program-Specific Tactics
 - .claude/skills/okta-attack/SKILL.md
-- web_offline_audio_test.dart
+- package:material_ui/material_ui.dart
 - BUGCROWD REPORTING — Program-Specific Tactics
 - .gemini/skills/okta-attack/SKILL.md
 - google_desktop_sign_in_io.dart
 - .agents/skills/hunt-csrf/SKILL.md
-- State
+- fW
 - .claude/skills/hunt-csrf/SKILL.md
 - .gemini/skills/hunt-csrf/SKILL.md
 - forgot_password_test.dart
@@ -137,18 +138,18 @@
 - .gemini/skills/cloud-iam-deep/SKILL.md
 - Custom theme — protocol
 - .gemini/skills/hallmark/references/component-cookbook.md
-- click_feedback_overlay.dart
+- State
 - VULNERABILITY HUNTING CHECKLISTS
 - Design flow (default)
 - json
 - DefaultDeviceChangeNotifier
 - accounts_view.dart
-- web_biometric_auth_web.dart
+- Native, managed, and packaged artifacts
 - VULNERABILITY HUNTING CHECKLISTS
 - VULNERABILITY HUNTING CHECKLISTS
 - listening_history.dart
 - .agents/skills/enterprise-vpn-attack/SKILL.md
-- horizontal_card_slider.dart
+- Connection and task recovery
 - Recipes
 - 16. Pre-built Wordlists & Probe Paths
 - .agents/skills/redteam-mindset/SKILL.md
@@ -171,7 +172,7 @@
 - BUG CLASSES (8 TOKEN-SPECIFIC)
 - .claude/skills/redteam-report-template/SKILL.md
 - common.dart
-- spotify_import_dialog.dart
+- REA
 - .gemini/skills/hunt-race-condition/SKILL.md
 - BUG CLASSES (8 TOKEN-SPECIFIC)
 - .gemini/skills/redteam-report-template/SKILL.md
@@ -179,13 +180,13 @@
 - example/windows/runner/utils.cpp
 - AudioPlayer.h
 - IndexedAudioSource
-- package:material_ui/material_ui.dart
+- package:flutter/foundation.dart
 - Hero enrichment — when, what, and how much
 - Theme — Carnival
 - @visibleForTesting
 - ClippingAudioSource
 - .agents/skills/mid-engagement-ir-detection/SKILL.md
-- MainMethodCallHandler.java
+- Native, managed, and packaged artifacts
 - avfoundation
 - .claude/skills/mid-engagement-ir-detection/SKILL.md
 - .claude/skills/offensive-osint/scripts/h1_reference.py
@@ -193,7 +194,7 @@
 - UriAudioSource
 - Interaction and states
 - h1
-- _
+- web_biometric_auth_web.dart
 - Major (looks AI-generated)
 - web_offline_audio_stub.dart
 - .claude/skills/hallmark/SKILL.md
@@ -227,7 +228,7 @@
 - .gemini/skills/hunt-misc/SKILL.md
 - .gemini/skills/hunt-subdomain/SKILL.md
 - Handler
-- web_offline_audio_api.dart
+- _
 - FlutterWindow
 - $0
 - .codebuddy/skills/hallmark/SKILL.md
@@ -247,8 +248,8 @@
 - Step-by-Step Hunting Methodology
 - Step-by-Step Hunting Methodology
 - Offensive OSINT — External Red-Team Arsenal
-- ../theme/app_theme.dart
-- discovery_auto_refresh.dart
+- profile_view.dart
+- web_offline_audio_api.dart
 - HUNT-CICD — CI/CD Pipeline Security
 - Step-by-Step Hunting Methodology
 - Step-by-Step Hunting Methodology
@@ -334,7 +335,7 @@
 - HUNT-SPRINGBOOT — Spring Boot Specific Vulnerabilities
 - 18. Dork Corpus — 80+ templates, 9 categories
 - linux/my_application.cc
-- dk
+- $0
 - Responsive
 - The six axes
 - .agents/skills/hunt-aspnet/SKILL.md
@@ -442,7 +443,7 @@
 - .claude/skills/hunt-shadow-api/SKILL.md
 - .claude/skills/hunt-xss/SKILL.md
 - 47. Sector-Specific Recon Notes
-- password_recovery_api.dart
+- soundcloud_hls_downloader.dart
 - PHASE 1: RECON
 - PHASE 1: RECON
 - Vulnerability Classes in This Skill
@@ -465,7 +466,7 @@
 - 13. JavaScript Deep Analysis
 - 14. Mobile Attack Surface
 - 27. WAF / CDN Bypass & Origin Discovery
-- AppDelegate
+- ../theme/app_theme.dart
 - Deep-Dive: From sisakulint Finding to Bounty Report
 - Pre-Hunt Mental Framework
 - Deep-Dive: From sisakulint Finding to Bounty Report
@@ -486,7 +487,7 @@
 - 27. WAF / CDN Bypass & Origin Discovery
 - AudioSource
 - my_application_local_command_line
-- eF
+- Native, managed, and packaged artifacts
 - A->B BUG SIGNAL METHOD (Cluster Hunting)
 - ATO -- Account Takeover (Complete Taxonomy)
 - PHASE 5: REPORT
@@ -543,7 +544,7 @@
 - Regression Hunting: Diff-Based Re-Testing
 - MFA / 2FA BYPASS PAYLOADS
 - WEB3 SMART CONTRACT AUDIT
-- I
+- r
 - .codebuddy/skills/supply-chain-attack-recon/SKILL.md
 - AudioSource
 - LoopingAudioSource
@@ -588,7 +589,7 @@
 - TOOLS
 - Cloud / Infra Misconfigs
 - TOOLS
-- RadioDiscoveryService
+- .application
 - .agents/skills/hunt-clickjacking/SKILL.md
 - .agents/skills/hunt-html-injection/SKILL.md
 - 15. Cloud Attack Surface
@@ -721,9 +722,9 @@
 - 4. OFF-BY-ONE & BOUNDARY CONDITIONS
 - MCP Tools: code-review-graph
 - runner/my_application.h
-- JustAudioPlatform
+- password_recovery_api.dart
 - MCP Tools: code-review-graph
-- AppDelegate
+- Native, managed, and packaged artifacts
 - just_audio_background
 - MCP Tools: code-review-graph
 - GraphQL
@@ -761,7 +762,7 @@
 - Subdomain Takeover
 - GraphQL
 - Bug Bounty Methodology: Workflow + Mindset
-- 19. Chronolocation and Time Analysis
+- lyrics_sync_dialog.dart
 - 21. People & Social Media Investigation
 - NOSQL INJECTION PAYLOADS (MongoDB)
 - SSRF PAYLOADS
@@ -774,16 +775,16 @@
 - EVIDENCE HYGIENE — PoC Capture & Redaction Discipline
 - ClippingAudioSource
 - UriAudioSource
-- AudioSessionKeepalive
-- Troubleshooting
+- music_dashboard_view_test.dart
+- spotify_import_dialog.dart
 - audio_session_keepalive.js
-- custom_background_service.dart
+- custom_background_storage_io.dart
 - XSS -- Cross-Site Scripting
 - Secret-Pattern Catalog
 - Severity Decision Matrix
 - IDOR / AUTH BYPASS PAYLOADS
 - FOUNDRY POC TEMPLATE
-- @immutable
+- dk
 - IndexedPlayerItem
 - XSS -- Cross-Site Scripting
 - Secret-Pattern Catalog
@@ -801,19 +802,20 @@
 - LoadControl
 - _ValueStreamExtension
 - LoopingAudioSource
-- RegisterGeneratedPlugins
+- web_offline_audio_test.dart
 - just_audio_example
 - code-review-graph
 - 🎵 Pulse Music
-- AudioPlayerPlatform
+- .codebuddy/skills/reverse-engineer-anything/SKILL.md
 - .claude/CLAUDE.md
 - crg-session-start.sh
 - crg-update.sh
 - copilot-instructions.md
 - ios/Runner/Assets.xcassets/LaunchImage.imageset/README.md
-- Floating nav on scroll — the cross-fade morph
+- google_desktop_sign_in_stub.dart
+- package:flutter/foundation.dart
 - BUGCROWD REPORTING — Program-Specific Tactics
-- _PlayerAudioHandler
+- .agents/skills/reverse-engineer-anything/SKILL.md
 - .codebuddy/skills/okta-attack/SKILL.md
 - .codebuddy/skills/hunt-csrf/SKILL.md
 - .codebuddy/skills/hunt-race-condition/SKILL.md
@@ -871,8 +873,8 @@
 - Interaction and states
 - Interaction and states
 - Interaction and states
-- example_playlist.dart
-- example_effects.dart
+- Connection and task recovery
+- ForgotPasswordAccountStore
 - Major (looks AI-generated)
 - Major (looks AI-generated)
 - Major (looks AI-generated)
@@ -898,7 +900,7 @@
 - Step-by-Step Hunting Methodology
 - Offensive OSINT — External Red-Team Arsenal
 - Critical (ships as slop)
-- equalizer_preset.dart
+- .claude/skills/reverse-engineer-anything/SKILL.md
 - Typography
 - The 7-Question Gate (Run BEFORE Writing ANY Report)
 - The 7-Question Gate (Run BEFORE Writing ANY Report)
@@ -1033,7 +1035,7 @@
 - WEB3 SMART CONTRACT AUDIT
 - design.md — opt-in portable design system
 - Export formats
-- eZ
+- .codex/skills/reverse-engineer-anything/SKILL.md
 - Colour
 - Macrostructures
 - SSTI -- Server-Side Template Injection
@@ -1050,7 +1052,7 @@
 - 2. ACCESS CONTROL
 - Colour
 - Macrostructures
-- Floating nav on scroll — the cross-fade morph
+- .gemini/skills/reverse-engineer-anything/SKILL.md
 - TOOLS
 - Cloud / Infra Misconfigs
 - TOOLS
@@ -1067,8 +1069,8 @@
 - 3. INCOMPLETE CODE PATH
 - 5. ORACLE / PRICE MANIPULATION
 - Operator Notes (Claude-BugHunter)
-- Floating nav on scroll — the cross-fade morph
-- 8. Asset Graph Discipline
+- JavaScript and Electron application artifacts
+- bz
 - PHASE 2: LEARN (Pre-Hunt Intelligence)
 - Stage 1 — IPA acquisition
 - Public SaaS Collaboration Surfaces
@@ -1107,19 +1109,83 @@
 - Severity Decision Matrix
 - IDOR / AUTH BYPASS PAYLOADS
 - FOUNDRY POC TEMPLATE
-- AndroidEqualizer
+- Agent environments from a live application
+- ForgotPasswordDialog
+- Connection and task recovery
+- Desktop app environments from a request
+- bool get
+- Desktop app environments from a request
+- Desktop app environments from a request
+- Desktop app environments from a request
+- Desktop app environments from a request
+- Agent environments from a live application
+- Floating nav on scroll — the cross-fade morph
+- JavaScript and Electron application artifacts
+- Floating nav on scroll — the cross-fade morph
+- 8. Asset Graph Discipline
+- Agent environments from a live application
+- Ponytail Help
+- Ponytail Help
+- Ponytail Help
+- Ponytail Help
+- Ponytail Help
+- Connection and task recovery
+- Connection and task recovery
+- 8. Asset Graph Discipline
+- 21. People & Social Media Investigation
+- REA
+- REA
+- build_stamp_web.dart
+- Runtime observation
+- .agents/skills/ponytail-audit/SKILL.md
+- Ponytail Gain
+- .agents/skills/ponytail-review/SKILL.md
+- Ponytail
+- .claude/skills/ponytail-audit/SKILL.md
+- Ponytail Gain
+- .claude/skills/ponytail-review/SKILL.md
+- Ponytail
+- .codebuddy/skills/ponytail-audit/SKILL.md
+- Ponytail Gain
+- .codebuddy/skills/ponytail-review/SKILL.md
+- Ponytail
+- .codex/skills/ponytail-audit/SKILL.md
+- Ponytail Gain
+- .codex/skills/ponytail-review/SKILL.md
+- Ponytail
+- .gemini/skills/ponytail-audit/SKILL.md
+- Ponytail Gain
+- .gemini/skills/ponytail-review/SKILL.md
+- Ponytail
+- .agents/skills/ponytail-debt/SKILL.md
+- .claude/skills/ponytail-debt/SKILL.md
+- .codebuddy/skills/ponytail-debt/SKILL.md
+- .codex/skills/ponytail-debt/SKILL.md
+- .gemini/skills/ponytail-debt/SKILL.md
+- E
+- Floating nav on scroll — the cross-fade morph
+- REA
+- Floating nav on scroll — the cross-fade morph
+- Runtime observation
+- 8. Asset Graph Discipline
+- Packages and extraction
+- Managed PE/CLI
+- Packages and extraction
+- Managed PE/CLI
+- RadioDiscoveryService
+- 19. Chronolocation and Time Analysis
 
 ## God Nodes (most connected - your core abstractions)
 1. `h()` - 96 edges
 2. `b()` - 94 edges
 3. `AudioPlayer` - 80 edges
-4. `r()` - 58 edges
-5. `c()` - 57 edges
-6. `m()` - 55 edges
+4. `m()` - 60 edges
+5. `r()` - 58 edges
+6. `c()` - 57 edges
 7. `j()` - 52 edges
 8. `AudioPlayer` - 49 edges
 9. `l()` - 47 edges
-10. `I()` - 36 edges
+10. `Native, managed, and packaged artifacts` - 43 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Common Root Causes` --references--> `t()`  [INFERRED]
@@ -1130,17 +1196,17 @@
   .codebuddy/skills/hunt-xss/SKILL.md → web/sqflite_sw.js
 - `Common Root Causes` --references--> `t()`  [INFERRED]
   .gemini/skills/hunt-xss/SKILL.md → web/sqflite_sw.js
-- `16.14 Email Security Analysis (SPF/DMARC/DKIM/BIMI/MTA-STS/DNSSEC)` --references--> `r()`  [INFERRED]
-  .agents/skills/offensive-osint/references/probes-and-wordlists.md → web/sqflite_sw.js
+- `DOS MZ with Ghidra` --references--> `N()`  [INFERRED]
+  .agents/skills/reverse-engineer-anything/references/native-and-artifacts.md → web/sqflite_sw.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (1124 total, 81 thin omitted)
+## Communities (1189 total, 82 thin omitted)
 
 ### Community 0 - "music_player_controller.dart"
 Cohesion: 0.00
-Nodes (438): _abandonedRemoteIds, _abandonedRemoteKeyPrefix, _abandonedRemoteLoaded, _abandonedRemoteTtl, _abandonPlayback, _abandonRemoteStream, _activateAudioSession, _activeDownloadWorkers (+430 more)
+Nodes (442): _abandonedRemoteIds, _abandonedRemoteKeyPrefix, _abandonedRemoteLoaded, _abandonedRemoteTtl, _abandonPlayback, _abandonRemoteStream, _activateAudioSession, _activeDownloadWorkers (+434 more)
 
 ### Community 1 - "just_audio.dart"
 Cohesion: 0.01
@@ -1148,7 +1214,7 @@ Nodes (338): _activate, _activationCount, _active, add, addAll, addStreamAudioSo
 
 ### Community 2 - "sqflite_sw.js"
 Cohesion: 0.01
-Nodes (53): copyProperties(), e6(), e7(), e9(), fE(), fF(), fG(), fI() (+45 more)
+Nodes (56): copyProperties(), dl(), e6(), e7(), e9(), fE(), fF(), fG() (+48 more)
 
 ### Community 3 - "local_database.dart"
 Cohesion: 0.02
@@ -1156,11 +1222,11 @@ Nodes (125): addTrackToPlaylist, audioCacheRevision, autoHealCachedImportedSongs
 
 ### Community 4 - "just_audio_background.dart"
 Cohesion: 0.01
-Nodes (124): androidEqualizerBandSetGain, androidEqualizerGetParameters, androidLoudnessEnhancerSetTargetGain, audioEffectSetEnabled, _audioHandler, AudioSourceExtension, _broadcastState, _broadcastStateIfActive (+116 more)
+Nodes (132): LocalAudioStorageUsage, androidEqualizerBandSetGain, androidEqualizerGetParameters, androidLoudnessEnhancerSetTargetGain, audioEffectSetEnabled, _audioHandler, AudioSourceExtension, BaseAudioHandler (+124 more)
 
 ### Community 5 - "music_dashboard_view.dart"
-Cohesion: 0.02
-Nodes (114): PlaybackRepeatMode, _albumGridDelegate, _authSub, _autoLyricsSheetOpen, build, _buildAvatarCircle, _buildBottomNavItem, _buildBottomNavLayer (+106 more)
+Cohesion: 0.01
+Nodes (131): PlaybackRepeatMode, _albumGridDelegate, _authSub, _autoLyricsSheetOpen, build, _buildAvatarCircle, _buildBottomNavItem, _buildBottomNavLayer (+123 more)
 
 ### Community 6 - "track_enrichment_service.dart"
 Cohesion: 0.02
@@ -1175,40 +1241,40 @@ Cohesion: 0.02
 Nodes (50): C1 · Outlined chip, C2 · Inline form-as-CTA, C3 · Typographic link, C4 · Sticky bottom bar, F1 · Bento grid, F2 · Sticky-scroll stack, F3 · Tabular spec sheet, F4 · Step sequence (+42 more)
 
 ### Community 9 - "StatelessWidget"
-Cohesion: 0.03
-Nodes (89): ListeningRankedItem, AuthGate, _GeneratedBadge, _LibraryPlaylistTile, _RecentStationCard, _AccountPane, _ContentDisplayPane, _DataSavingPane (+81 more)
+Cohesion: 0.02
+Nodes (93): ListeningRankedItem, AuthGate, _GeneratedBadge, _LibraryPlaylistTile, _RecentStationCard, _CoverCollage2x2, _PlaylistSongTile, _AccountPane (+85 more)
 
 ### Community 10 - "r"
-Cohesion: 0.08
-Nodes (61): $1(), a1(), aJ(), aN(), bB(), c7(), cd(), cO() (+53 more)
+Cohesion: 0.07
+Nodes (68): $1(), a1(), aH(), aJ(), aL(), aN(), b2(), bB() (+60 more)
 
 ### Community 11 - "just_audio_test.dart"
 Cohesion: 0.02
-Nodes (70): androidEqualizerBandSetGain, androidEqualizerGetParameters, androidLoudnessEnhancerSetTargetGain, audioEffectSetEnabled, audioLoadConfiguration, audioSessionChannel, _audioSource, audioSourceDuration (+62 more)
+Nodes (71): androidEqualizerBandSetGain, androidEqualizerGetParameters, androidLoudnessEnhancerSetTargetGain, audioEffectSetEnabled, audioLoadConfiguration, audioSessionChannel, _audioSource, audioSourceDuration (+63 more)
 
 ### Community 12 - ".codebuddy/skills/hallmark/references/component-cookbook.md"
 Cohesion: 0.02
-Nodes (56): C1 · Outlined chip, C2 · Inline form-as-CTA, C3 · Typographic link, C4 · Sticky bottom bar, F1 · Bento grid, F2 · Sticky-scroll stack, F3 · Tabular spec sheet, F4 · Step sequence (+48 more)
+Nodes (50): C1 · Outlined chip, C2 · Inline form-as-CTA, C3 · Typographic link, C4 · Sticky bottom bar, F1 · Bento grid, F2 · Sticky-scroll stack, F3 · Tabular spec sheet, F4 · Step sequence (+42 more)
 
 ### Community 13 - "media_kit_playback_engine.dart"
 Cohesion: 0.03
 Nodes (69): _activeIndex, _activePlayer, androidAudioSessionIdStream, applyDsp, _applyFadeVolumes, _baseVolume, _beginHandoff, _bindStreams (+61 more)
 
-### Community 14 - "music_dashboard_view_test.dart"
-Cohesion: 0.10
-Nodes (18): errors, getMoreLikeStations, getPopularStations, getQuickFilterArtists, getRecentStations, getRecommendedStations, getTopMixes, lastPlayedArtist (+10 more)
+### Community 14 - "app_volume_channel.cpp"
+Cohesion: 0.12
+Nodes (4): buildStamp, _cached, _computeStamp, Win32Window
 
 ### Community 15 - "settings_view.dart"
 Cohesion: 0.01
-Nodes (152): _allowExplicit, _autoLyrics, autoLyricsKey, _automix, automixKey, _autoplay, autoplayKey, build (+144 more)
+Nodes (162): _allowExplicit, _autoLyrics, autoLyricsKey, _automix, automixKey, _autoplay, autoplayKey, build (+154 more)
 
 ### Community 16 - "auth_service.dart"
 Cohesion: 0.03
 Nodes (63): _authController, authPrefillEmailKey, AuthService, backupEmail, canSignInLocallyWithBiometrics, _checkBiometricLockAtStartup, copyWith, _currentUser (+55 more)
 
 ### Community 17 - "b"
-Cohesion: 0.04
-Nodes (77): a2(), a4(), aa(), am(), aP(), b(), b4(), bk() (+69 more)
+Cohesion: 0.05
+Nodes (60): a2(), aa(), aW(), b(), b4(), bN(), c(), c4() (+52 more)
 
 ### Community 18 - "radio_discovery_service.dart"
 Cohesion: 0.03
@@ -1223,16 +1289,16 @@ Cohesion: 0.03
 Nodes (64): allowGuestContinue, AuthView, _AuthViewState, BiometricLockView, _BiometricLockViewState, _biometrics, biometricService, build (+56 more)
 
 ### Community 21 - "track_list_view.dart"
-Cohesion: 0.05
-Nodes (37): _attachToPageScroll, build, _buildInlineBadge, controller, createState, didChangeDependencies, didUpdateWidget, dispose (+29 more)
+Cohesion: 0.03
+Nodes (71): MusicPlayerController, Song, BottomPlayerBar, build, _buildCompactPlayer, _buildDesktopPlayer, controller, onOpenLyrics (+63 more)
 
 ### Community 22 - "spotify_export_service.dart"
 Cohesion: 0.03
-Nodes (59): GoogleDesktopSignInException, _albumOf, _artistOf, _asList, _asMap, _asString, bytes, _decodeObject (+51 more)
+Nodes (60): GoogleDesktopSignInException, PasswordRecoveryException, _albumOf, _artistOf, _asList, _asMap, _asString, bytes (+52 more)
 
-### Community 23 - "example_caching.dart"
-Cohesion: 0.06
-Nodes (32): PositionData, _audioSource, build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _init (+24 more)
+### Community 23 - "package:material_ui/material_ui.dart"
+Cohesion: 0.03
+Nodes (75): PositionData, _audioSource, build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _init (+67 more)
 
 ### Community 24 - "discovery_sections.dart"
 Cohesion: 0.03
@@ -1244,7 +1310,7 @@ Nodes (59): accentAmber, accentGreen, accentPink, AppTheme, background, backgrou
 
 ### Community 26 - "forgot_password_dialog.dart"
 Cohesion: 0.03
-Nodes (60): _accounts, accountStore, _api, _backToEmail, build, _buildAlertBox, _buildCurrentStepContent, _buildEmailStep (+52 more)
+Nodes (56): _accounts, accountStore, _api, _backToEmail, build, _buildAlertBox, _buildCurrentStepContent, _buildEmailStep (+48 more)
 
 ### Community 27 - "AudioPlayer"
 Cohesion: 0.10
@@ -1256,39 +1322,39 @@ Nodes (54): album, artist, artworkUrl, at, _cache, _cached, _CacheEntry, _cacheT
 
 ### Community 29 - "desktop_playlist_detail_view.dart"
 Cohesion: 0.04
-Nodes (47): MusicPlaylist, AlbumCard, _AlbumCardState, build, createState, _isHovered, isSelected, onDelete (+39 more)
+Nodes (51): MusicPlaylist, AlbumCard, _AlbumCardState, build, createState, _isHovered, isSelected, onDelete (+43 more)
 
-### Community 30 - "auth_gate_saved_account_test.dart"
-Cohesion: 0.04
-Nodes (41): LocalUser, restoreWebDatabase, restoreWebDatabase, syncWebDatabase, syncWebDatabase, buildTestWidget, main, biometrics (+33 more)
+### Community 30 - "equalizer_graph_card.dart"
+Cohesion: 0.08
+Nodes (25): _anchorKey, _axisLabel, _bandGraph, bands, build, createState, enabled, EqualizerGraphCard (+17 more)
 
 ### Community 31 - "audio_equalizer_service.dart"
-Cohesion: 0.03
-Nodes (51): AppVolumeService, AppVolumeState, instance, _methods, muted, read, setMuted, setVolume (+43 more)
+Cohesion: 0.07
+Nodes (27): anchorFrequencies, _androidInitialized, _applyAndroidBands, applyBands, _applyNativeBands, _attachNative, AudioEqualizerService, dispose (+19 more)
 
-### Community 32 - "listening_history.dart"
-Cohesion: 0.03
-Nodes (68): ListeningHistoryEntry, ListeningStats, build, _buildSummary, _buildTopArtists, _buildTopSongs, _clearHistory, controller (+60 more)
+### Community 32 - "package:flutter_test/flutter_test.dart"
+Cohesion: 0.04
+Nodes (40): restoreWebDatabase, _storageKeyFor, syncWebDatabase, _tablesToSync, deleteBackgroundBytes, encoded, loadBackgroundBytes, null (+32 more)
 
 ### Community 33 - "web_youtube_audio_resolver.dart"
 Cohesion: 0.04
 Nodes (50): _activeDownloads, _allWords, _artistTokens, _audioItags, author, bytes, _candidateBases, _client (+42 more)
 
-### Community 34 - ".$1"
-Cohesion: 0.08
-Nodes (31): aH(), aI(), aL(), ar(), bS(), bu(), c3(), e1() (+23 more)
+### Community 34 - "List"
+Cohesion: 0.07
+Nodes (19): all, bands, custom, customWithBands, description, EqualizerPreset, frequencyLabels, gainFactor (+11 more)
 
 ### Community 35 - "spotify_lyrics_sheet.dart"
-Cohesion: 0.02
-Nodes (89): MusicPlayerController, Song, instance, loadImportedPlaylists, persistPlaylist, PlaylistPersistenceService, BottomPlayerBar, build (+81 more)
+Cohesion: 0.04
+Nodes (46): _activeLineKey, _autoScrollTo, build, controller, createState, DesktopLyricsView, _DesktopLyricsViewState, didUpdateWidget (+38 more)
 
 ### Community 36 - "song_model.dart"
 Cohesion: 0.04
 Nodes (51): album, artist, audioUrl, _bareSectionMarker, _bracketedCue, _bracketedSectionMarker, bundledTracks, cleanSungLyrics (+43 more)
 
 ### Community 38 - "h"
-Cohesion: 0.05
-Nodes (62): $4(), a6(), ak(), aO(), b2(), b8(), b9(), bA() (+54 more)
+Cohesion: 0.07
+Nodes (42): a4(), aI(), b8(), bM(), bR(), bT(), bu(), bw() (+34 more)
 
 ### Community 39 - "macrostructures.md"
 Cohesion: 0.05
@@ -1302,9 +1368,9 @@ Nodes (39): _, _attemptAuthentication, authenticateForUnlock, authenticateForUnl
 Cohesion: 0.04
 Nodes (46): 30-MINUTE RECON PROTOCOL, After 30 min: Prioritize, Anti-pattern reminder, API Spec / Swagger / OpenAPI Discovery (2024-2026 surface), ATTACK SURFACE TRIAGE, CONTINUOUS MONITORING SETUP, Cross-TLD pivot discipline, Default discovery path wordlist (paste into `swagger-paths.txt`) (+38 more)
 
-### Community 42 - "package:flutter_test/flutter_test.dart"
-Cohesion: 0.03
-Nodes (60): PasswordRecoveryException, restoreWebDatabase, _storageKeyFor, syncWebDatabase, _tablesToSync, SpotifyImportService, artistLookupJson, artistSearchJson (+52 more)
+### Community 42 - "auth_gate_saved_account_test.dart"
+Cohesion: 0.04
+Nodes (42): LocalUser, restoreWebDatabase, restoreWebDatabase, syncWebDatabase, syncWebDatabase, buildTestWidget, main, biometrics (+34 more)
 
 ### Community 43 - "WEB2 RECON PIPELINE"
 Cohesion: 0.04
@@ -1331,8 +1397,8 @@ Cohesion: 0.04
 Nodes (44): 10. PyPI typosquats (`colourama`, `python3-dateutil`, `jeIlyfish`, et al.), 11. Alex Birsan dependency-confusion disclosure (Feb 2021), 12. XZ Utils (CVE-2024-3094, March 2024), 1. SolarWinds Orion / SUNBURST (CISA AA20-352A, Dec 2020), 2. 3CX VoIP softphone supply chain (CVE-2023-29059, March 2023), 3. MOVEit Transfer mass exploitation (CVE-2023-34362, May–July 2023), 4. Codecov bash uploader compromise (Apr 2021), 5. ua-parser-js npm hijack (Oct 2021) (+36 more)
 
 ### Community 49 - "playlist_screen.dart"
-Cohesion: 0.05
-Nodes (45): _openSection, _buildExploreTab, _openMix, _openPlaylist, _openStation, build, _buildCoverCell, _buildDownloadButton (+37 more)
+Cohesion: 0.04
+Nodes (48): _openSection, _buildExploreTab, _openMix, _openPlaylist, _openStation, _accentSource, _artworkAccent, _artworkSourceFor (+40 more)
 
 ### Community 50 - ".claude/skills/hallmark/references/component-cookbook.md"
 Cohesion: 0.02
@@ -1358,9 +1424,9 @@ Nodes (41): ActiveStorage Path Traversal → RCE, Apache HTTP Server alias path 
 Cohesion: 0.05
 Nodes (41): ActiveStorage Path Traversal → RCE, Apache HTTP Server alias path traversal (CVE-2021-41773 / CVE-2021-42013), Args4j `@`-prefix file expansion (Jenkins CVE-2024-23897 family), Attack Surface Signals, Autonomous Testing Priority, Bypass: npm scope restrictions, Bypass: Path traversal filters, Bypass: Shell metacharacter filtering (+33 more)
 
-### Community 57 - "soundcloud_hls_downloader.dart"
-Cohesion: 0.07
-Nodes (21): deletePassword, instance, _keyFor, _keyPrefix, readPassword, SavedCredentialStore, savePassword, _storage (+13 more)
+### Community 57 - "Native, managed, and packaged artifacts"
+Cohesion: 0.05
+Nodes (41): Apple app resources, Apple IPS crash reports, Binary hardening, Bridge request ceiling, Bun standalone executables, Continue editable Ghidra analysis across processes, CPython pyc files, Deno compile executables (+33 more)
 
 ### Community 58 - "Payload & Detection Patterns"
 Cohesion: 0.05
@@ -1395,8 +1461,8 @@ Cohesion: 0.05
 Nodes (40): 1. Two Categories of Sensitive Data, 2.1 What must be masked, 2.2 What's safe to leave visible, 2.3 Redaction methods (ranked by practicality), 2.4 Pre-screenshot checklist, 2. Cookie Redaction Protocol, 3.1 What to mask (other-user data), 3.2 What to leave visible (proves the bug, not the user) (+32 more)
 
 ### Community 66 - "t"
-Cohesion: 0.05
-Nodes (52): a_(), a0(), a5(), ad(), af(), bq(), bv(), ce() (+44 more)
+Cohesion: 0.07
+Nodes (41): a_(), a0(), ad(), af(), bq(), convertAllToFastObject(), convertToFastObject(), t() (+33 more)
 
 ### Community 67 - "BUGCROWD REPORTING — Program-Specific Tactics"
 Cohesion: 0.05
@@ -1414,9 +1480,9 @@ Nodes (39): 1.1 Search hierarchy (try in order, pick the highest-severity match 
 Cohesion: 0.05
 Nodes (39): 1. Okta + Sitel/Sykes — LAPSUS$ supply-chain breach (Jan 2022, disclosed Mar 2022), 2. Okta Customer Support HAR-file leak (Sep-Oct 2023), 3. Scattered Spider / Octo Tempest / UNC3944 — Okta tenant social-engineering campaign (2022-2024, ongoing), 4. Okta cross-origin authentication credential stuffing (Apr-May 2024), 5. CVE-2024-0981 — Okta AD/LDAP DelAuth bcrypt cache-key auth bypass (Oct 2024), 6. Okta Verify iOS push-response bypass (CVE-2024-10327, disclosed Oct 2024), 7. Varonis Threat Labs — "CrossTalk" + "Secret Agent" Okta abuse (Jan 2023), 8. Okta admin-console session cookie theft via stealer malware (2022-2024, ongoing class) (+31 more)
 
-### Community 71 - "web_offline_audio_test.dart"
-Cohesion: 0.07
-Nodes (22): auxiliaryStorage, clear, dispose, has, hasAuxiliary, hydrate, hydrated, _ids (+14 more)
+### Community 71 - "package:material_ui/material_ui.dart"
+Cohesion: 0.05
+Nodes (29): SpotifyImportService, main, main, main, main, main, main, main (+21 more)
 
 ### Community 72 - "BUGCROWD REPORTING — Program-Specific Tactics"
 Cohesion: 0.05
@@ -1427,16 +1493,16 @@ Cohesion: 0.05
 Nodes (39): 1. Okta + Sitel/Sykes — LAPSUS$ supply-chain breach (Jan 2022, disclosed Mar 2022), 2. Okta Customer Support HAR-file leak (Sep-Oct 2023), 3. Scattered Spider / Octo Tempest / UNC3944 — Okta tenant social-engineering campaign (2022-2024, ongoing), 4. Okta cross-origin authentication credential stuffing (Apr-May 2024), 5. CVE-2024-0981 — Okta AD/LDAP DelAuth bcrypt cache-key auth bypass (Oct 2024), 6. Okta Verify iOS push-response bypass (CVE-2024-10327, disclosed Oct 2024), 7. Varonis Threat Labs — "CrossTalk" + "Secret Agent" Okta abuse (Jan 2023), 8. Okta admin-console session cookie theft via stealer malware (2022-2024, ongoing class) (+31 more)
 
 ### Community 74 - "google_desktop_sign_in_io.dart"
-Cohesion: 0.06
-Nodes (30): alphabet, cleanClientId, cleanClientSecret, client, code, decoded, _decodeJsonObject, displayName (+22 more)
+Cohesion: 0.05
+Nodes (31): alphabet, cleanClientId, cleanClientSecret, client, code, decoded, _decodeJsonObject, displayName (+23 more)
 
 ### Community 75 - ".agents/skills/hunt-csrf/SKILL.md"
 Cohesion: 0.05
 Nodes (38): Attack class 1 — `X-CSRF: 1` is not user-bound, so cross-role replay succeeds same-origin, Attack class 2 — SignalR/WebSocket carve-out (the `/negotiate` shortcut), Attack class 3 — Cookie-domain wildcarding turns subdomain takeover into session fixation, Attack Surface Signals, Autonomous Testing Priority, Basic CSRF PoC (Form POST), Bypass Techniques, Common Root Causes (+30 more)
 
-### Community 76 - "State"
-Cohesion: 0.08
-Nodes (34): _CreatePlaylistDialog, _CreatePlaylistDialogState, _DailyMixCard, _DailyMixCardState, MusicDashboardView, _MusicDashboardViewState, _PopularRadioCard, _PopularRadioCardState (+26 more)
+### Community 76 - "fW"
+Cohesion: 0.11
+Nodes (23): a5(), aQ(), az(), bd(), bi(), c2(), c6(), c8() (+15 more)
 
 ### Community 77 - ".claude/skills/hunt-csrf/SKILL.md"
 Cohesion: 0.05
@@ -1452,7 +1518,7 @@ Nodes (35): accounts, completedPassword, completedRequestId, completedToken, com
 
 ### Community 80 - "spotify_export_import_dialog.dart"
 Cohesion: 0.06
-Nodes (32): SpotifyExportBundle, _applyBundle, build, _buildActions, _buildIntro, _buildPreview, _buildProgress, _bundle (+24 more)
+Nodes (34): SpotifyExportBundle, _applyBundle, build, _buildActions, _buildIntro, _buildPreview, _buildProgress, _bundle (+26 more)
 
 ### Community 81 - ".agents/skills/hunt-graphql/SKILL.md"
 Cohesion: 0.04
@@ -1531,8 +1597,8 @@ Cohesion: 0.06
 Nodes (33): BUGCROWD REPORT TEMPLATE, Critical (P1), CVSS 3.1 QUICK SCORING, CVSS 3.1 vs Bugcrowd VRT vs H1 default severity, CVSS 4.0 QUICK REFERENCE (newer programs), CVSS 4.0 Score Examples, DOWNGRADE COUNTERS, Evidence rotation (+25 more)
 
 ### Community 100 - "song_artwork_widget.dart"
-Cohesion: 0.07
-Nodes (27): artist, border, borderRadius, build, _buildImageWithFallback, _buildSpotifyProceduralArt, color, _effectiveArtist (+19 more)
+Cohesion: 0.04
+Nodes (45): build, child, ClickFeedbackOverlay, _ClickFeedbackOverlayState, _ClickPulse, _ClickPulsePainter, color, controller (+37 more)
 
 ### Community 101 - "REPORT WRITING"
 Cohesion: 0.06
@@ -1575,12 +1641,12 @@ Cohesion: 0.06
 Nodes (31): _auxiliaryKey, _auxiliaryKeyPrefix, _cacheFuture, _cacheName, clear, createWebOfflineAudioStore, _defaultCacheName, dispose (+23 more)
 
 ### Community 111 - "desktop_library_sidebar.dart"
-Cohesion: 0.06
-Nodes (31): build, _buildAlbumsList, _buildArtistsList, _buildFilterChips, _buildHeader, _buildItemsList, _buildPlaylistArtFallback, _buildPlaylistsList (+23 more)
+Cohesion: 0.03
+Nodes (61): _albumArtist, _albumCover, _albumImageUrl, _artistCover, _artistImageUrl, build, _buildAlbumsList, _buildArtistsList (+53 more)
 
 ### Community 112 - "sidebar_nav.dart"
 Cohesion: 0.06
-Nodes (27): _openCategory, _ClickPulsePainter, build, _buildMenuItem, _buildUpdateTile, color, controller, _getUserDisplayName (+19 more)
+Nodes (24): _openCategory, build, _buildMenuItem, _buildUpdateTile, color, controller, _getUserDisplayName, _getUserInitial (+16 more)
 
 ### Community 113 - ".agents/skills/apk-redteam-pipeline/SKILL.md"
 Cohesion: 0.07
@@ -1618,9 +1684,9 @@ Nodes (29): § A · The one follow-up question, B.1 · Anchor accent first, B.2 
 Cohesion: 0.02
 Nodes (50): C1 · Outlined chip, C2 · Inline form-as-CTA, C3 · Typographic link, C4 · Sticky bottom bar, F1 · Bento grid, F2 · Sticky-scroll stack, F3 · Tabular spec sheet, F4 · Step sequence (+42 more)
 
-### Community 122 - "click_feedback_overlay.dart"
-Cohesion: 0.05
-Nodes (29): barCount, barWidth, build, _controller, createState, didUpdateWidget, dispose, equalizerBands (+21 more)
+### Community 122 - "State"
+Cohesion: 0.10
+Nodes (22): AnimatedVisualizer, _AnimatedVisualizerState, barCount, barWidth, build, _controller, createState, didUpdateWidget (+14 more)
 
 ### Community 123 - "VULNERABILITY HUNTING CHECKLISTS"
 Cohesion: 0.07
@@ -1635,16 +1701,16 @@ Cohesion: 0.09
 Nodes (15): main(), scan_path(), scan_text(), main(), scan_path(), scan_text(), main(), scan_path() (+7 more)
 
 ### Community 126 - "DefaultDeviceChangeNotifier"
-Cohesion: 0.11
-Nodes (4): DefaultDeviceChangeNotifier, event_handle_, ref_count_, STDMETHODCALLTYPE
+Cohesion: 0.08
+Nodes (7): AudioSessionKeepalive, stop_event_, worker_thread_, DefaultDeviceChangeNotifier, event_handle_, ref_count_, STDMETHODCALLTYPE
 
 ### Community 127 - "accounts_view.dart"
 Cohesion: 0.08
 Nodes (24): _AccountCard, AccountsView, _AccountsViewState, _addAccount, build, createState, email, _forget (+16 more)
 
-### Community 128 - "web_biometric_auth_web.dart"
-Cohesion: 0.05
-Nodes (28): deleteBackgroundBytes, encoded, loadBackgroundBytes, null, readPickedFileBytes, saveBackgroundBytes, _webStorageKey, authenticate (+20 more)
+### Community 128 - "Native, managed, and packaged artifacts"
+Cohesion: 0.04
+Nodes (45): Apple app resources, Apple IPS crash reports, Binary hardening, Bridge request ceiling, Bun standalone executables, Continue editable Ghidra analysis across processes, CPython pyc files, Deno compile executables (+37 more)
 
 ### Community 129 - "VULNERABILITY HUNTING CHECKLISTS"
 Cohesion: 0.07
@@ -1655,16 +1721,16 @@ Cohesion: 0.07
 Nodes (28): Agentic AI Hunting (OWASP ASI01-ASI10), Android / Mobile Hunting, Business Logic, Cache Poisoning / Web Cache Deception, CL.TE Example, Detection, File Upload, File Upload Bypass Table (+20 more)
 
 ### Community 131 - "listening_history.dart"
-Cohesion: 0.08
-Nodes (24): album, artist, averageListenedSeconds, completed, completedPlays, empty, fromMap, id (+16 more)
+Cohesion: 0.05
+Nodes (34): album, artist, averageListenedSeconds, completed, completedPlays, empty, fromMap, id (+26 more)
 
 ### Community 132 - ".agents/skills/enterprise-vpn-attack/SKILL.md"
 Cohesion: 0.07
 Nodes (26): AAA backend identification, Anti-patterns, Bridge to neighboring skills, Cisco ASA / AnyConnect, Cisco ASA / AnyConnect, Citrix NetScaler / ADC / Gateway, Citrix NetScaler / ADC / Gateway, Common probe sequence (5-minute fingerprint) (+18 more)
 
-### Community 133 - "horizontal_card_slider.dart"
-Cohesion: 0.07
-Nodes (23): createFirebaseWebOptions, firebaseWebOptionsFromEnvironment, _optionalValue, requiredValues, trimmed, deleteBackgroundBytes, dir, file (+15 more)
+### Community 133 - "Connection and task recovery"
+Cohesion: 0.25
+Nodes (8): Choose the remedy from the observed failure, Codex tool approval is separate from REA readiness, Connection and task recovery, Continue through an installed CLI, Distinguish client and server deadlines, REA installed as a client plugin, Recovery ladder, Repair an editable REA limit
 
 ### Community 134 - "Recipes"
 Cohesion: 0.07
@@ -1735,7 +1801,7 @@ Cohesion: 0.08
 Nodes (24): 1. Don't retract findings that stopped reproducing, 2. Don't hedge in the Impact section, 3. Don't generic-CIA the impact, 4. Don't list every recon finding as a finding, 5. Don't bury the PoC, Anti-patterns, Audience translation — same finding, different framing, Bridge to neighboring skills (+16 more)
 
 ### Community 151 - "JustAudioPlugin.java"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (3): JustAudioPlugin, EngineLifecycleListener, GeneratedPluginRegistrant
 
 ### Community 152 - ".claude/skills/hunt-race-condition/SKILL.md"
@@ -1754,9 +1820,9 @@ Nodes (24): 1. Don't retract findings that stopped reproducing, 2. Don't hedge i
 Cohesion: 0.08
 Nodes (18): bufferedPosition, build, createState, didChangeDependencies, _dragValue, duration, getPreferredSize, HiddenThumbComponentShape (+10 more)
 
-### Community 156 - "spotify_import_dialog.dart"
-Cohesion: 0.05
-Nodes (30): code, displayName, email, GoogleDesktopProfile, GoogleDesktopSignInException, message, photoUrl, signInWithGoogleDesktop (+22 more)
+### Community 156 - "REA"
+Cohesion: 0.29
+Nodes (7): Connect only when needed, Finish the task, Plan broader investigations, REA, Read only the relevant guide, Route the target first, Work summary-first
 
 ### Community 157 - ".gemini/skills/hunt-race-condition/SKILL.md"
 Cohesion: 0.08
@@ -1786,9 +1852,9 @@ Nodes (16): LoopMode, loopAll, loopOff, loopOne, ProcessingState, buffering, com
 Cohesion: 0.10
 Nodes (24): IndexedAudioSource, -applyCanUseNetworkResourcesForLiveStreamingWhilePaused, -applyPreferredForwardBufferDuration, -applyPreferredPeakBitRate, -attachinitialPos, -bufferedPosition, -buildSequencetreeIndex, -duration (+16 more)
 
-### Community 164 - "package:material_ui/material_ui.dart"
-Cohesion: 0.04
-Nodes (17): SongArtworkWidget, main, main, main, testSong, main, main, testSong (+9 more)
+### Community 164 - "package:flutter/foundation.dart"
+Cohesion: 0.06
+Nodes (15): main, buildTestWidget, main, main, errors, main, pumpDashboard, runZonedGuarded (+7 more)
 
 ### Community 165 - "Hero enrichment — when, what, and how much"
 Cohesion: 0.09
@@ -1809,6 +1875,10 @@ Nodes (23): ClippingAudioSource, -applyCanUseNetworkResourcesForLiveStreamingWhi
 ### Community 169 - ".agents/skills/mid-engagement-ir-detection/SKILL.md"
 Cohesion: 0.09
 Nodes (21): 1. `engagement_log/baseline.json` — captured at session start, 2. `engagement_log/journal.jsonl` — append-only test log, 3. `engagement_log/state_changes.jsonl` — observed deltas, After the test session OR on first failed-recheck:, Anti-patterns to avoid, Before any active test:, Bridge to neighboring skills, During the test: (+13 more)
+
+### Community 170 - "Native, managed, and packaged artifacts"
+Cohesion: 0.04
+Nodes (45): Apple app resources, Apple IPS crash reports, Binary hardening, Bridge request ceiling, Bun standalone executables, Continue editable Ghidra analysis across processes, CPython pyc files, Deno compile executables (+37 more)
 
 ### Community 172 - ".claude/skills/mid-engagement-ir-detection/SKILL.md"
 Cohesion: 0.09
@@ -1834,9 +1904,9 @@ Nodes (21): Bans, Computation, Contrast discipline, Don't, list, Dropdowns, tool
 Cohesion: 0.07
 Nodes (40): Typography discipline gates, Banned defaults, Bans, Body text rules, Free body faces, Free display faces, Free mono / outlier faces, Headings rules (+32 more)
 
-### Community 178 - "_"
-Cohesion: 0.10
-Nodes (19): _, activateDesktopDsp, AudioCapabilities, _desktopDspActive, isAndroid, isDesktop, isDesktopUi, isIOS (+11 more)
+### Community 178 - "web_biometric_auth_web.dart"
+Cohesion: 0.09
+Nodes (16): authenticate, isPlatformAuthenticatorAvailable, WebBiometricAuth, authenticate, _base64UrlDecode, _base64UrlEncode, _createCredential, _domExceptionMessage (+8 more)
 
 ### Community 179 - "Major (looks AI-generated)"
 Cohesion: 0.10
@@ -1867,8 +1937,8 @@ Cohesion: 0.15
 Nodes (12): apply_client_filters(), build_page_query(), client_sort(), _escape(), fetch_all_pages(), format_severity(), _gql_list(), gql_raw() (+4 more)
 
 ### Community 187 - "8. Asset Graph Discipline"
-Cohesion: 0.11
-Nodes (19): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8.5 Asset-Level Triage Rules, 8. Asset Graph Discipline, 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema (+11 more)
+Cohesion: 0.33
+Nodes (6): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8.5 Asset-Level Triage Rules, 8. Asset Graph Discipline
 
 ### Community 188 - ".claude/skills/hunt-auth-bypass/SKILL.md"
 Cohesion: 0.11
@@ -1895,8 +1965,8 @@ Cohesion: 0.11
 Nodes (18): AADSTS code reference (memorize), Active-attacker detection via lockout differential, Anti-patterns (don't do these), Common password patterns to spray (multi-brand enterprise targets), Conditional Access bypass options (most blocked, document anyway), ⚠ CRITICAL TRAP — AADSTS50076 body contains literal `"access_token"` substring, Engagement journaling (mandatory), ❌ HARDENED (no longer differential) (+10 more)
 
 ### Community 195 - "just_audio"
-Cohesion: 0.11
-Nodes (18): Configuring the audio session, Credits, Experimental features, just_audio, Mixing and matching audio plugins, Platform support, Quick synopsis, The state model (+10 more)
+Cohesion: 0.09
+Nodes (22): Audio file formats/encodings, Configuring the audio session, Credits, Experimental features, File names, just_audio, Mixing and matching audio plugins, Platform support (+14 more)
 
 ### Community 196 - ".agents/skills/bug-bounty/SKILL.md"
 Cohesion: 0.11
@@ -1962,17 +2032,17 @@ Nodes (17): Attack Surface Signals, Bypass Techniques, Chain 1 — Takeover + OA
 Cohesion: 0.18
 Nodes (5): Handler, _host_allowed(), run_scan(), run_scan_text(), _summarize()
 
-### Community 213 - "web_offline_audio_api.dart"
-Cohesion: 0.11
-Nodes (17): clear, dispose, has, hasAuxiliary, hydrate, invalidate, isPreview, objectUrl (+9 more)
+### Community 213 - "_"
+Cohesion: 0.05
+Nodes (32): _, activateDesktopDsp, AudioCapabilities, _desktopDspActive, isAndroid, isDesktop, isDesktopUi, isIOS (+24 more)
 
 ### Community 214 - "FlutterWindow"
 Cohesion: 0.12
 Nodes (4): FlutterWindow, flutter_controller_, FlutterWindow::FlutterWindow(), project_
 
 ### Community 215 - "$0"
-Cohesion: 0.09
-Nodes (33): $0(), $2(), ab(), ac(), aE(), aS(), aT(), av() (+25 more)
+Cohesion: 0.11
+Nodes (27): 8.5 Asset-Level Triage Rules, 8.5 Asset-Level Triage Rules, $2(), ab(), aE(), aS(), aT(), av() (+19 more)
 
 ### Community 216 - ".codebuddy/skills/hallmark/SKILL.md"
 Cohesion: 0.05
@@ -2042,13 +2112,13 @@ Nodes (16): Attack Surface Signals, Autonomous Testing Priority, Chain Table, Cr
 Cohesion: 0.12
 Nodes (16): 0. When to use / When NOT, 1. Authorization & Legal Posture, 20. Endpoint Interest Score — 0–100 rubric, 21. Mobile App Ownership Confidence — 0–100 rubric, 2. Confidence Levels, 39. Attack-Path Hint Patterns, 3. Output Format Conventions, 49. Skill Self-Test (+8 more)
 
-### Community 233 - "../theme/app_theme.dart"
-Cohesion: 0.07
-Nodes (13): action, false, guestMode, message, openAuthFlow, register, requireAuthentication, result (+5 more)
+### Community 233 - "profile_view.dart"
+Cohesion: 0.03
+Nodes (71): ListeningHistoryEntry, ListeningStats, instance, loadImportedPlaylists, persistPlaylist, PlaylistPersistenceService, build, _buildSummary (+63 more)
 
-### Community 234 - "discovery_auto_refresh.dart"
-Cohesion: 0.12
-Nodes (13): didChangeAppLifecycleState, DiscoveryAutoRefresher, dispose, _disposed, interval, _lastRefresh, markRefreshed, minGap (+5 more)
+### Community 234 - "web_offline_audio_api.dart"
+Cohesion: 0.14
+Nodes (13): clear, dispose, has, hasAuxiliary, hydrate, invalidate, isPreview, objectUrl (+5 more)
 
 ### Community 235 - "HUNT-CICD — CI/CD Pipeline Security"
 Cohesion: 0.12
@@ -2115,8 +2185,8 @@ Cohesion: 0.12
 Nodes (15): Business Logic Abuse: State Machine Bypass & Rate Limit Evasion, Chain Table, Crown Jewel Targets, Grounding — Reference Cases (read before hunting), HUNT-WEBSOCKET — WebSocket Security, Phase 1 — Discover WebSocket Endpoints, Phase 2 — CSWSH (Cross-Site WebSocket Hijacking), Phase 3 — Missing / Weak Authentication on WS Messages (+7 more)
 
 ### Community 251 - "OSINT Methodology — External Red-Team Edition"
-Cohesion: 0.10
-Nodes (19): 0. When to use this skill / When NOT, 10.1 Scale-Based Tactics, 10. Bug-Bounty / Red-Team Pivot Modes, 1. Authorization & Legal Posture, 21.1 Username Enumeration, 21.2 Profile Picture & Face Search, 21.3 Social Graph & Content Analysis, 21. People & Social Media Investigation (+11 more)
+Cohesion: 0.12
+Nodes (15): 0. When to use this skill / When NOT, 10.1 Scale-Based Tactics, 10. Bug-Bounty / Red-Team Pivot Modes, 1. Authorization & Legal Posture, 25. Synthetic Media Verification, 26. Anti-Patterns & Common Failure Modes, 2.1 Confidence Upgrade Workflows, 2. Confidence Levels (+7 more)
 
 ### Community 252 - "/token-scan"
 Cohesion: 0.12
@@ -2367,8 +2437,8 @@ Cohesion: 0.14
 Nodes (13): 18.10 Result classification, 18.1 Files, 18.2 Admin / login panels, 18.3 Secrets / credential leakage, 18.4 Cloud / CI / shadow-IT, 18.5 Docs / intel mining, 18.6 Vuln indicators, 18.7 Internal tool exposure (+5 more)
 
 ### Community 314 - "ios/RunnerTests/RunnerTests.swift"
-Cohesion: 0.18
-Nodes (6): Flutter, SceneDelegate, RunnerTests, RunnerTests, UIKit, XCTest
+Cohesion: 0.24
+Nodes (4): Flutter, SceneDelegate, RunnerTests, UIKit
 
 ### Community 315 - "runner/my_application.cc"
 Cohesion: 0.18
@@ -2390,9 +2460,9 @@ Nodes (13): 18.10 Result classification, 18.1 Files, 18.2 Admin / login panels, 
 Cohesion: 0.18
 Nodes (8): main(), my_application_class_init(), my_application_dispose(), my_application_init(), my_application_new(), _MyApplication, dart_entrypoint_arguments, parent_instance
 
-### Community 320 - "dk"
-Cohesion: 0.19
-Nodes (13): bo(), bp(), c0(), c1(), cG(), d1(), d8(), dk() (+5 more)
+### Community 320 - "$0"
+Cohesion: 0.06
+Nodes (47): $0(), a6(), a9(), ac(), ak(), ar(), b5(), b6() (+39 more)
 
 ### Community 321 - "Responsive"
 Cohesion: 0.15
@@ -2571,8 +2641,12 @@ Cohesion: 0.17
 Nodes (11): ALWAYS REJECTED — NEVER SUBMIT, AUTHENTICATION BYPASS PAYLOADS, Built-in Paths Worth Fuzzing, CONDITIONALLY VALID — REQUIRES CHAIN, GF PATTERN NAMES (tomnomnom/gf), JWT Attacks, OAuth Attacks, PATH TRAVERSAL PAYLOADS (+3 more)
 
 ### Community 365 - "FlutterMacOS"
-Cohesion: 0.23
-Nodes (5): Cocoa, FlutterMacOS, RegisterGeneratedPlugins(), MainFlutterWindow, MainFlutterWindow
+Cohesion: 0.14
+Nodes (8): Cocoa, FlutterMacOS, RegisterGeneratedPlugins(), MainFlutterWindow, RunnerTests, RegisterGeneratedPlugins(), MainFlutterWindow, XCTest
+
+### Community 366 - "BetterEventChannel"
+Cohesion: 0.16
+Nodes (7): Build the seed and the edit, Build the seed and the edit, Build the seed and the edit, Build the seed and the edit, Build the seed and the edit, BetterEventChannel, EventChannel.StreamHandler
 
 ### Community 367 - "CI/CD Pipeline — GitHub Actions Security"
 Cohesion: 0.17
@@ -2810,9 +2884,9 @@ Nodes (13): Attack Surface Signals, Autonomous Testing Priority, Common Root Cau
 Cohesion: 0.20
 Nodes (9): 47.1 Healthcare, 47.2 Finance, 47.3 ICS / SCADA / OT, 47.4 IoT / Consumer / SOHO, 47.5 Government, 47.6 Maritime / Aviation / Auto, 47.7 Universal sector caveat, 47. Sector-Specific Recon Notes (+1 more)
 
-### Community 428 - "password_recovery_api.dart"
-Cohesion: 0.09
-Nodes (19): _appsScriptBaseUrl, baseUrl, _call, _client, code, completePasswordReset, defaultBaseUrl, _envBaseUrl (+11 more)
+### Community 428 - "soundcloud_hls_downloader.dart"
+Cohesion: 0.07
+Nodes (21): deletePassword, instance, _keyFor, _keyPrefix, readPassword, SavedCredentialStore, savePassword, _storage (+13 more)
 
 ### Community 429 - "PHASE 1: RECON"
 Cohesion: 0.20
@@ -2902,6 +2976,10 @@ Nodes (9): 14.1 App discovery, 14.2 Ownership confidence (0–100), 14.3 APK acq
 Cohesion: 0.22
 Nodes (9): 27.1 DNS history pivot, 27.2 Certificate SAN pivot, 27.3 Favicon hash + JARM origin clustering, 27.4 Direct IP probe with Host header, 27.5 mail.* / ftp.* / cpanel.* exception, 27.6 Error page / misconfig leakage, 27.7 Email-header bounce trick (for email-server origin), 27.8 Confidence rules (+1 more)
 
+### Community 451 - "../theme/app_theme.dart"
+Cohesion: 0.06
+Nodes (13): action, false, guestMode, message, openAuthFlow, register, requireAuthentication, result (+5 more)
+
 ### Community 452 - "Deep-Dive: From sisakulint Finding to Bounty Report"
 Cohesion: 0.22
 Nodes (9): 1. Code Injection / Argument Injection, 2. Untrusted Checkout (Pwn Request), 3. Artifact Poisoning, 4. Cache Poisoning, 5. Self-Hosted Runners, 6. Supply Chain (commit-sha / impostor-commit / ref-confusion), 7. AI Agent Security, 8. Permissions / Secrets Hygiene (+1 more)
@@ -2982,9 +3060,9 @@ Nodes (9): AudioSource, -buildSequencetreeIndex, -decodeShuffleOrder, -findByIdm
 Cohesion: 0.22
 Nodes (3): fl_register_plugins(), my_application_activate(), my_application_local_command_line()
 
-### Community 472 - "eF"
-Cohesion: 0.16
-Nodes (15): aQ(), az(), bd(), bi(), c2(), c6(), c8(), cC() (+7 more)
+### Community 472 - "Native, managed, and packaged artifacts"
+Cohesion: 0.04
+Nodes (45): Apple app resources, Apple IPS crash reports, Binary hardening, Bridge request ceiling, Bun standalone executables, Continue editable Ghidra analysis across processes, CPython pyc files, Deno compile executables (+37 more)
 
 ### Community 473 - "A->B BUG SIGNAL METHOD (Cluster Hunting)"
 Cohesion: 0.25
@@ -3210,9 +3288,9 @@ Nodes (8): MFA / 2FA BYPASS PAYLOADS, Pattern 1: OTP Brute Force (no rate limit)
 Cohesion: 0.25
 Nodes (7): 8. FLASH LOAN ATTACKS, Oracle Manipulation via Flash Loan, PRE-DIVE KILL SIGNALS (check BEFORE any code review), Price Oracle Sanity Checks (what to look for), Related Skills & Chains, THE ONE RULE, WEB3 SMART CONTRACT AUDIT
 
-### Community 529 - "I"
-Cohesion: 0.07
-Nodes (42): a3(), a7(), aG(), aU(), aW(), ax(), aY(), b0() (+34 more)
+### Community 529 - "r"
+Cohesion: 0.06
+Nodes (47): a3(), aO(), aP(), aU(), ax(), aY(), be(), bk() (+39 more)
 
 ### Community 530 - ".codebuddy/skills/supply-chain-attack-recon/SKILL.md"
 Cohesion: 0.04
@@ -3363,8 +3441,8 @@ Cohesion: 0.29
 Nodes (6): ConcatenatingAudioSource, -initWithIdaudioSourcesshuffleOrderlazyLoading, -insertSourceatIndex, -moveSourceFromIndextoIndex, -removeSourcesFromIndextoIndex, -setShuffleOrder
 
 ### Community 569 - "Platform specific configuration"
-Cohesion: 0.29
-Nodes (7): CocoaPods, iOS, Linux, macOS, Platform specific configuration, SwiftPM, Windows
+Cohesion: 0.25
+Nodes (8): Android, CocoaPods, iOS, Linux, macOS, Platform specific configuration, SwiftPM, Windows
 
 ### Community 570 - "MCP Tools: code-review-graph"
 Cohesion: 0.33
@@ -3381,6 +3459,10 @@ Nodes (6): Cloud / Infra Misconfigs, EC2 Metadata (via SSRF), Exposed Admin Pane
 ### Community 573 - "TOOLS"
 Cohesion: 0.33
 Nodes (6): AI-Assisted Tools, FFUF Advanced Techniques, Go Binaries, Static Analysis (Semgrep Quick Audit), TOOLS, Tools to Install When Needed
+
+### Community 574 - ".application"
+Cohesion: 0.10
+Nodes (13): Inventory route candidates without returning the application graph, JavaScript and Electron application artifacts, Read a module without repeating analysis, Recover an oversized display, Reusing application Evidence, Trace only the remaining question, Inventory route candidates without returning the application graph, JavaScript and Electron application artifacts (+5 more)
 
 ### Community 575 - ".agents/skills/hunt-clickjacking/SKILL.md"
 Cohesion: 0.33
@@ -3902,9 +3984,17 @@ Nodes (5): 4. OFF-BY-ONE & BOUNDARY CONDITIONS, 6 Boundary Locations to Check, G
 Cohesion: 0.40
 Nodes (4): Key Tools, MCP Tools: code-review-graph, When to use graph tools FIRST, Workflow
 
+### Community 707 - "password_recovery_api.dart"
+Cohesion: 0.09
+Nodes (19): _appsScriptBaseUrl, baseUrl, _call, _client, code, completePasswordReset, defaultBaseUrl, _envBaseUrl (+11 more)
+
 ### Community 708 - "MCP Tools: code-review-graph"
 Cohesion: 0.40
 Nodes (4): Key Tools, MCP Tools: code-review-graph, When to use graph tools FIRST, Workflow
+
+### Community 709 - "Native, managed, and packaged artifacts"
+Cohesion: 0.05
+Nodes (41): Apple app resources, Apple IPS crash reports, Binary hardening, Bridge request ceiling, Bun standalone executables, Continue editable Ghidra analysis across processes, CPython pyc files, Deno compile executables (+33 more)
 
 ### Community 710 - "just_audio_background"
 Cohesion: 0.40
@@ -4054,9 +4144,9 @@ Nodes (4): Batching Attack (Rate Limit Bypass), GraphQL, Introspection (alone = 
 Cohesion: 0.05
 Nodes (40): 1. Critical Thinking (deep analysis), 20-Minute Rotation Clock, 2. Multi-Perspective (multiple angles), 3. Tactical Thinking (pattern detection), 4. Strategic Thinking (big picture), 4 Thinking Domains, 5 Ultimate Goals (Pick One Per Session), Amateur vs Pro: 7-Phase Comparison (+32 more)
 
-### Community 747 - "19. Chronolocation and Time Analysis"
-Cohesion: 0.50
-Nodes (4): 19.1 Shadow Analysis, 19.2 Astronomical Calculations, 19.3 Satellite Imagery Time, 19. Chronolocation and Time Analysis
+### Community 747 - "lyrics_sync_dialog.dart"
+Cohesion: 0.11
+Nodes (17): _apply, build, controller, createState, emphasized, initState, label, LyricsSyncDialog (+9 more)
 
 ### Community 748 - "21. People & Social Media Investigation"
 Cohesion: 0.50
@@ -4094,21 +4184,21 @@ Nodes (4): 9. SIGNATURE REPLAY, Grep Patterns, Missing Chain ID, Missing Nonce
 Cohesion: 0.05
 Nodes (40): 1. Two Categories of Sensitive Data, 2.1 What must be masked, 2.2 What's safe to leave visible, 2.3 Redaction methods (ranked by practicality), 2.4 Pre-screenshot checklist, 2. Cookie Redaction Protocol, 3.1 What to mask (other-user data), 3.2 What to leave visible (proves the bug, not the user) (+32 more)
 
-### Community 760 - "AudioSessionKeepalive"
-Cohesion: 0.21
-Nodes (3): AudioSessionKeepalive, stop_event_, worker_thread_
+### Community 760 - "music_dashboard_view_test.dart"
+Cohesion: 0.10
+Nodes (18): errors, getMoreLikeStations, getPopularStations, getQuickFilterArtists, getRecentStations, getRecommendedStations, getTopMixes, lastPlayedArtist (+10 more)
 
-### Community 761 - "Troubleshooting"
-Cohesion: 0.50
-Nodes (4): Audio file formats/encodings, File names, Server headers, Troubleshooting
+### Community 761 - "spotify_import_dialog.dart"
+Cohesion: 0.08
+Nodes (20): SpotifyImportResult, build, _confirmImport, controller, createState, dispose, _error, _formKey (+12 more)
 
 ### Community 762 - "audio_session_keepalive.js"
 Cohesion: 0.83
 Nodes (3): ensureGraph(), onUserGesture(), tryResume()
 
-### Community 763 - "custom_background_service.dart"
-Cohesion: 0.14
-Nodes (7): clearBackground, CustomBackgroundService, hasBackground, imageBytesNotifier, init, instance, pickAndSaveBackground
+### Community 763 - "custom_background_storage_io.dart"
+Cohesion: 0.07
+Nodes (23): createFirebaseWebOptions, firebaseWebOptionsFromEnvironment, _optionalValue, requiredValues, trimmed, deleteBackgroundBytes, dir, file (+15 more)
 
 ### Community 764 - "XSS -- Cross-Site Scripting"
 Cohesion: 0.67
@@ -4121,6 +4211,10 @@ Nodes (3): Horizontal Privilege Escalation, IDOR / AUTH BYPASS PAYLOADS, Vertica
 ### Community 768 - "FOUNDRY POC TEMPLATE"
 Cohesion: 0.67
 Nodes (3): FOUNDRY POC TEMPLATE, Key Foundry Cheatcodes, Running Tests
+
+### Community 769 - "dk"
+Cohesion: 0.19
+Nodes (13): bo(), bp(), c0(), c1(), cG(), d1(), d8(), dk() (+5 more)
 
 ### Community 771 - "XSS -- Cross-Site Scripting"
 Cohesion: 0.67
@@ -4146,13 +4240,17 @@ Nodes (3): Horizontal Privilege Escalation, IDOR / AUTH BYPASS PAYLOADS, Vertica
 Cohesion: 0.67
 Nodes (3): FOUNDRY POC TEMPLATE, Key Foundry Cheatcodes, Running Tests
 
-### Community 792 - "AudioPlayerPlatform"
-Cohesion: 0.50
-Nodes (3): _JustAudioPlayer, _IdleAudioPlayer, MockAudioPlayer
+### Community 788 - "web_offline_audio_test.dart"
+Cohesion: 0.07
+Nodes (26): WebOfflineAudioStore, _UnsupportedWebOfflineAudioStore, _CacheApiAudioStore, auxiliaryStorage, clear, dispose, FakeWebOfflineAudioStore, has (+18 more)
 
-### Community 800 - "Floating nav on scroll — the cross-fade morph"
-Cohesion: 0.33
-Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+### Community 799 - "google_desktop_sign_in_stub.dart"
+Cohesion: 0.18
+Nodes (10): code, displayName, email, GoogleDesktopProfile, GoogleDesktopSignInException, message, photoUrl, signInWithGoogleDesktop (+2 more)
+
+### Community 800 - "package:flutter/foundation.dart"
+Cohesion: 0.05
+Nodes (19): accentFor, cachedFor, _extract, instance, _pending, _pickVibrant, PlaylistPaletteService, _providerFor (+11 more)
 
 ### Community 801 - "BUGCROWD REPORTING — Program-Specific Tactics"
 Cohesion: 0.05
@@ -4243,8 +4341,8 @@ Cohesion: 0.07
 Nodes (30): A hand-built SVG with declarative animation, A worked example — the bakery loaf as a single div, Animation choices for SVG in 2026, Anti-patterns of CSS art, Anti-patterns of declarative animation, Anti-patterns of generated stills, Anti-patterns of hand-built SVG, Anti-patterns of Three.js / WebGL (+22 more)
 
 ### Community 855 - "impl_"
-Cohesion: 0.10
-Nodes (8): AppVolumeChannel, impl_, com_initialized_, method_channel_, mutex_, session_control_, session_volume_, MakeVolumeMap()
+Cohesion: 0.09
+Nodes (9): AppVolumeChannel, impl_, com_initialized_, method_channel_, mutex_, session_control_, session_volume_, window_ (+1 more)
 
 ### Community 856 - "Custom craft — how to hand-build hero artwork"
 Cohesion: 0.07
@@ -4370,13 +4468,9 @@ Nodes (21): Bans, Computation, Contrast discipline, Don't, list, Dropdowns, tool
 Cohesion: 0.10
 Nodes (21): Bans, Computation, Contrast discipline, Don't, list, Dropdowns, tooltips, popovers, Focus rings, Forms, Heights and rhythm (+13 more)
 
-### Community 887 - "example_playlist.dart"
-Cohesion: 0.10
-Nodes (18): _addedCount, album, artwork, AudioMetadata, build, ControlButtons, createState, didChangeAppLifecycleState (+10 more)
-
-### Community 888 - "example_effects.dart"
-Cohesion: 0.10
-Nodes (20): build, ControlButtons, createState, didChangeAppLifecycleState, dispose, _equalizer, EqualizerControls, _init (+12 more)
+### Community 887 - "Connection and task recovery"
+Cohesion: 0.25
+Nodes (8): Choose the remedy from the observed failure, Codex tool approval is separate from REA readiness, Connection and task recovery, Continue through an installed CLI, Distinguish client and server deadlines, REA installed as a client plugin, Recovery ladder, Repair an editable REA limit
 
 ### Community 889 - "Major (looks AI-generated)"
 Cohesion: 0.10
@@ -4478,9 +4572,9 @@ Nodes (16): 0. When to use / When NOT, 1. Authorization & Legal Posture, 20. End
 Cohesion: 0.12
 Nodes (17): Aurora-blob background, Card-in-card, Critical (ships as slop), Default-attractor sameness, Floating-orb decoration, Full-viewport centred hero, Inter-everywhere, Lazy-loaded LCP (+9 more)
 
-### Community 914 - "equalizer_preset.dart"
-Cohesion: 0.12
-Nodes (12): all, bands, custom, customWithBands, description, EqualizerPreset, frequencyLabels, gainFactor (+4 more)
+### Community 914 - ".claude/skills/reverse-engineer-anything/SKILL.md"
+Cohesion: 0.07
+Nodes (23): Android application artifacts, Agent environments from a live application, Before recording, Check coverage, Describe the change, Export and hand off, Export the task, Pick the checks (+15 more)
 
 ### Community 915 - "Typography"
 Cohesion: 0.12
@@ -5018,9 +5112,9 @@ Nodes (8): After the file is written, CTA — surface the offer in the Step 5 pr
 Cohesion: 0.25
 Nodes (7): Export formats, Format 1 — `tokens.css`, Format 2 — Tailwind v4 `@theme`, Format 3 — DTCG `tokens.json`, Format 4 — shadcn/ui CSS variables, Output rule, Token taxonomy — Hallmark's source of truth
 
-### Community 1049 - "eZ"
-Cohesion: 0.32
-Nodes (8): a9(), b5(), b6(), b7(), cX(), cZ(), eZ(), pW()
+### Community 1049 - ".codex/skills/reverse-engineer-anything/SKILL.md"
+Cohesion: 0.07
+Nodes (24): Android application artifacts, Agent environments from a live application, Before recording, Check coverage, Describe the change, Export and hand off, Export the task, Pick the checks (+16 more)
 
 ### Community 1050 - "Colour"
 Cohesion: 0.29
@@ -5086,9 +5180,9 @@ Nodes (7): Bans, Colour, Contrast, Dark mode recipe, Palette construction, Princ
 Cohesion: 0.29
 Nodes (7): Diversification rule (mandatory), Hero polish patterns, How to pick, Macrostructures, Nav and footer voice, SaaS page sequence, The 21 macrostructures — index
 
-### Community 1066 - "Floating nav on scroll — the cross-fade morph"
-Cohesion: 0.33
-Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+### Community 1066 - ".gemini/skills/reverse-engineer-anything/SKILL.md"
+Cohesion: 0.15
+Nodes (7): Android application artifacts, Evidence, comparison, and verification workflows, Browser and Electron, Fiddler Everywhere traffic debugging, Native runtime questions, Runtime observation, Who performs the action
 
 ### Community 1067 - "TOOLS"
 Cohesion: 0.33
@@ -5154,13 +5248,13 @@ Nodes (6): 5. ORACLE / PRICE MANIPULATION, Bug A: Missing Staleness Check (most 
 Cohesion: 0.33
 Nodes (6): Bug classes still paying in 2026, Operator Notes (Claude-BugHunter), Reporting discipline, Tool stack for 2026, What's new since the vendored content was written, Where pre-dive kill signals matter
 
-### Community 1083 - "Floating nav on scroll — the cross-fade morph"
+### Community 1083 - "JavaScript and Electron application artifacts"
 Cohesion: 0.33
-Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+Nodes (6): Inventory route candidates without returning the application graph, JavaScript and Electron application artifacts, Read a module without repeating analysis, Recover an oversized display, Reusing application Evidence, Trace only the remaining question
 
-### Community 1084 - "8. Asset Graph Discipline"
-Cohesion: 0.33
-Nodes (6): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8.5 Asset-Level Triage Rules, 8. Asset Graph Discipline
+### Community 1084 - "bz"
+Cohesion: 0.18
+Nodes (12): $4(), b0(), bz(), ca(), d2(), ei(), gae(), gD() (+4 more)
 
 ### Community 1085 - "PHASE 2: LEARN (Pre-Hunt Intelligence)"
 Cohesion: 0.40
@@ -5306,28 +5400,256 @@ Nodes (3): Horizontal Privilege Escalation, IDOR / AUTH BYPASS PAYLOADS, Vertica
 Cohesion: 0.67
 Nodes (3): FOUNDRY POC TEMPLATE, Key Foundry Cheatcodes, Running Tests
 
-### Community 1123 - "AndroidEqualizer"
-Cohesion: 0.67
-Nodes (3): AndroidAudioEffect, AndroidEqualizer, AndroidLoudnessEnhancer
+### Community 1123 - "Agent environments from a live application"
+Cohesion: 0.20
+Nodes (10): Agent environments from a live application, Before recording, Check coverage, Describe the change, Export and hand off, Export the task, Pick the checks, Record a session an environment can learn writes from (+2 more)
+
+### Community 1125 - "Connection and task recovery"
+Cohesion: 0.14
+Nodes (14): Repair registration when needed, Choose the remedy from the observed failure, Codex tool approval is separate from REA readiness, Connection and task recovery, Continue through an installed CLI, Distinguish client and server deadlines, REA installed as a client plugin, Recovery ladder (+6 more)
+
+### Community 1126 - "Desktop app environments from a request"
+Cohesion: 0.14
+Nodes (14): Ask once, upfront, Choose the install, Close and report, Desktop app environments from a request, Drive the app, Export, Harder tasks, Judge the screen (+6 more)
+
+### Community 1127 - "bool get"
+Cohesion: 0.14
+Nodes (7): clearBackground, CustomBackgroundService, hasBackground, imageBytesNotifier, init, instance, pickAndSaveBackground
+
+### Community 1128 - "Desktop app environments from a request"
+Cohesion: 0.14
+Nodes (14): Ask once, upfront, Choose the install, Close and report, Desktop app environments from a request, Drive the app, Export, Harder tasks, Judge the screen (+6 more)
+
+### Community 1129 - "Desktop app environments from a request"
+Cohesion: 0.14
+Nodes (14): Ask once, upfront, Choose the install, Close and report, Desktop app environments from a request, Drive the app, Export, Harder tasks, Judge the screen (+6 more)
+
+### Community 1130 - "Desktop app environments from a request"
+Cohesion: 0.14
+Nodes (14): Ask once, upfront, Choose the install, Close and report, Desktop app environments from a request, Drive the app, Export, Harder tasks, Judge the screen (+6 more)
+
+### Community 1131 - "Desktop app environments from a request"
+Cohesion: 0.14
+Nodes (14): Ask once, upfront, Choose the install, Close and report, Desktop app environments from a request, Drive the app, Export, Harder tasks, Judge the screen (+6 more)
+
+### Community 1132 - "Agent environments from a live application"
+Cohesion: 0.20
+Nodes (10): Agent environments from a live application, Before recording, Check coverage, Describe the change, Export and hand off, Export the task, Pick the checks, Record a session an environment can learn writes from (+2 more)
+
+### Community 1133 - "Floating nav on scroll — the cross-fade morph"
+Cohesion: 0.33
+Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+
+### Community 1134 - "JavaScript and Electron application artifacts"
+Cohesion: 0.33
+Nodes (6): Inventory route candidates without returning the application graph, JavaScript and Electron application artifacts, Read a module without repeating analysis, Recover an oversized display, Reusing application Evidence, Trace only the remaining question
+
+### Community 1135 - "Floating nav on scroll — the cross-fade morph"
+Cohesion: 0.33
+Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+
+### Community 1136 - "8. Asset Graph Discipline"
+Cohesion: 0.40
+Nodes (5): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8. Asset Graph Discipline
+
+### Community 1137 - "Agent environments from a live application"
+Cohesion: 0.20
+Nodes (10): Agent environments from a live application, Before recording, Check coverage, Describe the change, Export and hand off, Export the task, Pick the checks, Record a session an environment can learn writes from (+2 more)
+
+### Community 1138 - "Ponytail Help"
+Cohesion: 0.22
+Nodes (8): Band (Claude Code), Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skills, Update
+
+### Community 1139 - "Ponytail Help"
+Cohesion: 0.22
+Nodes (8): Band (Claude Code), Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skills, Update
+
+### Community 1140 - "Ponytail Help"
+Cohesion: 0.22
+Nodes (8): Band (Claude Code), Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skills, Update
+
+### Community 1141 - "Ponytail Help"
+Cohesion: 0.22
+Nodes (8): Band (Claude Code), Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skills, Update
+
+### Community 1142 - "Ponytail Help"
+Cohesion: 0.22
+Nodes (8): Band (Claude Code), Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skills, Update
+
+### Community 1143 - "Connection and task recovery"
+Cohesion: 0.25
+Nodes (8): Choose the remedy from the observed failure, Codex tool approval is separate from REA readiness, Connection and task recovery, Continue through an installed CLI, Distinguish client and server deadlines, REA installed as a client plugin, Recovery ladder, Repair an editable REA limit
+
+### Community 1144 - "Connection and task recovery"
+Cohesion: 0.25
+Nodes (8): Choose the remedy from the observed failure, Codex tool approval is separate from REA readiness, Connection and task recovery, Continue through an installed CLI, Distinguish client and server deadlines, REA installed as a client plugin, Recovery ladder, Repair an editable REA limit
+
+### Community 1145 - "8. Asset Graph Discipline"
+Cohesion: 0.40
+Nodes (5): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8. Asset Graph Discipline
+
+### Community 1146 - "21. People & Social Media Investigation"
+Cohesion: 0.50
+Nodes (4): 21.1 Username Enumeration, 21.2 Profile Picture & Face Search, 21.3 Social Graph & Content Analysis, 21. People & Social Media Investigation
+
+### Community 1147 - "REA"
+Cohesion: 0.29
+Nodes (7): Connect only when needed, Finish the task, Plan broader investigations, REA, Read only the relevant guide, Route the target first, Work summary-first
+
+### Community 1148 - "REA"
+Cohesion: 0.29
+Nodes (7): Connect only when needed, Finish the task, Plan broader investigations, REA, Read only the relevant guide, Route the target first, Work summary-first
+
+### Community 1154 - "Runtime observation"
+Cohesion: 0.33
+Nodes (5): Browser and Electron, Fiddler Everywhere traffic debugging, Native runtime questions, Runtime observation, Who performs the action
+
+### Community 1155 - ".agents/skills/ponytail-audit/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Map first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1156 - "Ponytail Gain"
+Cohesion: 0.40
+Nodes (4): Boundaries, Honesty boundary, Ponytail Gain, Scoreboard
+
+### Community 1157 - ".agents/skills/ponytail-review/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Understand first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1158 - "Ponytail"
+Cohesion: 0.40
+Nodes (4): Before you write, Levels, Ponytail, The smallest complete change
+
+### Community 1159 - ".claude/skills/ponytail-audit/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Map first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1160 - "Ponytail Gain"
+Cohesion: 0.40
+Nodes (4): Boundaries, Honesty boundary, Ponytail Gain, Scoreboard
+
+### Community 1161 - ".claude/skills/ponytail-review/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Understand first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1162 - "Ponytail"
+Cohesion: 0.40
+Nodes (4): Before you write, Levels, Ponytail, The smallest complete change
+
+### Community 1163 - ".codebuddy/skills/ponytail-audit/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Map first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1164 - "Ponytail Gain"
+Cohesion: 0.40
+Nodes (4): Boundaries, Honesty boundary, Ponytail Gain, Scoreboard
+
+### Community 1165 - ".codebuddy/skills/ponytail-review/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Understand first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1166 - "Ponytail"
+Cohesion: 0.40
+Nodes (4): Before you write, Levels, Ponytail, The smallest complete change
+
+### Community 1167 - ".codex/skills/ponytail-audit/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Map first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1168 - "Ponytail Gain"
+Cohesion: 0.40
+Nodes (4): Boundaries, Honesty boundary, Ponytail Gain, Scoreboard
+
+### Community 1169 - ".codex/skills/ponytail-review/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Understand first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1170 - "Ponytail"
+Cohesion: 0.40
+Nodes (4): Before you write, Levels, Ponytail, The smallest complete change
+
+### Community 1171 - ".gemini/skills/ponytail-audit/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Map first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1172 - "Ponytail Gain"
+Cohesion: 0.40
+Nodes (4): Boundaries, Honesty boundary, Ponytail Gain, Scoreboard
+
+### Community 1173 - ".gemini/skills/ponytail-review/SKILL.md"
+Cohesion: 0.40
+Nodes (4): 1. Understand first, 2. Look for, 3. Check before you report, 4. Output
+
+### Community 1174 - "Ponytail"
+Cohesion: 0.40
+Nodes (4): Before you write, Levels, Ponytail, The smallest complete change
+
+### Community 1175 - ".agents/skills/ponytail-debt/SKILL.md"
+Cohesion: 0.50
+Nodes (3): Boundaries, Output, Scan
+
+### Community 1176 - ".claude/skills/ponytail-debt/SKILL.md"
+Cohesion: 0.50
+Nodes (3): Boundaries, Output, Scan
+
+### Community 1177 - ".codebuddy/skills/ponytail-debt/SKILL.md"
+Cohesion: 0.50
+Nodes (3): Boundaries, Output, Scan
+
+### Community 1178 - ".codex/skills/ponytail-debt/SKILL.md"
+Cohesion: 0.50
+Nodes (3): Boundaries, Output, Scan
+
+### Community 1179 - ".gemini/skills/ponytail-debt/SKILL.md"
+Cohesion: 0.50
+Nodes (3): Boundaries, Output, Scan
+
+### Community 1181 - "E"
+Cohesion: 0.20
+Nodes (14): a7(), aG(), am(), E(), ep(), fH(), gdq(), gds() (+6 more)
+
+### Community 1185 - "Floating nav on scroll — the cross-fade morph"
+Cohesion: 0.33
+Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+
+### Community 1186 - "REA"
+Cohesion: 0.29
+Nodes (7): Connect only when needed, Finish the task, Plan broader investigations, REA, Read only the relevant guide, Route the target first, Work summary-first
+
+### Community 1188 - "Floating nav on scroll — the cross-fade morph"
+Cohesion: 0.33
+Nodes (6): Anti-patterns Hallmark refuses, Floating nav on scroll — the cross-fade morph, The four laws — non-negotiable, The property morph (10 properties, one curve), The scroll handler, The structure
+
+### Community 1189 - "Runtime observation"
+Cohesion: 0.33
+Nodes (5): Browser and Electron, Fiddler Everywhere traffic debugging, Native runtime questions, Runtime observation, Who performs the action
+
+### Community 1190 - "8. Asset Graph Discipline"
+Cohesion: 0.33
+Nodes (6): 8.1 Asset Taxonomy (29 types), 8.2 Asset Schema, 8.3 Edge Taxonomy, 8.4 Discipline rules, 8.5 Asset-Level Triage Rules, 8. Asset Graph Discipline
+
+### Community 1198 - "19. Chronolocation and Time Analysis"
+Cohesion: 0.50
+Nodes (4): 19.1 Shadow Analysis, 19.2 Astronomical Calculations, 19.3 Satellite Imagery Time, 19. Chronolocation and Time Analysis
 
 ## Knowledge Gaps
-- **3515 isolated node(s):** `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe`, `register`, `result` (+3510 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 14925 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **81 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **3612 isolated node(s):** `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe`, `register`, `result` (+3607 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 15574 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **82 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `hr()` connect `8. Asset Graph Discipline` to `sqflite_sw.js`, `8. Asset Graph Discipline`, `$0`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
+- **Why does `h1()` connect `h1` to `Slop test — 58 gates + pre-emit self-critique`, `Typography`, `sqflite_sw.js`, `Slop test — 58 gates + pre-emit self-critique`, `$0`, `Study — extracting design DNA from a screenshot or URL`, `Study — extracting design DNA from a screenshot or URL`, `Slop test — 58 gates + pre-emit self-critique`, `Study — extracting design DNA from a screenshot or URL`, `Study — extracting design DNA from a screenshot or URL`, `Typography`, `Typography`, `Slop test — 58 gates + pre-emit self-critique`?**
+  _High betweenness centrality (0.022) - this node is a cross-community bridge._
 - **Are the 8 inferred relationships involving `h()` (e.g. with `c5()` and `cS()`) actually correct?**
   _`h()` has 8 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `C:\Python314\python.exe`, `C:\Python314\python.exe`, `C:\Python314\python.exe` to the rest of the system?**
-  _3515 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _3612 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `music_player_controller.dart` be split into smaller, more focused modules?**
-  _Cohesion score 0.004347826086956522 - nodes in this community are weakly interconnected._
-- **Why does `h1()` connect `h1` to `Slop test — 58 gates + pre-emit self-critique`, `Typography`, `sqflite_sw.js`, `Slop test — 58 gates + pre-emit self-critique`, `Study — extracting design DNA from a screenshot or URL`, `Study — extracting design DNA from a screenshot or URL`, `Slop test — 58 gates + pre-emit self-critique`, `Study — extracting design DNA from a screenshot or URL`, `Study — extracting design DNA from a screenshot or URL`, `Typography`, `Typography`, `$0`, `Slop test — 58 gates + pre-emit self-critique`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+  _Cohesion score 0.004319654427645789 - nodes in this community are weakly interconnected._
+- **Why does `hr()` connect `$0` to `sqflite_sw.js`, `8. Asset Graph Discipline`, `8. Asset Graph Discipline`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Are the 50 inferred relationships involving `b()` (e.g. with `aa()` and `ad()`) actually correct?**
   _`b()` has 50 INFERRED edges - model-reasoned connections that need verification._
 - **Should `just_audio.dart` be split into smaller, more focused modules?**

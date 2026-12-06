@@ -71,6 +71,7 @@ dependencies:
   media_kit_libs_windows_audio: 1.0.9
 
   material_ui: any
+  palette_generator: ^0.3.3+7
 dev_dependencies:
   flutter_test:
     sdk: flutter

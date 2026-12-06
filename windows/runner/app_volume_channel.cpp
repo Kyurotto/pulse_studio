@@ -1,4 +1,5 @@
 #include "app_volume_channel.h"
+#include "win32_window.h"
 
 #include <audiopolicy.h>
 #include <mmdeviceapi.h>
@@ -27,11 +28,12 @@ EncodableValue MakeVolumeMap(float volume, bool muted) {
 
 class AppVolumeChannel::Impl {
  public:
-  explicit Impl(flutter::BinaryMessenger* messenger)
+  explicit Impl(flutter::BinaryMessenger* messenger, Win32Window* window)
       : method_channel_(
             std::make_unique<flutter::MethodChannel<EncodableValue>>(
                 messenger, "com.example.music/app_volume",
-                &flutter::StandardMethodCodec::GetInstance())) {
+                &flutter::StandardMethodCodec::GetInstance())),
+        window_(window) {
     // The Flutter platform thread may or may not have COM initialized. Treat a
     // mode mismatch (RPC_E_CHANGED_MODE) as "already initialized" and skip the
     // matching CoUninitialize.
@@ -101,6 +103,24 @@ class AppVolumeChannel::Impl {
         return;
       }
       result->Success(EncodableValue(WriteMuted(*muted)));
+      return;
+    }
+
+    if (call.method_name() == "setWindowTheme") {
+      const auto* args = std::get_if<EncodableMap>(call.arguments());
+      if (!args) {
+        result->Error("invalid_arguments", "Expected a map");
+        return;
+      }
+      const auto it = args->find(EncodableValue("dark"));
+      const auto* dark = it == args->end() ? nullptr
+                                           : std::get_if<bool>(&it->second);
+      if (!dark) {
+        result->Error("invalid_arguments", "dark must be a bool");
+        return;
+      }
+      if (window_) window_->SetDarkMode(*dark);
+      result->Success();
       return;
     }
 
@@ -197,13 +217,15 @@ class AppVolumeChannel::Impl {
   }
 
   std::unique_ptr<flutter::MethodChannel<EncodableValue>> method_channel_;
+  Win32Window* window_;
   ComPtr<IAudioSessionControl> session_control_;
   ComPtr<ISimpleAudioVolume> session_volume_;
   std::recursive_mutex mutex_;
   bool com_initialized_ = false;
 };
 
-AppVolumeChannel::AppVolumeChannel(flutter::BinaryMessenger* messenger)
-    : impl_(std::make_unique<Impl>(messenger)) {}
+AppVolumeChannel::AppVolumeChannel(flutter::BinaryMessenger* messenger,
+                                   Win32Window* window)
+    : impl_(std::make_unique<Impl>(messenger, window)) {}
 
 AppVolumeChannel::~AppVolumeChannel() = default;

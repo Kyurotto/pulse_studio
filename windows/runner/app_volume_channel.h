@@ -6,9 +6,11 @@
 
 #include <memory>
 
+class Win32Window;
+
 class AppVolumeChannel {
  public:
-  explicit AppVolumeChannel(flutter::BinaryMessenger* messenger);
+  AppVolumeChannel(flutter::BinaryMessenger* messenger, Win32Window* window);
   ~AppVolumeChannel();
 
   AppVolumeChannel(const AppVolumeChannel&) = delete;

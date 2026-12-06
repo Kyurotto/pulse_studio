@@ -97,17 +97,37 @@ class _ProfileViewState extends State<ProfileView> {
           final isWide = constraints.maxWidth >= 760;
           return CustomScrollView(
             slivers: [
+              SliverAppBar(
+                pinned: true,
+                automaticallyImplyLeading: false,
+                backgroundColor: AppTheme.pageBackgroundOf(context),
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                scrolledUnderElevation: 0,
+                leadingWidth: isWide ? 72 : 54,
+                leading: Padding(
+                  padding: EdgeInsets.only(left: isWide ? 24 : 6),
+                  child: IconButton(
+                    tooltip: 'Back',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.arrow_back_rounded,
+                      color: AppTheme.textPrimaryOf(context),
+                      size: 30,
+                    ),
+                  ),
+                ),
+              ),
               SliverToBoxAdapter(
                 child: _ProfileHero(
                   displayName: displayName,
                   initials: initials,
                   isWide: isWide,
-                  onBack: () => Navigator.of(context).pop(),
                 ),
               ),
               SliverToBoxAdapter(
                 child: Align(
-                  alignment: Alignment.centerRight,
+                  alignment: Alignment.topLeft,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1120),
                     child: Padding(
@@ -159,13 +179,11 @@ class _ProfileHero extends StatelessWidget {
     required this.displayName,
     required this.initials,
     required this.isWide,
-    required this.onBack,
   });
 
   final String displayName;
   final String initials;
   final bool isWide;
-  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -195,8 +213,10 @@ class _ProfileHero extends StatelessWidget {
                   ),
                 ),
           child: SafeArea(
+            top: false,
             bottom: false,
-            child: Center(
+            child: Align(
+              alignment: Alignment.topLeft,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1184),
                 child: Padding(
@@ -209,28 +229,6 @@ class _ProfileHero extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            tooltip: 'Back',
-                            onPressed: onBack,
-                            icon: Icon(
-                              Icons.arrow_back_rounded,
-                              color: primaryTextColor,
-                              size: 30,
-                            ),
-                          ),
-                          if (isWide)
-                            Text(
-                              'Profile',
-                              style: TextStyle(
-                                color: secondaryTextColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                        ],
-                      ),
-                      SizedBox(height: isWide ? 28 : 18),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
