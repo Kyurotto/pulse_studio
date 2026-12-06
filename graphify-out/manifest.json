@@ -156,8 +156,8 @@
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796486087.2316575,
-    "seen": 1796486257.9243731,
+    "mtime": 1796574594.9837887,
+    "seen": 1796574665.5882635,
     "ast_hash": "ca0427d6798165d7e0f86d0fb2998cce",
     "semantic_hash": ""
   },
@@ -168,8 +168,8 @@
     "semantic_hash": ""
   },
   "lib/main.dart": {
-    "mtime": 1796455617.082788,
-    "seen": 1796457191.0673935,
+    "mtime": 1796574380.1841981,
+    "seen": 1796574665.589455,
     "ast_hash": "b668a083a32cdbac4b52897e32986431",
     "semantic_hash": ""
   },
@@ -234,14 +234,14 @@
     "semantic_hash": ""
   },
   "lib/views/music_dashboard_view.dart": {
-    "mtime": 1796483055.0405643,
-    "seen": 1796483142.0586984,
+    "mtime": 1796574380.1998074,
+    "seen": 1796574665.5961494,
     "ast_hash": "01df72ad40d39091e1e2f32abdf266da",
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1796573879.0265605,
-    "seen": 1796573997.5450895,
+    "mtime": 1796574594.9919846,
+    "seen": 1796574665.5963879,
     "ast_hash": "9e381711a80a963ee283678214ad402a",
     "semantic_hash": ""
   },
@@ -270,8 +270,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/right_panel.dart": {
-    "mtime": 1796483055.0431213,
-    "seen": 1796483142.0622618,
+    "mtime": 1796574380.232976,
+    "seen": 1796574665.5980587,
     "ast_hash": "fd990925efd13bcc0c646dcee7de9f7f",
     "semantic_hash": ""
   },
@@ -456,15 +456,15 @@
     "semantic_hash": ""
   },
   "web/manifest.json": {
-    "mtime": 1796465727.272433,
-    "seen": 1796465882.7006657,
+    "mtime": 1796574380.2719002,
+    "seen": 1796574665.628912,
     "ast_hash": "91ff9f14c5a93411e462e9d53d4f967a",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796573898.9699414,
-    "seen": 1796573997.5809343,
-    "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
+    "mtime": 1796574033.6213014,
+    "seen": 1796574665.6290877,
+    "ast_hash": "c5102042669e2f93eabdb7046001c67c",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -474,8 +474,8 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "windows/runner/flutter_window.cpp": {
-    "mtime": 1796455601.894969,
-    "seen": 1796457191.2712905,
+    "mtime": 1796574380.2804449,
+    "seen": 1796574665.629634,
     "ast_hash": "eb6c61c8cf84abc9e8b35c76d729448a",
     "semantic_hash": ""
   },
@@ -510,14 +510,14 @@
     "semantic_hash": "fd81e143f5614eb6fd75efe539002853"
   },
   "windows/runner/win32_window.cpp": {
-    "mtime": 1796455646.374359,
-    "seen": 1796457191.2728426,
-    "ast_hash": "9f35032d40ba203e7d0e164390277fdb",
+    "mtime": 1796574380.2848847,
+    "seen": 1796574665.6305997,
+    "ast_hash": "99fd3d9c194fc48e16fa7f86a124304e",
     "semantic_hash": ""
   },
   "windows/runner/win32_window.h": {
-    "mtime": 1796455636.049378,
-    "seen": 1796457191.2728484,
+    "mtime": 1796574380.288482,
+    "seen": 1796574665.6306028,
     "ast_hash": "88b5b8b0ced69817898321b17ac17b51",
     "semantic_hash": ""
   },
@@ -1434,8 +1434,8 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1796466895.125897,
-    "seen": 1796467296.6971004,
+    "mtime": 1796574380.2418482,
+    "seen": 1796574665.8017268,
     "ast_hash": "91e56b7312b2e38bba88e9dafe9ed9f7",
     "semantic_hash": ""
   },
@@ -1464,32 +1464,32 @@
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
-    "mtime": 1796465783.7042952,
-    "seen": 1796465882.9068646,
+    "mtime": 1796574379.7509778,
+    "seen": 1796574665.8024492,
     "ast_hash": "bdb021eb03ba8a57d945d305141b0eca",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
-    "mtime": 1796465783.654984,
-    "seen": 1796465882.906872,
+    "mtime": 1796574379.755583,
+    "seen": 1796574665.802456,
     "ast_hash": "9133f793f54a3a202e18846528931947",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
-    "mtime": 1796465783.676694,
-    "seen": 1796465882.906879,
+    "mtime": 1796574379.7590718,
+    "seen": 1796574665.802462,
     "ast_hash": "5675b4102a1ced6371c3ee4aa58a2585",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
-    "mtime": 1796465783.6619525,
-    "seen": 1796465882.9068863,
+    "mtime": 1796574379.762678,
+    "seen": 1796574665.8024685,
     "ast_hash": "0068543bdca1a0c2c840e82520271a71",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
-    "mtime": 1796465783.6712465,
-    "seen": 1796465882.9069726,
+    "mtime": 1796574379.7666886,
+    "seen": 1796574665.802474,
     "ast_hash": "ce6622029aed5d5bbf82da04d45ce745",
     "semantic_hash": ""
   },
@@ -1656,38 +1656,38 @@
     "semantic_hash": ""
   },
   "web/favicon.png": {
-    "mtime": 1796465783.9048603,
-    "seen": 1796465882.920817,
+    "mtime": 1796574380.2518563,
+    "seen": 1796574665.8142679,
     "ast_hash": "9133f793f54a3a202e18846528931947",
     "semantic_hash": ""
   },
   "web/icons/Icon-192.png": {
-    "mtime": 1796465783.9272914,
-    "seen": 1796465882.920821,
+    "mtime": 1796574380.254035,
+    "seen": 1796574665.8142715,
     "ast_hash": "ce6622029aed5d5bbf82da04d45ce745",
     "semantic_hash": ""
   },
   "web/icons/Icon-512.png": {
-    "mtime": 1796465783.9863477,
-    "seen": 1796465882.9208245,
+    "mtime": 1796574380.2612064,
+    "seen": 1796574665.8142743,
     "ast_hash": "be06068d24bd863a3a35b690b0284cc7",
     "semantic_hash": ""
   },
   "web/icons/Icon-maskable-192.png": {
-    "mtime": 1796465783.997452,
-    "seen": 1796465882.920828,
+    "mtime": 1796574380.263288,
+    "seen": 1796574665.814278,
     "ast_hash": "5523eeb5e43ea76ea7d1df3d09659d93",
     "semantic_hash": ""
   },
   "web/icons/Icon-maskable-512.png": {
-    "mtime": 1796465784.0385342,
-    "seen": 1796465882.920831,
+    "mtime": 1796574380.2698069,
+    "seen": 1796574665.8142805,
     "ast_hash": "395f1013f2da1a9e0f23e7d5de893729",
     "semantic_hash": ""
   },
   "lib/views/playlist_screen.dart": {
-    "mtime": 1796467333.2871697,
-    "seen": 1796483142.0587046,
+    "mtime": 1796574380.2096784,
+    "seen": 1796574665.596153,
     "ast_hash": "97bf801a0e1ed6e32e5bf2bb0f349d27",
     "semantic_hash": ""
   },
@@ -1764,8 +1764,8 @@
     "semantic_hash": ""
   },
   "lib/services/audio_equalizer_service.dart": {
-    "mtime": 1796485999.4642959,
-    "seen": 1796486257.9267435,
+    "mtime": 1796574594.9859493,
+    "seen": 1796574665.5902488,
     "ast_hash": "e706d159389b9b321faba57aac18b096",
     "semantic_hash": ""
   },
@@ -1860,8 +1860,8 @@
     "semantic_hash": ""
   },
   "lib/views/profile_view.dart": {
-    "mtime": 1796573895.1408331,
-    "seen": 1796573997.544811,
+    "mtime": 1796574594.9894726,
+    "seen": 1796574665.5961564,
     "ast_hash": "d006c869580444a243949383c6813009",
     "semantic_hash": ""
   },
@@ -1878,8 +1878,8 @@
     "semantic_hash": ""
   },
   "test/settings_categorized_view_test.dart": {
-    "mtime": 1796572582.8578403,
-    "seen": 1796572814.5660055,
+    "mtime": 1796574594.9983542,
+    "seen": 1796574665.6259804,
     "ast_hash": "6c57daa9cb84be9f58771b114e0cf82d",
     "semantic_hash": ""
   },
@@ -2004,14 +2004,14 @@
     "semantic_hash": ""
   },
   "lib/widgets/desktop_library_sidebar.dart": {
-    "mtime": 1796485022.0550215,
-    "seen": 1796485105.120503,
+    "mtime": 1796574380.2224379,
+    "seen": 1796574665.5969605,
     "ast_hash": "25735b2dc54d06204d55be1a712742b2",
     "semantic_hash": ""
   },
   "test/desktop_library_sidebar_test.dart": {
-    "mtime": 1796483864.109506,
-    "seen": 1796484221.212919,
+    "mtime": 1796574380.244867,
+    "seen": 1796574665.620351,
     "ast_hash": "faecd29119d810b56cb2b13f1ae4bccd",
     "semantic_hash": ""
   },
@@ -2052,8 +2052,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/desktop_playlist_detail_view.dart": {
-    "mtime": 1796467322.0225558,
-    "seen": 1796483142.0605414,
+    "mtime": 1796574380.2272158,
+    "seen": 1796574665.5971406,
     "ast_hash": "eb1d8de8e170fa5eb46dc463322d620c",
     "semantic_hash": ""
   },
@@ -5088,8 +5088,8 @@
     "semantic_hash": ""
   },
   "test/profile_view_test.dart": {
-    "mtime": 1796573887.5389805,
-    "seen": 1796573997.576731,
+    "mtime": 1796574594.9965053,
+    "seen": 1796574665.625429,
     "ast_hash": "468cf16d5aec6bae01ae04cdc322fbee",
     "semantic_hash": ""
   },
@@ -5124,8 +5124,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/click_feedback_overlay.dart": {
-    "mtime": 1796454029.5294235,
-    "seen": 1796455162.0766408,
+    "mtime": 1796574380.21675,
+    "seen": 1796574665.596956,
     "ast_hash": "55ccdea6ea7c10170634a3fc8bcb7420",
     "semantic_hash": ""
   },
@@ -5154,20 +5154,20 @@
     "semantic_hash": ""
   },
   "lib/services/app_volume_service.dart": {
-    "mtime": 1796455602.1360261,
-    "seen": 1796457191.0717156,
+    "mtime": 1796574380.1852407,
+    "seen": 1796574665.5900621,
     "ast_hash": "d831e3c6e157ecf8257cb8b2f2a3d47a",
     "semantic_hash": ""
   },
   "windows/runner/app_volume_channel.cpp": {
-    "mtime": 1796455601.656098,
-    "seen": 1796457191.2706215,
+    "mtime": 1796574380.2779386,
+    "seen": 1796574665.6292768,
     "ast_hash": "ad5e4123a5d5366a190e68486b0f0ec0",
     "semantic_hash": ""
   },
   "windows/runner/app_volume_channel.h": {
-    "mtime": 1796455601.4176185,
-    "seen": 1796457191.2706282,
+    "mtime": 1796574380.2789361,
+    "seen": 1796574665.6292799,
     "ast_hash": "dd1c84ff4510a075724c2c712268dcb9",
     "semantic_hash": ""
   },
@@ -7716,524 +7716,524 @@
     "semantic_hash": ""
   },
   ".agents/skills/ponytail-audit/SKILL.md": {
-    "mtime": 1795709935.7235947,
-    "seen": 1796458974.104696,
+    "mtime": 1796574379.5954401,
+    "seen": 1796574665.6687083,
     "ast_hash": "3c74cf12a43402931cf527ba67ea352f",
     "semantic_hash": ""
   },
   ".agents/skills/ponytail-debt/SKILL.md": {
-    "mtime": 1795709935.7256186,
-    "seen": 1796458974.1047027,
+    "mtime": 1796574379.5966318,
+    "seen": 1796574665.6687126,
     "ast_hash": "264761c906ba1bda3d66c6f8580c5afd",
     "semantic_hash": ""
   },
   ".agents/skills/ponytail-gain/SKILL.md": {
-    "mtime": 1795709935.7298474,
-    "seen": 1796458974.1047072,
+    "mtime": 1796574379.5986433,
+    "seen": 1796574665.6687157,
     "ast_hash": "9898c646647eb82bd0470c4031dc4044",
     "semantic_hash": ""
   },
   ".agents/skills/ponytail-help/SKILL.md": {
-    "mtime": 1795709935.7372167,
-    "seen": 1796458974.1047149,
+    "mtime": 1796574379.59997,
+    "seen": 1796574665.6687188,
     "ast_hash": "1a41061b18edaf621502403232766cbc",
     "semantic_hash": ""
   },
   ".agents/skills/ponytail-review/SKILL.md": {
-    "mtime": 1795709935.740474,
-    "seen": 1796458974.1047208,
+    "mtime": 1796574379.602038,
+    "seen": 1796574665.668722,
     "ast_hash": "599ba68a9bd0134e902b4158a4efd271",
     "semantic_hash": ""
   },
   ".agents/skills/ponytail/SKILL.md": {
-    "mtime": 1795709935.743067,
-    "seen": 1796458974.104726,
+    "mtime": 1796574379.6036763,
+    "seen": 1796574665.6687248,
     "ast_hash": "1dfb5c89a3089b4ee76f314258b7a2b3",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/SKILL.md": {
-    "mtime": 1795148615.7752943,
-    "seen": 1796458974.1060805,
-    "ast_hash": "9caa12afa6a950b4cbb61574a7a2af3f",
+    "mtime": 1796574379.6069512,
+    "seen": 1796574665.66982,
+    "ast_hash": "e955fb0300ae0ff28033d5adaf28fbe8",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/android-applications.md": {
-    "mtime": 1795148615.79495,
-    "seen": 1796458974.1060855,
-    "ast_hash": "58a55ad3bb04c877a334548f8ffce0e2",
+    "mtime": 1796574379.6089613,
+    "seen": 1796574665.6698246,
+    "ast_hash": "3e177af6b91ee4eb7e81cc026c83067d",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
-    "mtime": 1795148615.7814214,
-    "seen": 1796458974.1060889,
-    "ast_hash": "c12b376a4c25d888d354bb26199d2225",
+    "mtime": 1796574379.610298,
+    "seen": 1796574665.6698277,
+    "ast_hash": "1faccb3e06af29a02ae0b172f35f7b90",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/desktop-build.md": {
-    "mtime": 1795148615.813313,
-    "seen": 1796458974.1060922,
-    "ast_hash": "2ce6c906625818acb529ac7391cd7c0b",
+    "mtime": 1796574379.6122296,
+    "seen": 1796574665.6698306,
+    "ast_hash": "1f5bf4953ee02564eac291bdfb781ec9",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/environments.md": {
-    "mtime": 1795148615.809312,
-    "seen": 1796458974.1060948,
-    "ast_hash": "f07930c79e4d30ba80b56d9f9bb59052",
+    "mtime": 1796574379.61324,
+    "seen": 1796574665.6698334,
+    "ast_hash": "387be1f656bae74608f18dc2f79c3c79",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/evidence-workflows.md": {
-    "mtime": 1795148615.804315,
-    "seen": 1796458974.106099,
-    "ast_hash": "b340f386dbf965b088e80cab2235d318",
+    "mtime": 1796574379.6145098,
+    "seen": 1796574665.6698377,
+    "ast_hash": "bb8d1127f4bad4bc005a6c535d552378",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/javascript-applications.md": {
-    "mtime": 1795148615.789945,
-    "seen": 1796458974.1061018,
-    "ast_hash": "29199bca78710eb5423234a2ae3cc4c1",
+    "mtime": 1796574379.6155224,
+    "seen": 1796574665.6698406,
+    "ast_hash": "1bec820122d00be1070971c44c8ca6df",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
-    "mtime": 1795148615.7854235,
-    "seen": 1796458974.1061044,
-    "ast_hash": "a64c4f30c30092590642ce1feafc5bfc",
+    "mtime": 1796574379.6175222,
+    "seen": 1796574665.6698434,
+    "ast_hash": "258a7ebeca1dc418b5918a4f4ccc342f",
     "semantic_hash": ""
   },
   ".agents/skills/reverse-engineer-anything/references/runtime-observation.md": {
-    "mtime": 1795148615.7992892,
-    "seen": 1796458974.106108,
-    "ast_hash": "bc1e08edaf8f10765ea32fad6b4d88d9",
+    "mtime": 1796574379.6195238,
+    "seen": 1796574665.6698465,
+    "ast_hash": "d3864d3bd70c7213c7a06840160b4054",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail-audit/SKILL.md": {
-    "mtime": 1795709935.7235947,
-    "seen": 1796458974.161301,
+    "mtime": 1796574379.6249323,
+    "seen": 1796574665.7124455,
     "ast_hash": "3c74cf12a43402931cf527ba67ea352f",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail-debt/SKILL.md": {
-    "mtime": 1795709935.7256186,
-    "seen": 1796458974.161307,
+    "mtime": 1796574379.6270132,
+    "seen": 1796574665.7124493,
     "ast_hash": "264761c906ba1bda3d66c6f8580c5afd",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail-gain/SKILL.md": {
-    "mtime": 1795709935.7298474,
-    "seen": 1796458974.1613114,
+    "mtime": 1796574379.6288033,
+    "seen": 1796574665.7124522,
     "ast_hash": "9898c646647eb82bd0470c4031dc4044",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail-help/SKILL.md": {
-    "mtime": 1795709935.7372167,
-    "seen": 1796458974.1613162,
+    "mtime": 1796574379.630807,
+    "seen": 1796574665.7124548,
     "ast_hash": "1a41061b18edaf621502403232766cbc",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail-review/SKILL.md": {
-    "mtime": 1795709935.740474,
-    "seen": 1796458974.1613212,
+    "mtime": 1796574379.631817,
+    "seen": 1796574665.7124574,
     "ast_hash": "599ba68a9bd0134e902b4158a4efd271",
     "semantic_hash": ""
   },
   ".claude/skills/ponytail/SKILL.md": {
-    "mtime": 1795709935.743067,
-    "seen": 1796458974.161328,
+    "mtime": 1796574379.6343136,
+    "seen": 1796574665.7124608,
     "ast_hash": "1dfb5c89a3089b4ee76f314258b7a2b3",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/SKILL.md": {
-    "mtime": 1795148615.7752943,
-    "seen": 1796458974.163325,
-    "ast_hash": "9caa12afa6a950b4cbb61574a7a2af3f",
+    "mtime": 1796574379.6363218,
+    "seen": 1796574665.7136452,
+    "ast_hash": "e955fb0300ae0ff28033d5adaf28fbe8",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/android-applications.md": {
-    "mtime": 1795148615.79495,
-    "seen": 1796458974.1633298,
-    "ast_hash": "58a55ad3bb04c877a334548f8ffce0e2",
+    "mtime": 1796574379.6403284,
+    "seen": 1796574665.7136502,
+    "ast_hash": "3e177af6b91ee4eb7e81cc026c83067d",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
-    "mtime": 1795148615.7814214,
-    "seen": 1796458974.1633341,
-    "ast_hash": "c12b376a4c25d888d354bb26199d2225",
+    "mtime": 1796574379.6413245,
+    "seen": 1796574665.713654,
+    "ast_hash": "1faccb3e06af29a02ae0b172f35f7b90",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/desktop-build.md": {
-    "mtime": 1795148615.813313,
-    "seen": 1796458974.1633372,
-    "ast_hash": "2ce6c906625818acb529ac7391cd7c0b",
+    "mtime": 1796574379.6428423,
+    "seen": 1796574665.7136583,
+    "ast_hash": "1f5bf4953ee02564eac291bdfb781ec9",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/environments.md": {
-    "mtime": 1795148615.809312,
-    "seen": 1796458974.1633399,
-    "ast_hash": "f07930c79e4d30ba80b56d9f9bb59052",
+    "mtime": 1796574379.644841,
+    "seen": 1796574665.7136612,
+    "ast_hash": "387be1f656bae74608f18dc2f79c3c79",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/evidence-workflows.md": {
-    "mtime": 1795148615.804315,
-    "seen": 1796458974.1633432,
-    "ast_hash": "b340f386dbf965b088e80cab2235d318",
+    "mtime": 1796574379.644841,
+    "seen": 1796574665.7136638,
+    "ast_hash": "bb8d1127f4bad4bc005a6c535d552378",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/javascript-applications.md": {
-    "mtime": 1795148615.789945,
-    "seen": 1796458974.1633456,
-    "ast_hash": "29199bca78710eb5423234a2ae3cc4c1",
+    "mtime": 1796574379.646752,
+    "seen": 1796574665.713667,
+    "ast_hash": "1bec820122d00be1070971c44c8ca6df",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
-    "mtime": 1795148615.7854235,
-    "seen": 1796458974.1633484,
-    "ast_hash": "a64c4f30c30092590642ce1feafc5bfc",
+    "mtime": 1796574379.6497717,
+    "seen": 1796574665.7136695,
+    "ast_hash": "258a7ebeca1dc418b5918a4f4ccc342f",
     "semantic_hash": ""
   },
   ".claude/skills/reverse-engineer-anything/references/runtime-observation.md": {
-    "mtime": 1795148615.7992892,
-    "seen": 1796458974.1633523,
-    "ast_hash": "bc1e08edaf8f10765ea32fad6b4d88d9",
+    "mtime": 1796574379.6529655,
+    "seen": 1796574665.7136726,
+    "ast_hash": "d3864d3bd70c7213c7a06840160b4054",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail-audit/SKILL.md": {
-    "mtime": 1795709935.7235947,
-    "seen": 1796458974.225759,
+    "mtime": 1796574379.658173,
+    "seen": 1796574665.7527797,
     "ast_hash": "3c74cf12a43402931cf527ba67ea352f",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail-debt/SKILL.md": {
-    "mtime": 1795709935.7256186,
-    "seen": 1796458974.2257657,
+    "mtime": 1796574379.6616404,
+    "seen": 1796574665.7527838,
     "ast_hash": "264761c906ba1bda3d66c6f8580c5afd",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail-gain/SKILL.md": {
-    "mtime": 1795709935.7298474,
-    "seen": 1796458974.225771,
+    "mtime": 1796574379.6631603,
+    "seen": 1796574665.7527874,
     "ast_hash": "9898c646647eb82bd0470c4031dc4044",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail-help/SKILL.md": {
-    "mtime": 1795709935.7372167,
-    "seen": 1796458974.2257764,
+    "mtime": 1796574379.6651688,
+    "seen": 1796574665.7527924,
     "ast_hash": "1a41061b18edaf621502403232766cbc",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail-review/SKILL.md": {
-    "mtime": 1795709935.740474,
-    "seen": 1796458974.225782,
+    "mtime": 1796574379.6661682,
+    "seen": 1796574665.752795,
     "ast_hash": "599ba68a9bd0134e902b4158a4efd271",
     "semantic_hash": ""
   },
   ".codebuddy/skills/ponytail/SKILL.md": {
-    "mtime": 1795709935.743067,
-    "seen": 1796458974.2257876,
+    "mtime": 1796574379.6681826,
+    "seen": 1796574665.7527976,
     "ast_hash": "1dfb5c89a3089b4ee76f314258b7a2b3",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/SKILL.md": {
-    "mtime": 1795148615.7752943,
-    "seen": 1796458974.227252,
-    "ast_hash": "9caa12afa6a950b4cbb61574a7a2af3f",
+    "mtime": 1796574379.670225,
+    "seen": 1796574665.7539413,
+    "ast_hash": "e955fb0300ae0ff28033d5adaf28fbe8",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/android-applications.md": {
-    "mtime": 1795148615.79495,
-    "seen": 1796458974.227256,
-    "ast_hash": "58a55ad3bb04c877a334548f8ffce0e2",
+    "mtime": 1796574379.6753354,
+    "seen": 1796574665.7539454,
+    "ast_hash": "3e177af6b91ee4eb7e81cc026c83067d",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
-    "mtime": 1795148615.7814214,
-    "seen": 1796458974.227259,
-    "ast_hash": "c12b376a4c25d888d354bb26199d2225",
+    "mtime": 1796574379.6766434,
+    "seen": 1796574665.7539482,
+    "ast_hash": "1faccb3e06af29a02ae0b172f35f7b90",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/desktop-build.md": {
-    "mtime": 1795148615.813313,
-    "seen": 1796458974.2272615,
-    "ast_hash": "2ce6c906625818acb529ac7391cd7c0b",
+    "mtime": 1796574379.6777608,
+    "seen": 1796574665.7539515,
+    "ast_hash": "1f5bf4953ee02564eac291bdfb781ec9",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/environments.md": {
-    "mtime": 1795148615.809312,
-    "seen": 1796458974.227264,
-    "ast_hash": "f07930c79e4d30ba80b56d9f9bb59052",
+    "mtime": 1796574379.6799378,
+    "seen": 1796574665.7539544,
+    "ast_hash": "387be1f656bae74608f18dc2f79c3c79",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/evidence-workflows.md": {
-    "mtime": 1795148615.804315,
-    "seen": 1796458974.2272666,
-    "ast_hash": "b340f386dbf965b088e80cab2235d318",
+    "mtime": 1796574379.6820123,
+    "seen": 1796574665.753957,
+    "ast_hash": "bb8d1127f4bad4bc005a6c535d552378",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/javascript-applications.md": {
-    "mtime": 1795148615.789945,
-    "seen": 1796458974.2272696,
-    "ast_hash": "29199bca78710eb5423234a2ae3cc4c1",
+    "mtime": 1796574379.6831768,
+    "seen": 1796574665.7539597,
+    "ast_hash": "1bec820122d00be1070971c44c8ca6df",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
-    "mtime": 1795148615.7854235,
-    "seen": 1796458974.227273,
-    "ast_hash": "a64c4f30c30092590642ce1feafc5bfc",
+    "mtime": 1796574379.6852343,
+    "seen": 1796574665.753963,
+    "ast_hash": "258a7ebeca1dc418b5918a4f4ccc342f",
     "semantic_hash": ""
   },
   ".codebuddy/skills/reverse-engineer-anything/references/runtime-observation.md": {
-    "mtime": 1795148615.7992892,
-    "seen": 1796458974.227276,
-    "ast_hash": "bc1e08edaf8f10765ea32fad6b4d88d9",
+    "mtime": 1796574379.686529,
+    "seen": 1796574665.753966,
+    "ast_hash": "d3864d3bd70c7213c7a06840160b4054",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail-audit/SKILL.md": {
-    "mtime": 1795709935.7235947,
-    "seen": 1796458974.2292078,
+    "mtime": 1796574379.6903906,
+    "seen": 1796574665.755473,
     "ast_hash": "3c74cf12a43402931cf527ba67ea352f",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail-debt/SKILL.md": {
-    "mtime": 1795709935.7256186,
-    "seen": 1796458974.229212,
+    "mtime": 1796574379.6918974,
+    "seen": 1796574665.7554762,
     "ast_hash": "264761c906ba1bda3d66c6f8580c5afd",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail-gain/SKILL.md": {
-    "mtime": 1795709935.7298474,
-    "seen": 1796458974.2292166,
+    "mtime": 1796574379.6938627,
+    "seen": 1796574665.7554789,
     "ast_hash": "9898c646647eb82bd0470c4031dc4044",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail-help/SKILL.md": {
-    "mtime": 1795709935.7372167,
-    "seen": 1796458974.2292213,
+    "mtime": 1796574379.694548,
+    "seen": 1796574665.755482,
     "ast_hash": "1a41061b18edaf621502403232766cbc",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail-review/SKILL.md": {
-    "mtime": 1795709935.740474,
-    "seen": 1796458974.229225,
+    "mtime": 1796574379.6970544,
+    "seen": 1796574665.755486,
     "ast_hash": "599ba68a9bd0134e902b4158a4efd271",
     "semantic_hash": ""
   },
   ".codex/skills/ponytail/SKILL.md": {
-    "mtime": 1795709935.743067,
-    "seen": 1796458974.2292278,
+    "mtime": 1796574379.6990745,
+    "seen": 1796574665.7554898,
     "ast_hash": "1dfb5c89a3089b4ee76f314258b7a2b3",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/SKILL.md": {
-    "mtime": 1795148615.7752943,
-    "seen": 1796458974.2292309,
-    "ast_hash": "9caa12afa6a950b4cbb61574a7a2af3f",
+    "mtime": 1796574379.7016547,
+    "seen": 1796574665.7554934,
+    "ast_hash": "e955fb0300ae0ff28033d5adaf28fbe8",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/android-applications.md": {
-    "mtime": 1795148615.79495,
-    "seen": 1796458974.229234,
-    "ast_hash": "58a55ad3bb04c877a334548f8ffce0e2",
+    "mtime": 1796574379.7052054,
+    "seen": 1796574665.7554967,
+    "ast_hash": "3e177af6b91ee4eb7e81cc026c83067d",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
-    "mtime": 1795148615.7814214,
-    "seen": 1796458974.229237,
-    "ast_hash": "c12b376a4c25d888d354bb26199d2225",
+    "mtime": 1796574379.7067144,
+    "seen": 1796574665.7554994,
+    "ast_hash": "1faccb3e06af29a02ae0b172f35f7b90",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/desktop-build.md": {
-    "mtime": 1795148615.813313,
-    "seen": 1796458974.2292395,
-    "ast_hash": "2ce6c906625818acb529ac7391cd7c0b",
+    "mtime": 1796574379.7077265,
+    "seen": 1796574665.755502,
+    "ast_hash": "1f5bf4953ee02564eac291bdfb781ec9",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/environments.md": {
-    "mtime": 1795148615.809312,
-    "seen": 1796458974.2292426,
-    "ast_hash": "f07930c79e4d30ba80b56d9f9bb59052",
+    "mtime": 1796574379.7092378,
+    "seen": 1796574665.7555048,
+    "ast_hash": "387be1f656bae74608f18dc2f79c3c79",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/evidence-workflows.md": {
-    "mtime": 1795148615.804315,
-    "seen": 1796458974.2292457,
-    "ast_hash": "b340f386dbf965b088e80cab2235d318",
+    "mtime": 1796574379.7109828,
+    "seen": 1796574665.7555077,
+    "ast_hash": "bb8d1127f4bad4bc005a6c535d552378",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/javascript-applications.md": {
-    "mtime": 1795148615.789945,
-    "seen": 1796458974.229249,
-    "ast_hash": "29199bca78710eb5423234a2ae3cc4c1",
+    "mtime": 1796574379.7133503,
+    "seen": 1796574665.7555113,
+    "ast_hash": "1bec820122d00be1070971c44c8ca6df",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
-    "mtime": 1795148615.7854235,
-    "seen": 1796458974.2292516,
-    "ast_hash": "a64c4f30c30092590642ce1feafc5bfc",
+    "mtime": 1796574379.7153602,
+    "seen": 1796574665.7555146,
+    "ast_hash": "258a7ebeca1dc418b5918a4f4ccc342f",
     "semantic_hash": ""
   },
   ".codex/skills/reverse-engineer-anything/references/runtime-observation.md": {
-    "mtime": 1795148615.7992892,
-    "seen": 1796458974.229257,
-    "ast_hash": "bc1e08edaf8f10765ea32fad6b4d88d9",
+    "mtime": 1796574379.7163613,
+    "seen": 1796574665.7555187,
+    "ast_hash": "d3864d3bd70c7213c7a06840160b4054",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail-audit/SKILL.md": {
-    "mtime": 1795709935.7235947,
-    "seen": 1796458974.2782657,
+    "mtime": 1796574379.7183611,
+    "seen": 1796574665.7932224,
     "ast_hash": "3c74cf12a43402931cf527ba67ea352f",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail-debt/SKILL.md": {
-    "mtime": 1795709935.7256186,
-    "seen": 1796458974.2782702,
+    "mtime": 1796574379.7218752,
+    "seen": 1796574665.793226,
     "ast_hash": "264761c906ba1bda3d66c6f8580c5afd",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail-gain/SKILL.md": {
-    "mtime": 1795709935.7298474,
-    "seen": 1796458974.2782743,
+    "mtime": 1796574379.7248883,
+    "seen": 1796574665.79323,
     "ast_hash": "9898c646647eb82bd0470c4031dc4044",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail-help/SKILL.md": {
-    "mtime": 1795709935.7372167,
-    "seen": 1796458974.2782779,
+    "mtime": 1796574379.7273383,
+    "seen": 1796574665.793234,
     "ast_hash": "1a41061b18edaf621502403232766cbc",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail-review/SKILL.md": {
-    "mtime": 1795709935.740474,
-    "seen": 1796458974.2782815,
+    "mtime": 1796574379.7288473,
+    "seen": 1796574665.7932372,
     "ast_hash": "599ba68a9bd0134e902b4158a4efd271",
     "semantic_hash": ""
   },
   ".gemini/skills/ponytail/SKILL.md": {
-    "mtime": 1795709935.743067,
-    "seen": 1796458974.2782845,
+    "mtime": 1796574379.7307048,
+    "seen": 1796574665.7932403,
     "ast_hash": "1dfb5c89a3089b4ee76f314258b7a2b3",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/SKILL.md": {
-    "mtime": 1795148615.7752943,
-    "seen": 1796458974.2798948,
-    "ast_hash": "9caa12afa6a950b4cbb61574a7a2af3f",
+    "mtime": 1796574379.733307,
+    "seen": 1796574665.794363,
+    "ast_hash": "e955fb0300ae0ff28033d5adaf28fbe8",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/android-applications.md": {
-    "mtime": 1795148615.79495,
-    "seen": 1796458974.2799008,
-    "ast_hash": "58a55ad3bb04c877a334548f8ffce0e2",
+    "mtime": 1796574379.735122,
+    "seen": 1796574665.7943673,
+    "ast_hash": "3e177af6b91ee4eb7e81cc026c83067d",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
-    "mtime": 1795148615.7814214,
-    "seen": 1796458974.2799034,
-    "ast_hash": "c12b376a4c25d888d354bb26199d2225",
+    "mtime": 1796574379.7358837,
+    "seen": 1796574665.7943707,
+    "ast_hash": "1faccb3e06af29a02ae0b172f35f7b90",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/desktop-build.md": {
-    "mtime": 1795148615.813313,
-    "seen": 1796458974.2799067,
-    "ast_hash": "2ce6c906625818acb529ac7391cd7c0b",
+    "mtime": 1796574379.7398944,
+    "seen": 1796574665.7943742,
+    "ast_hash": "1f5bf4953ee02564eac291bdfb781ec9",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/environments.md": {
-    "mtime": 1795148615.809312,
-    "seen": 1796458974.2799096,
-    "ast_hash": "f07930c79e4d30ba80b56d9f9bb59052",
+    "mtime": 1796574379.741403,
+    "seen": 1796574665.7943778,
+    "ast_hash": "387be1f656bae74608f18dc2f79c3c79",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/evidence-workflows.md": {
-    "mtime": 1795148615.804315,
-    "seen": 1796458974.2799125,
-    "ast_hash": "b340f386dbf965b088e80cab2235d318",
+    "mtime": 1796574379.741959,
+    "seen": 1796574665.79438,
+    "ast_hash": "bb8d1127f4bad4bc005a6c535d552378",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/javascript-applications.md": {
-    "mtime": 1795148615.789945,
-    "seen": 1796458974.2799156,
-    "ast_hash": "29199bca78710eb5423234a2ae3cc4c1",
+    "mtime": 1796574379.74498,
+    "seen": 1796574665.794383,
+    "ast_hash": "1bec820122d00be1070971c44c8ca6df",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
-    "mtime": 1795148615.7854235,
-    "seen": 1796458974.279919,
-    "ast_hash": "a64c4f30c30092590642ce1feafc5bfc",
+    "mtime": 1796574379.7459788,
+    "seen": 1796574665.7943869,
+    "ast_hash": "258a7ebeca1dc418b5918a4f4ccc342f",
     "semantic_hash": ""
   },
   ".gemini/skills/reverse-engineer-anything/references/runtime-observation.md": {
-    "mtime": 1795148615.7992892,
-    "seen": 1796458974.279922,
-    "ast_hash": "bc1e08edaf8f10765ea32fad6b4d88d9",
+    "mtime": 1796574379.7469788,
+    "seen": 1796574665.7943904,
+    "ast_hash": "d3864d3bd70c7213c7a06840160b4054",
     "semantic_hash": ""
   },
   "scripts/generate_app_icons.ps1": {
-    "mtime": 1796465765.410956,
-    "seen": 1796465882.6893554,
-    "ast_hash": "325e1942545d8dda848bdfa61b6c02a5",
+    "mtime": 1796574380.243858,
+    "seen": 1796574665.6182072,
+    "ast_hash": "39c50e0e7f09aea4522d121778bdc0c9",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": {
-    "mtime": 1796465783.7750955,
-    "seen": 1796465882.906869,
+    "mtime": 1796574379.7520308,
+    "seen": 1796574665.802453,
     "ast_hash": "9371f7fc5f71fb9a569bc8109b93f069",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png": {
-    "mtime": 1796465783.7141812,
-    "seen": 1796465882.9068754,
+    "mtime": 1796574379.7575653,
+    "seen": 1796574665.8024592,
     "ast_hash": "301bac9ffdf4a7de16c9cbf66fef4cb6",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": {
-    "mtime": 1796465783.768686,
-    "seen": 1796465882.9068823,
+    "mtime": 1796574379.760081,
+    "seen": 1796574665.8024652,
     "ast_hash": "56e02b0ad0ee8a69447f47ec58174cfe",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
-    "mtime": 1796465783.7376578,
-    "seen": 1796465882.906889,
+    "mtime": 1796574379.7636878,
+    "seen": 1796574665.8024714,
     "ast_hash": "9dd1c9b614aa5de8cd04f2360c82232f",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
-    "mtime": 1796465783.7589436,
-    "seen": 1796465882.9069755,
+    "mtime": 1796574379.7686884,
+    "seen": 1796574665.8024766,
     "ast_hash": "3e0ac81c7471b8a9447c40d6fd619047",
     "semantic_hash": ""
   },
   "assets/images/app_icon_circle.png": {
-    "mtime": 1796465783.6342123,
-    "seen": 1796465882.9073856,
+    "mtime": 1796574379.7921984,
+    "seen": 1796574665.8028326,
     "ast_hash": "28bff1399e396b6474f01ad5d0a1707a",
     "semantic_hash": ""
   },
   "lib/services/playlist_palette_service.dart": {
-    "mtime": 1796466950.6709983,
-    "seen": 1796467296.3386316,
-    "ast_hash": "abe31fe51c46d38c96b7a1a188595c03",
+    "mtime": 1796574380.1964324,
+    "seen": 1796574665.5919278,
+    "ast_hash": "4c87674a4d5f7bd1135ef6ad0419f120",
     "semantic_hash": ""
   },
   "lib/services/build_stamp_io.dart": {
-    "mtime": 1796566856.0506313,
-    "seen": 1796572114.8078785,
-    "ast_hash": "b603333b3609a9cc58671c55e6a418ec",
+    "mtime": 1796574594.9864569,
+    "seen": 1796574665.5904317,
+    "ast_hash": "1f58b71eb559551f6c99de6381014703",
     "semantic_hash": ""
   },
   "lib/services/build_stamp_web.dart": {
-    "mtime": 1796566856.0541556,
-    "seen": 1796572114.8078842,
-    "ast_hash": "77c9e821c70b34377897a3047e56fa82",
+    "mtime": 1796574594.9884684,
+    "seen": 1796574665.5904355,
+    "ast_hash": "bbe95a62dd16b1859b982a1d1b53fb82",
     "semantic_hash": ""
   },
   "lib/widgets/equalizer_graph_card.dart": {
-    "mtime": 1796572526.5648377,
-    "seen": 1796572814.5364807,
-    "ast_hash": "babad346b51164495eabb27cfcc90995",
+    "mtime": 1796574594.9929955,
+    "seen": 1796574665.5971444,
+    "ast_hash": "3e2595ae59441f7d969d6b64ae87ccc2",
     "semantic_hash": ""
   },
   "test/equalizer_graph_card_test.dart": {
-    "mtime": 1796572577.1255813,
-    "seen": 1796572814.560817,
+    "mtime": 1796574594.9949958,
+    "seen": 1796574665.6208754,
     "ast_hash": "29d4720f75470ca31ad3ff57623f23b1",
     "semantic_hash": ""
   }
