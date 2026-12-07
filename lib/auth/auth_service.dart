@@ -382,6 +382,7 @@ class AuthService {
     );
     await LocalDatabase.instance.saveActiveSession(newUserId);
     await LocalDatabase.instance.setPersistSession(persistSession);
+    await LocalDatabase.instance.seedNewAccountPlaybackDefaults();
     await LocalDatabase.instance.claimAnonymousPlaylists(newUserId);
     final user = await LocalDatabase.instance.getUserById(newUserId);
     if (user != null) {
@@ -659,6 +660,7 @@ class AuthService {
         await LocalDatabase.instance.claimAnonymousPlaylists(fbUser.uid);
         // Keep users.role in sync with employees.user_id == users.id.
         await LocalDatabase.instance.refreshUserRoleFromEmployees(fbUser.uid);
+        await LocalDatabase.instance.seedNewAccountPlaybackDefaults();
         return;
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use' ||

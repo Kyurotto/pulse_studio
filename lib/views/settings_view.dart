@@ -49,9 +49,9 @@ class SettingsView extends StatefulWidget {
 class _SettingsViewState extends State<SettingsView> {
   // Spotify-style Settings State
   double _crossfadeSeconds = 4.0;
-  bool _gaplessPlayback = true;
+  bool _gaplessPlayback = false;
   bool _automix = true;
-  bool _normalizeVolume = true;
+  bool _normalizeVolume = false;
   bool _monoAudio = false;
   bool _autoplay = true;
 
@@ -59,8 +59,8 @@ class _SettingsViewState extends State<SettingsView> {
   // Very High / High from the Media Quality picker afterwards.
   String _streamingQuality = 'Automatic';
   String _downloadQuality = 'Automatic';
-  String _equalizerPreset = 'Bass Boost';
-  bool _equalizerEnabled = true;
+  String _equalizerPreset = 'Flat';
+  bool _equalizerEnabled = false;
   List<double> _equalizerBands = EqualizerPreset.getByName(null).bands;
 
   bool _canvasAnimation = true;

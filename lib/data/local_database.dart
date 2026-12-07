@@ -1893,6 +1893,28 @@ class LocalDatabase {
 
   Future<void> setSetting(String key, String value) => saveSetting(key, value);
 
+  /// Playback/media defaults written when a new account is created.
+  ///
+  /// Keys mirror the `*SettingKey` constants in `MusicPlayerController` and the
+  /// literals read by `SettingsView`.
+  static const Map<String, String> newAccountPlaybackDefaults = {
+    'streaming_quality': 'Automatic',
+    'download_quality': 'Automatic',
+    'gapless_playback': 'false',
+    'normalize_volume': 'false',
+    'mono_audio': 'false',
+    'equalizer_enabled': 'false',
+    'equalizer_preset': 'Flat',
+  };
+
+  /// Resets the playback/media settings to the family defaults on a fresh
+  /// account so a new user never inherits the previous account's audio setup.
+  Future<void> seedNewAccountPlaybackDefaults() async {
+    for (final entry in newAccountPlaybackDefaults.entries) {
+      await saveSetting(entry.key, entry.value);
+    }
+  }
+
   Future<String?> getSetting(String key) async {
     final db = await database;
     final results = await db.query(
