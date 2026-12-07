@@ -8240,6 +8240,15 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Stops audible playback and flushes the last position before the native
+  /// runner quits. The Flutter engine is torn down right after, so widget
+  /// `dispose()` may not run; do the user-visible cleanup here.
+  Future<void> prepareForExit() async {
+    if (_disposed) return;
+    pause();
+    await _savePlaybackState();
+  }
+
   /// True when a track has no full audio yet (still locating, silent,
   /// or a 30s preview) — these skip forward into full tracks or are targeted for full upgrade.
   /// Status FULL TRACK (song.isFullTrack == true) must NEVER be skipped or flagged as needing full track.
