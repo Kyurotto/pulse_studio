@@ -158,7 +158,7 @@ void main() {
               (brightness == Brightness.light
                       ? AppTheme.lightSurface
                       : AppTheme.surface)
-                  .withValues(alpha: 0.94);
+                  .withValues(alpha: AppTheme.glassPanelOpacity);
           expect(settingsScaffold.backgroundColor, expectedSurface);
           expect(
             tester.widget<AppBar>(find.byType(AppBar).first).backgroundColor,
@@ -870,4 +870,72 @@ void main() {
     await tester.pump();
     controller.dispose();
   });
+
+  testWidgets(
+    'Settings surfaces show the custom wallpaper on phone and desktop',
+    (WidgetTester tester) async {
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        CustomBackgroundService.instance.imageBytesNotifier.value = null;
+      });
+
+      final controller = MusicPlayerController();
+      CustomBackgroundService.instance.imageBytesNotifier.value =
+          Uint8List.fromList([0]);
+      final expectedSurface = AppTheme.surface.withValues(
+        alpha: AppTheme.glassPanelOpacity,
+      );
+
+      // Phone single-pane: page + app bar are translucent over the wallpaper.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: SettingsView(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+        expectedSurface,
+      );
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar).first).backgroundColor,
+        expectedSurface,
+      );
+
+      await tester.tap(find.text('Content and display'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).last).backgroundColor,
+        expectedSurface,
+      );
+
+      // Windows two-pane: the right content pane sits on the same surface.
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      tester.view.physicalSize = const Size(1000, 800);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: SettingsView(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Content and display'), findsWidgets);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).first).backgroundColor,
+        expectedSurface,
+      );
+
+      debugDefaultTargetPlatformOverride = null;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
 }

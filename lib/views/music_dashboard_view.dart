@@ -26,6 +26,7 @@ import '../services/custom_background_service.dart';
 import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
+import '../services/system_tray_service.dart';
 
 class MusicDashboardView extends StatefulWidget {
   final MusicPlayerController? controller;
@@ -112,6 +113,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _lastIsMuted = _controller.isMuted;
     _lastExplicitNoticeVersion = _controller.explicitBlockNoticeVersion;
     _controller.addListener(_onStateChange);
+    SystemTrayService.instance.attachController(_controller);
     _pageScrollController.addListener(_onPageScroll);
     DisplayRateService.instance.initialize();
     _authSub = AuthService.instance.authChanges.listen((_) {
@@ -475,6 +477,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _authSub?.cancel();
     _searchDebounce?.cancel();
     _searchRequestId++;
+    SystemTrayService.instance.detachController(_controller);
     _controller.removeListener(_onStateChange);
     _pageScrollController
       ..removeListener(_onPageScroll)

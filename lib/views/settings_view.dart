@@ -116,7 +116,6 @@ class _SettingsViewState extends State<SettingsView> {
   /// their preference.
   static const String _downloadNetworkOnly = 'Network';
   static const String _downloadNetworkAndData = 'Network and data';
-  static const double _customBackgroundSurfaceOpacity = 0.94;
 
   String get _downloadNetworkLabel =>
       _downloadOnMobile ? _downloadNetworkAndData : _downloadNetworkOnly;
@@ -687,22 +686,16 @@ class _SettingsViewState extends State<SettingsView> {
       (kIsWeb || AudioCapabilities.isWindows || AudioCapabilities.isMobile) &&
       CustomBackgroundService.instance.hasBackground;
 
+  /// Settings keeps the app-wide wallpaper visible behind it, matching the
+  /// dashboard chrome: a translucent surface when a background is set, the
+  /// plain page colour otherwise.
   Color _settingsPageBackgroundOf(BuildContext context) =>
       _hasReadableCustomBackground
-      ? AppTheme.glassOf(
-          context,
-          AppTheme.surfaceOf(context),
-          opacity: _customBackgroundSurfaceOpacity,
-        )
+      ? AppTheme.panelSurfaceOf(context)
       : AppTheme.pageBackgroundOf(context);
 
-  Color _settingsAppBarBackgroundOf(BuildContext context) => AppTheme.glassOf(
-    context,
-    AppTheme.surfaceOf(context),
-    opacity: _hasReadableCustomBackground
-        ? _customBackgroundSurfaceOpacity
-        : AppTheme.glassPanelOpacity,
-  );
+  Color _settingsAppBarBackgroundOf(BuildContext context) =>
+      AppTheme.panelSurfaceOf(context);
 
   bool _usesTwoPaneLayout(BuildContext context) {
     final isSupportedDevice = AudioCapabilities.isWindows || kIsWeb;

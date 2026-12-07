@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/main.dart';
+import 'package:music/controllers/music_player_controller.dart';
+import 'package:music/services/custom_background_service.dart';
 import 'package:music/widgets/sidebar_nav.dart';
 
 void main() {
@@ -151,4 +154,39 @@ void main() {
       expect(find.byTooltip('Open menu'), findsOneWidget);
     },
   );
+
+  testWidgets('Library drawer stays translucent over a custom wallpaper', (
+    WidgetTester tester,
+  ) async {
+    addTearDown(
+      () => CustomBackgroundService.instance.imageBytesNotifier.value = null,
+    );
+    CustomBackgroundService.instance.imageBytesNotifier.value =
+        Uint8List.fromList([0]);
+
+    final controller = MusicPlayerController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        home: Scaffold(
+          body: SidebarNav(controller: controller, isDrawer: true),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final root = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(SidebarNav),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    expect((root.decoration as BoxDecoration).color, Colors.transparent);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
 }

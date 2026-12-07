@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../services/custom_background_service.dart';
 import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
 import '../auth/auth_guard.dart';
@@ -240,11 +241,15 @@ class SidebarNav extends StatelessWidget {
     return Container(
       width: isDrawer ? double.infinity : 240,
       decoration: BoxDecoration(
+        // In drawer mode the dashboard's Drawer already paints the translucent
+        // panel, so stay transparent and let the wallpaper show through it.
         color: isDrawer
-            ? (AppTheme.isDark(context)
-                ? const Color(0xFF121212)
-                : AppTheme.lightSurface)
-            : AppTheme.surfaceOf(context),
+            ? (CustomBackgroundService.instance.hasBackground
+                  ? Colors.transparent
+                  : (AppTheme.isDark(context)
+                        ? const Color(0xFF121212)
+                        : AppTheme.lightSurface))
+            : AppTheme.panelSurfaceOf(context),
         border: isDrawer
             ? null
             : Border(
