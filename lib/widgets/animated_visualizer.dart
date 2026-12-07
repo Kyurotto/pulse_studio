@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../services/app_route_observer.dart';
 import '../theme/app_theme.dart';
 
 class AnimatedVisualizer extends StatefulWidget {
@@ -27,14 +28,24 @@ class AnimatedVisualizer extends StatefulWidget {
 }
 
 class _AnimatedVisualizerState extends State<AnimatedVisualizer>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver, RouteAware {
   late AnimationController _controller;
   final List<double> _randomFactors = [];
   final Random _random = Random(42);
 
+  /// False while a pushed page covers this widget, or while the app is in the
+  /// background. The controller keeps running otherwise, which burns a frame
+  /// callback per visible frame for nothing.
+  bool _routeVisible = true;
+  bool _appResumed = true;
+  PageRoute<dynamic>? _subscribedRoute;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _appResumed = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     for (int i = 0; i < widget.barCount; i++) {
       _randomFactors.add(0.3 + _random.nextDouble() * 0.7);
     }
@@ -42,10 +53,21 @@ class _AnimatedVisualizerState extends State<AnimatedVisualizer>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
+    _syncTicker();
+  }
 
-    if (widget.isPlaying && !widget.reduceAnimations) {
-      _controller.repeat();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute<dynamic> && !identical(route, _subscribedRoute)) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      appRouteObserver.subscribe(this, route);
     }
+    _syncTicker();
   }
 
   @override
@@ -53,18 +75,51 @@ class _AnimatedVisualizerState extends State<AnimatedVisualizer>
     super.didUpdateWidget(oldWidget);
     if (widget.isPlaying != oldWidget.isPlaying ||
         widget.reduceAnimations != oldWidget.reduceAnimations) {
-      if (widget.isPlaying && !widget.reduceAnimations) {
-        if (!_controller.isAnimating) {
-          _controller.repeat();
-        }
-      } else {
-        _controller.stop();
+      _syncTicker();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed != _appResumed) {
+      _appResumed = resumed;
+      _syncTicker();
+    }
+  }
+
+  @override
+  void didPushNext() {
+    _routeVisible = false;
+    _syncTicker();
+  }
+
+  @override
+  void didPopNext() {
+    _routeVisible = true;
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final shouldAnimate = widget.isPlaying &&
+        !widget.reduceAnimations &&
+        _routeVisible &&
+        _appResumed;
+    if (shouldAnimate) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
       }
+    } else if (_controller.isAnimating) {
+      _controller.stop();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+    }
     _controller.dispose();
     super.dispose();
   }

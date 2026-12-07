@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/equalizer_preset.dart';
+import '../services/audio_capabilities.dart';
 import '../theme/app_theme.dart';
 
 /// The editable equalizer card: preset dropdown, ±12 dB axis, five draggable
@@ -35,6 +36,7 @@ class EqualizerGraphCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = AppTheme.primaryOf(context);
+    final isPhone = AudioCapabilities.isMobile;
     // DropdownButton throws when its value is not one of the items, so fall
     // back to the default preset if storage ever holds an unknown name.
     final selected = EqualizerPreset.presetNames.contains(presetName)
@@ -116,16 +118,23 @@ class EqualizerGraphCard extends StatelessWidget {
               children: List.generate(EqualizerPreset.frequencyLabels.length, (
                 index,
               ) {
+                final label = Text(
+                  EqualizerPreset.frequencyLabels[index],
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: AppTheme.textSecondaryOf(context),
+                  ),
+                );
                 return Expanded(
                   child: Center(
-                    child: Text(
-                      EqualizerPreset.frequencyLabels[index],
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: AppTheme.textSecondaryOf(context),
-                      ),
-                    ),
+                    // Phones leave each band ~35dp, so scale the label down
+                    // instead of wrapping "3.6 kHz" onto a second line.
+                    child: isPhone
+                        ? FittedBox(fit: BoxFit.scaleDown, child: label)
+                        : label,
                   ),
                 );
               }),

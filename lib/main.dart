@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'data/local_database.dart';
 import 'firebase_web_options.dart';
+import 'services/app_route_observer.dart';
 import 'services/audio_capabilities.dart';
 import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
@@ -18,12 +19,14 @@ import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
 import 'services/radio_discovery_service.dart';
 import 'services/system_media_session_service.dart';
+import 'services/system_tray_service.dart';
 import 'theme/app_theme.dart';
 import 'views/auth_gate.dart';
 import 'views/music_dashboard_view.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemTrayService.instance.initialize();
   await CustomBackgroundService.instance.init();
 
   // Windows: initialize the libmpv-backed engine before the player controller
@@ -146,6 +149,7 @@ class MusicApp extends StatelessWidget {
             return MaterialApp(
               title: 'Pulse Studio',
               debugShowCheckedModeBanner: false,
+              navigatorObservers: [appRouteObserver],
               theme: lightTheme,
               darkTheme: darkTheme,
               themeMode: themeMode,
@@ -153,25 +157,51 @@ class MusicApp extends StatelessWidget {
                 if (child == null) {
                   return const SizedBox.shrink();
                 }
-                final interactiveChild = ClickFeedbackOverlay(child: child);
-                if (bgBytes == null) {
-                  return interactiveChild;
-                }
-                final isDark = Theme.of(context).brightness == Brightness.dark;
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Image.memory(
-                      bgBytes,
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                    ),
-                    ColoredBox(
-                      color: (isDark ? Colors.black : Colors.white)
-                          .withValues(alpha: 0.55),
-                    ),
-                    interactiveChild,
-                  ],
+                return ValueListenableBuilder<bool>(
+                  valueListenable: SystemTrayService.instance.windowVisible,
+                  builder: (context, windowVisible, _) {
+                    final interactiveChild =
+                        ClickFeedbackOverlay(child: child);
+                    Widget content;
+                    if (bgBytes == null) {
+                      content = interactiveChild;
+                    } else {
+                      final isDark =
+                          Theme.of(context).brightness == Brightness.dark;
+                      // Decode the background no larger than the viewport
+                      // needs. An unbounded `Image.memory` decodes the full
+                      // file resolution (and every GIF frame) into native
+                      // memory.
+                      final bgSize = MediaQuery.maybeSizeOf(context) ??
+                          const Size(1920, 1080);
+                      final bgDpr =
+                          MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+                      final bgCacheWidth =
+                          (bgSize.width * bgDpr).round().clamp(64, 2560);
+                      final bgCacheHeight =
+                          (bgSize.height * bgDpr).round().clamp(64, 2560);
+                      content = Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.memory(
+                            bgBytes,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            cacheWidth: bgCacheWidth,
+                            cacheHeight: bgCacheHeight,
+                          ),
+                          ColoredBox(
+                            color: (isDark ? Colors.black : Colors.white)
+                                .withValues(alpha: 0.55),
+                          ),
+                          interactiveChild,
+                        ],
+                      );
+                    }
+                    // While hidden to the tray, playback continues but no UI
+                    // animation needs a frame.
+                    return TickerMode(enabled: windowVisible, child: content);
+                  },
                 );
               },
               // Always go through AuthGate when enabled (local session works on every platform).

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/models/equalizer_preset.dart';
@@ -144,5 +145,29 @@ void main() {
       find.widgetWithText(OutlinedButton, 'Reset'),
     );
     expect(reset.onPressed, isNull);
+  });
+
+  testWidgets('frequency labels stay on one line at phone width', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    // Narrowest phone width Hallmark targets; each band gets ~35dp here.
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(_host());
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    for (final label in EqualizerPreset.frequencyLabels) {
+      final size = tester.getSize(find.text(label));
+      expect(
+        size.height,
+        lessThan(16),
+        reason: '"$label" wrapped onto a second line at 320dp',
+      );
+    }
   });
 }

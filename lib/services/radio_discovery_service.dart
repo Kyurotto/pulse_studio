@@ -182,7 +182,15 @@ class DailyMix {
 /// inspired by the Spotify Web Player radio feature.
 class RadioDiscoveryService {
   final http.Client _client;
-  final Map<String, RadioStation> _radioCache = {};
+
+  /// Maximum number of dynamically-discovered artist stations retained in
+  /// memory. Discovery searches are unbounded by nature, so without a cap the
+  /// cache grows for the whole session and keeps every parsed song list alive.
+  static const int radioCacheMaxEntries = 40;
+
+  /// Insertion-ordered map used as an LRU: newest access moves to the end and
+  /// the least-recently-used entry is evicted from the front.
+  final Map<String, RadioStation> _radioCache = <String, RadioStation>{};
   List<RadioStation> _cachedTrendingRadios = [];
   List<RadioStation> _cachedOpmRadios = [];
   List<RadioStation> _cachedGlobalRadios = [];
@@ -195,6 +203,28 @@ class RadioDiscoveryService {
 
   RadioDiscoveryService({http.Client? client}) : _client = client ?? http.Client();
   static final RadioDiscoveryService instance = RadioDiscoveryService();
+
+  /// Number of artist stations currently held in the discovery cache.
+  /// Exposed for tests and memory diagnostics.
+  @visibleForTesting
+  int get cachedRadioCount => _radioCache.length;
+
+  RadioStation? _readRadioCache(String key) {
+    final cached = _radioCache.remove(key);
+    if (cached != null) {
+      // Re-insert so the most recently used entry sits at the end.
+      _radioCache[key] = cached;
+    }
+    return cached;
+  }
+
+  void _writeRadioCache(String key, RadioStation station) {
+    _radioCache.remove(key);
+    _radioCache[key] = station;
+    while (_radioCache.length > radioCacheMaxEntries) {
+      _radioCache.remove(_radioCache.keys.first);
+    }
+  }
 
   /// Loads previously cached radio stations from persistent local SQLite storage.
   /// This allows Explore and Popular Radio to display immediately on app startup.
@@ -1423,8 +1453,9 @@ class RadioDiscoveryService {
     }
 
     final cacheKey = trimmed.toLowerCase();
-    if (_radioCache.containsKey(cacheKey)) {
-      return _radioCache[cacheKey]!;
+    final cachedStation = _readRadioCache(cacheKey);
+    if (cachedStation != null) {
+      return cachedStation;
     }
 
     final httpClient = client ?? _client;
@@ -1544,7 +1575,7 @@ class RadioDiscoveryService {
       updatedAt: DateTime.now(),
     );
 
-    _radioCache[cacheKey] = station;
+    _writeRadioCache(cacheKey, station);
     return station;
   }
 
