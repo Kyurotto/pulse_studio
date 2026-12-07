@@ -14,21 +14,28 @@ import 'playback_engine.dart';
 /// the idle player and ramps both volumes, which gives overlapping crossfades
 /// and a gapless-enough handoff without a silent gap.
 ///
+/// The idle player is created lazily: slot 0 exists from construction, slot 1
+/// only when a preload or handoff actually needs to overlap. While gapless and
+/// crossfade are both off, slot 1 is released again, so an app that never
+/// enables the feature never pays for a second libmpv instance. Releasing it is
+/// safe because slot 0 alone can play a queue; the next preload simply rebuilds
+/// the partner.
+///
 /// Every controller-facing stream reports the *active* player only, so the
 /// queue/UI code never sees the outgoing track's position after a handoff.
 class MediaKitPlaybackEngine extends PlaybackEngine {
   MediaKitPlaybackEngine({double initialVolume = 1.0})
     : _baseVolume = initialVolume.clamp(0.0, 1.0).toDouble() {
     mk.MediaKit.ensureInitialized();
-    for (var i = 0; i < 2; i++) {
-      _players.add(mk.Player());
-    }
-    _bindStreams();
+    _playerAt(0);
   }
 
-  final List<mk.Player> _players = <mk.Player>[];
-  final List<StreamSubscription<dynamic>> _subscriptions =
-      <StreamSubscription<dynamic>>[];
+  /// Slot 0 is the primary player; slot 1 is the lazily created partner used
+  /// for gapless/crossfade handoffs. `null` means "not allocated".
+  final List<mk.Player?> _players = <mk.Player?>[null, null];
+  final Map<mk.Player, List<StreamSubscription<dynamic>>>
+  _playerSubscriptions =
+      <mk.Player, List<StreamSubscription<dynamic>>>{};
 
   final StreamController<Duration> _positionCtrl =
       StreamController<Duration>.broadcast();
@@ -61,8 +68,27 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
   Duration _lastPosition = Duration.zero;
   DateTime? _seekedAt;
 
-  mk.Player get _activePlayer => _players[_activeIndex];
-  mk.Player get _idlePlayer => _players[1 - _activeIndex];
+  /// Every allocated player, in slot order. Used by the loops that apply
+  /// volume/DSP/dispose to both slots.
+  Iterable<mk.Player> get _existingPlayers =>
+      _players.whereType<mk.Player>();
+
+  /// Returns the player in [index], allocating and binding it on first use.
+  mk.Player _playerAt(int index) {
+    final existing = _players[index];
+    if (existing != null) return existing;
+    final player = mk.Player();
+    _players[index] = player;
+    _bindStreams(player);
+    return player;
+  }
+
+  mk.Player get _activePlayer => _playerAt(_activeIndex);
+  mk.Player get _idlePlayer => _playerAt(1 - _activeIndex);
+
+  /// The idle player only if it is currently allocated. Volume/stop housekeeping
+  /// must never allocate it, otherwise the lazy path is defeated.
+  mk.Player? get _idlePlayerOrNull => _players[1 - _activeIndex];
 
   @override
   Stream<Duration> get positionStream => _positionCtrl.stream;
@@ -111,55 +137,55 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     return const Duration(milliseconds: 180);
   }
 
-  void _bindStreams() {
-    for (final player in _players) {
-      _subscriptions.add(
-        player.stream.position.listen((position) {
-          _handlePosition(player, position);
-        }),
-      );
-      _subscriptions.add(
-        player.stream.duration.listen((value) {
-          if (_disposed || !identical(player, _activePlayer)) return;
-          if (value > Duration.zero) _durationCtrl.add(value);
-        }),
-      );
-      _subscriptions.add(
-        player.stream.playing.listen((_) => _emitStateIfActive(player)),
-      );
-      _subscriptions.add(
-        player.stream.buffering.listen((_) => _emitStateIfActive(player)),
-      );
-      _subscriptions.add(
-        player.stream.completed.listen((completed) {
-          _handleCompleted(player, completed);
-        }),
-      );
-      _subscriptions.add(
-        player.stream.error.listen((error) {
-          if (_disposed) return;
-          final msg = error.toString().toLowerCase();
-          // Non-fatal DSP filter initialization errors should never abort media playback!
-          if (msg.contains('filter') || msg.contains('af')) {
-            debugPrint(
-              '[MediaKitPlaybackEngine] Non-fatal audio filter error ignored: $error',
+  void _bindStreams(mk.Player player) {
+    final subscriptions = <StreamSubscription<dynamic>>[];
+    _playerSubscriptions[player] = subscriptions;
+    subscriptions.add(
+      player.stream.position.listen((position) {
+        _handlePosition(player, position);
+      }),
+    );
+    subscriptions.add(
+      player.stream.duration.listen((value) {
+        if (_disposed || !identical(player, _players[_activeIndex])) return;
+        if (value > Duration.zero) _durationCtrl.add(value);
+      }),
+    );
+    subscriptions.add(
+      player.stream.playing.listen((_) => _emitStateIfActive(player)),
+    );
+    subscriptions.add(
+      player.stream.buffering.listen((_) => _emitStateIfActive(player)),
+    );
+    subscriptions.add(
+      player.stream.completed.listen((completed) {
+        _handleCompleted(player, completed);
+      }),
+    );
+    subscriptions.add(
+      player.stream.error.listen((error) {
+        if (_disposed) return;
+        final msg = error.toString().toLowerCase();
+        // Non-fatal DSP filter initialization errors should never abort media playback!
+        if (msg.contains('filter') || msg.contains('af')) {
+          debugPrint(
+            '[MediaKitPlaybackEngine] Non-fatal audio filter error ignored: $error',
+          );
+          final dynamic platform = player.platform;
+          if (platform != null) {
+            unawaited(
+              platform.command(<String>['af', 'clr']).catchError((_) {}),
             );
-            final dynamic platform = player.platform;
-            if (platform != null) {
-              unawaited(
-                platform.command(<String>['af', 'clr']).catchError((_) {}),
-              );
-            }
-            return;
           }
-          _errorCtrl.addError(error);
-        }),
-      );
-    }
+          return;
+        }
+        _errorCtrl.addError(error);
+      }),
+    );
   }
 
   void _handlePosition(mk.Player player, Duration position) {
-    if (_disposed || !identical(player, _activePlayer)) return;
+    if (_disposed || !identical(player, _players[_activeIndex])) return;
     _positionCtrl.add(position);
 
     final delta = position - _lastPosition;
@@ -195,7 +221,7 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
   }
 
   void _handleCompleted(mk.Player player, bool completed) {
-    if (_disposed || !completed || !identical(player, _activePlayer)) return;
+    if (_disposed || !completed || !identical(player, _players[_activeIndex])) return;
     if (_handoff != null) return;
 
     // Position updates can miss the narrow end-of-track window, especially on
@@ -214,7 +240,7 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
   }
 
   void _emitStateIfActive(mk.Player player) {
-    if (_disposed || !identical(player, _activePlayer)) return;
+    if (_disposed || !identical(player, _players[_activeIndex])) return;
     _emitState();
   }
 
@@ -301,8 +327,10 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     try {
       await _activePlayer.setVolume(_baseVolume * 100);
     } catch (_) {}
+    final idle = _idlePlayerOrNull;
+    if (idle == null) return;
     try {
-      await _idlePlayer.setVolume(0);
+      await idle.setVolume(0);
     } catch (_) {}
   }
 
@@ -332,6 +360,33 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     _gapless = gapless;
     _crossfadeSeconds = crossfadeSeconds.clamp(0.0, 12.0).toDouble();
     if (!_gapless) cancelPreload();
+    // Nothing can hand off when both overlap modes are off, so the partner
+    // player (and its decoder) is no longer worth keeping resident.
+    if (!_gapless && _crossfadeSeconds == 0) {
+      unawaited(_releaseIdlePlayer());
+    }
+  }
+
+  /// Frees slot 1 while it is provably unused: no handoff in flight, nothing
+  /// preloaded, and it is not the audible player. A later preload recreates it.
+  Future<void> _releaseIdlePlayer() async {
+    if (_disposed || _handoff != null || _preloadedReady) return;
+    final index = 1 - _activeIndex;
+    final player = _players[index];
+    if (player == null) return;
+    _players[index] = null;
+    final subscriptions = _playerSubscriptions.remove(player);
+    if (subscriptions != null) {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+    }
+    // No explicit stop() here: cancelPreload() already asked the slot to stop,
+    // and dispose() tears the pipeline down regardless. Calling both would race.
+    try {
+      await player.dispose();
+    } catch (_) {}
+    debugPrint('[MediaKitPlaybackEngine] Released idle player (slot $index)');
   }
 
   @override
@@ -354,7 +409,9 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     _preloadedReady = false;
     final targetIndex = 1 - _activeIndex;
     _preloadTargetIndex = targetIndex;
-    final idle = _players[targetIndex];
+    // Allocates the partner slot the first time gapless/crossfade actually
+    // preload, which is where the second decoder becomes worth its memory.
+    final idle = _playerAt(targetIndex);
     try {
       await idle.setVolume(0);
       await idle.open(
@@ -382,7 +439,10 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     _preloaded = null;
     _preloadedReady = false;
     if (_handoff == null && !_disposed) {
-      unawaited(_idlePlayer.stop().catchError((_) {}));
+      final idle = _idlePlayerOrNull;
+      if (idle != null) {
+        unawaited(idle.stop().catchError((_) {}));
+      }
     }
   }
 
@@ -529,7 +589,7 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     _completionEmitted = false;
     _lastPosition = Duration.zero;
 
-    for (final player in _players) {
+    for (final player in _existingPlayers) {
       try {
         await player.stop();
       } catch (_) {}
@@ -558,7 +618,7 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
         mono: false,
       ),
     );
-    for (final player in _players) {
+    for (final player in _existingPlayers) {
       final dynamic platform = player.platform;
       if (platform == null) continue;
       try {
@@ -601,17 +661,19 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
     _preloadedReady = false;
     _queuedPreload = null;
 
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
+    for (final subscriptions in _playerSubscriptions.values) {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
     }
-    _subscriptions.clear();
+    _playerSubscriptions.clear();
 
-    for (final player in _players) {
+    for (final player in _existingPlayers) {
       try {
         await player.dispose();
       } catch (_) {}
     }
-    _players.clear();
+    _players.fillRange(0, _players.length, null);
 
     await _positionCtrl.close();
     await _durationCtrl.close();

@@ -850,11 +850,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         final isDesktop = constraints.maxWidth >= 1150;
         final isMobile = constraints.maxWidth < 750;
         final isPhone = !kIsWeb && isMobile;
-        final isAndroidLibrary =
-            !kIsWeb &&
-            defaultTargetPlatform == TargetPlatform.android &&
-            isMobile &&
-            _controller.currentNavIndex == 2;
 
         return Scaffold(
           key: _scaffoldKey,
@@ -1374,8 +1369,16 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     color: AppTheme.textPrimaryOf(context),
                   ),
                   onPressed: () async {
-                    await CustomBackgroundService.instance
+                    final applied = await CustomBackgroundService.instance
                         .pickAndSaveBackground();
+                    if (!applied && context.mounted) {
+                      final error = CustomBackgroundService.instance.lastError;
+                      if (error != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error)),
+                        );
+                      }
+                    }
                   },
                 );
               }
@@ -1388,8 +1391,16 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                 ),
                 onSelected: (value) async {
                   if (value == 'upload') {
-                    await CustomBackgroundService.instance
+                    final applied = await CustomBackgroundService.instance
                         .pickAndSaveBackground();
+                    if (!applied && context.mounted) {
+                      final error = CustomBackgroundService.instance.lastError;
+                      if (error != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error)),
+                        );
+                      }
+                    }
                   } else if (value == 'clear') {
                     await CustomBackgroundService.instance.clearBackground();
                   }
@@ -1556,24 +1567,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         ..._buildCategoryContent(isMobile),
       ],
     );
-  }
-
-  void _returnToDashboard() {
-    if (!mounted) return;
-    setState(() {
-      _selectedPlaylistId = null;
-      _showDesktopLyrics = false;
-    });
-    _searchTextController.clear();
-    _controller.setSearchQuery('');
-    _controller.setNavIndex(0);
-    if (_pageScrollController.hasClients) {
-      _pageScrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
-    }
   }
 
   List<Widget> _buildCategoryContent(bool isMobile) {

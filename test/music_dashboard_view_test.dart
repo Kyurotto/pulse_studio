@@ -229,29 +229,6 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('Header home button returns to the dashboard and clears search', (
-    tester,
-  ) async {
-    final controller = MusicPlayerController();
-    final service = _FakeRadioService();
-    controller.setNavIndex(1);
-    controller.setSearchQuery('Hev Abi');
-
-    await _pumpDashboard(tester, controller: controller, radioService: service);
-
-    expect(find.byTooltip('Back to dashboard'), findsOneWidget);
-    await tester.tap(find.byTooltip('Back to dashboard'));
-    await tester.pump();
-
-    expect(controller.currentNavIndex, 0);
-    expect(controller.searchQuery, isEmpty);
-    expect(find.text('Popular Radio'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump();
-    controller.dispose();
-  });
-
   testWidgets(
     'Windows shows Home icon to the left of the search bar and clears search',
     (tester) async {
@@ -290,6 +267,8 @@ void main() {
       await tester.pump();
       expect(controller.currentNavIndex, 0);
       expect(controller.searchQuery, isEmpty);
+      // Coming home re-renders the dashboard content, not just the tab index.
+      expect(find.text('Popular Radio'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

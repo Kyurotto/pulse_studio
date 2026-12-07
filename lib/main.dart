@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'data/local_database.dart';
 import 'firebase_web_options.dart';
+import 'services/app_route_observer.dart';
 import 'services/audio_capabilities.dart';
 import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
@@ -146,6 +147,7 @@ class MusicApp extends StatelessWidget {
             return MaterialApp(
               title: 'Pulse Studio',
               debugShowCheckedModeBanner: false,
+              navigatorObservers: [appRouteObserver],
               theme: lightTheme,
               darkTheme: darkTheme,
               themeMode: themeMode,
@@ -158,6 +160,16 @@ class MusicApp extends StatelessWidget {
                   return interactiveChild;
                 }
                 final isDark = Theme.of(context).brightness == Brightness.dark;
+                // Decode the background no larger than the viewport needs. An
+                // unbounded `Image.memory` decodes the full file resolution
+                // (and every GIF frame) into native memory.
+                final bgSize = MediaQuery.maybeSizeOf(context) ??
+                    const Size(1920, 1080);
+                final bgDpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+                final bgCacheWidth =
+                    (bgSize.width * bgDpr).round().clamp(64, 2560);
+                final bgCacheHeight =
+                    (bgSize.height * bgDpr).round().clamp(64, 2560);
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -165,6 +177,8 @@ class MusicApp extends StatelessWidget {
                       bgBytes,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
+                      cacheWidth: bgCacheWidth,
+                      cacheHeight: bgCacheHeight,
                     ),
                     ColoredBox(
                       color: (isDark ? Colors.black : Colors.white)

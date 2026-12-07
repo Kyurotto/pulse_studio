@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796574594.9837887,
-    "seen": 1796574665.5882635,
-    "ast_hash": "ca0427d6798165d7e0f86d0fb2998cce",
+    "mtime": 1796579565.741167,
+    "seen": 1796579713.9838324,
+    "ast_hash": "6cd0e7cb46661637bf36469fd3f9654a",
     "semantic_hash": ""
   },
   "lib/data/local_database.dart": {
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "lib/main.dart": {
-    "mtime": 1796574380.1841981,
-    "seen": 1796574665.589455,
-    "ast_hash": "b668a083a32cdbac4b52897e32986431",
+    "mtime": 1796578910.0754867,
+    "seen": 1796579245.7737622,
+    "ast_hash": "50f4e3f081bcc7f20d9904520ffb8c2d",
     "semantic_hash": ""
   },
   "lib/models/song_model.dart": {
@@ -234,9 +234,9 @@
     "semantic_hash": ""
   },
   "lib/views/music_dashboard_view.dart": {
-    "mtime": 1796574380.1998074,
-    "seen": 1796574665.5961494,
-    "ast_hash": "01df72ad40d39091e1e2f32abdf266da",
+    "mtime": 1796579429.9565258,
+    "seen": 1796579714.0036333,
+    "ast_hash": "5ef152556b897abfd86d64a99cf66a7d",
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
@@ -252,9 +252,9 @@
     "semantic_hash": ""
   },
   "lib/widgets/animated_visualizer.dart": {
-    "mtime": 1795173253.8971078,
-    "seen": 1795174852.5901084,
-    "ast_hash": "24b881fe9bc540277af2c5e0cc3e25db",
+    "mtime": 1796578919.9660456,
+    "seen": 1796579245.7903433,
+    "ast_hash": "49a44bb7ce836ee91389ba6194fd00f0",
     "semantic_hash": ""
   },
   "lib/widgets/bottom_player_bar.dart": {
@@ -462,9 +462,9 @@
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796574033.6213014,
-    "seen": 1796574665.6290877,
-    "ast_hash": "c5102042669e2f93eabdb7046001c67c",
+    "mtime": 1796607196.139365,
+    "seen": 1796608513.0323834,
+    "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
@@ -1434,9 +1434,9 @@
     "semantic_hash": ""
   },
   "pubspec.yaml": {
-    "mtime": 1796574380.2418482,
-    "seen": 1796574665.8017268,
-    "ast_hash": "91e56b7312b2e38bba88e9dafe9ed9f7",
+    "mtime": 1796578563.457276,
+    "seen": 1796579246.289835,
+    "ast_hash": "a97e4445c5dbb4d3d4a2982d59869090",
     "semantic_hash": ""
   },
   "web/index.html": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "lib/services/radio_discovery_service.dart": {
-    "mtime": 1795421935.1945662,
-    "seen": 1795446712.912371,
-    "ast_hash": "8c917b31b9a58ded3e8a1e9fd645ffbf",
+    "mtime": 1796578766.794142,
+    "seen": 1796579245.778645,
+    "ast_hash": "76937c8ff07c36d470d91ac9ffcb7d98",
     "semantic_hash": ""
   },
   "test/library_and_discovery_radio_test.dart": {
@@ -2088,9 +2088,9 @@
     "semantic_hash": ""
   },
   "lib/services/media_kit_playback_engine.dart": {
-    "mtime": 1796447183.8910182,
-    "seen": 1796455162.0703793,
-    "ast_hash": "9fe9e77b5c3e04e3943778618e9e4b1c",
+    "mtime": 1796606263.0860522,
+    "seen": 1796606644.469112,
+    "ast_hash": "4b08b1542f3909a4b4a08a415940af15",
     "semantic_hash": ""
   },
   "lib/services/playback_engine.dart": {
@@ -2148,9 +2148,9 @@
     "semantic_hash": ""
   },
   "test/music_dashboard_view_test.dart": {
-    "mtime": 1796447183.9616394,
-    "seen": 1796455162.1122801,
-    "ast_hash": "ebbb872fb666d2d498fd6d1b9db9222b",
+    "mtime": 1796579817.5580912,
+    "seen": 1796605922.1491747,
+    "ast_hash": "a36d0a7c3e5aa6d653ea0da27bfded10",
     "semantic_hash": ""
   },
   "test/radio_discovery_service_test.dart": {
@@ -5106,9 +5106,9 @@
     "semantic_hash": ""
   },
   "lib/services/custom_background_service.dart": {
-    "mtime": 1796298900.711704,
-    "seen": 1796301299.078223,
-    "ast_hash": "3b35837d6ba736c00bd60799e48df09d",
+    "mtime": 1796578933.3381035,
+    "seen": 1796579245.7763615,
+    "ast_hash": "0359bec54451bd50230d3229926e5dd5",
     "semantic_hash": ""
   },
   "lib/services/custom_background_storage_io.dart": {
@@ -8226,15 +8226,45 @@
     "semantic_hash": ""
   },
   "lib/widgets/equalizer_graph_card.dart": {
-    "mtime": 1796574594.9929955,
-    "seen": 1796574665.5971444,
-    "ast_hash": "3e2595ae59441f7d969d6b64ae87ccc2",
+    "mtime": 1796608377.1229136,
+    "seen": 1796608512.9711797,
+    "ast_hash": "1b2e1328cd9e94ab71989851d01365b3",
     "semantic_hash": ""
   },
   "test/equalizer_graph_card_test.dart": {
-    "mtime": 1796574594.9949958,
-    "seen": 1796574665.6208754,
-    "ast_hash": "29d4720f75470ca31ad3ff57623f23b1",
+    "mtime": 1796608387.5838149,
+    "seen": 1796608513.0137384,
+    "ast_hash": "991a5b186ceeda28e7e6f0e1970eee37",
+    "semantic_hash": ""
+  },
+  "lib/services/app_route_observer.dart": {
+    "mtime": 1796578910.0614543,
+    "seen": 1796579245.7746055,
+    "ast_hash": "db03ab19c13ceef19edb498a49bdbd11",
+    "semantic_hash": ""
+  },
+  "lib/services/background_image_processor.dart": {
+    "mtime": 1796578927.0495374,
+    "seen": 1796579245.7754748,
+    "ast_hash": "df6b38d2d50867fdcbbaf93fcd7927fd",
+    "semantic_hash": ""
+  },
+  "test/background_image_processor_test.dart": {
+    "mtime": 1796578933.3381035,
+    "seen": 1796579245.87814,
+    "ast_hash": "7cc7bc80ec57b90707d6632c6c17795e",
+    "semantic_hash": ""
+  },
+  "test/radio_cache_lru_test.dart": {
+    "mtime": 1796578613.3820257,
+    "seen": 1796579245.8907712,
+    "ast_hash": "2cd189dd12f17a0786de6f2a864d7b56",
+    "semantic_hash": ""
+  },
+  "test/session_collection_prune_test.dart": {
+    "mtime": 1796579573.683194,
+    "seen": 1796579714.0813587,
+    "ast_hash": "9c9df2179a0a0785f667a28c2d96e97a",
     "semantic_hash": ""
   }
 }

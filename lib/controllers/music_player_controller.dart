@@ -306,6 +306,82 @@ class MusicPlayerController extends ChangeNotifier {
   final Set<String> _offlineFallbackIds = {};
   final Set<String> _offlineFakeLyricsIds = {};
 
+  /// Hard ceiling for the session-scoped id collections below. They only cache
+  /// "already resolved / already tried" hints, so evicting the oldest entry at
+  /// worst repeats one enrichment or refresh attempt; nothing durable is lost.
+  @visibleForTesting
+  static const int sessionIdCollectionCap = 2000;
+
+  /// Attempt timestamps older than this can never gate a retry (the full-upgrade
+  /// backoff tops out at 5 minutes), so they are dropped instead of kept forever.
+  @visibleForTesting
+  static const Duration sessionAttemptRetention = Duration(hours: 1);
+
+  /// Drops the oldest entries of an insertion-ordered set down to the cap.
+  @visibleForTesting
+  static void trimSessionSet(Set<String> ids) {
+    if (ids.length <= sessionIdCollectionCap) return;
+    final excess = ids.length - sessionIdCollectionCap;
+    for (final id in ids.take(excess).toList(growable: false)) {
+      ids.remove(id);
+    }
+  }
+
+  /// Same as [trimSessionSet], for the insertion-ordered session maps.
+  @visibleForTesting
+  static void trimSessionMap<T>(Map<String, T> entries) {
+    if (entries.length <= sessionIdCollectionCap) return;
+    final excess = entries.length - sessionIdCollectionCap;
+    for (final key in entries.keys.take(excess).toList(growable: false)) {
+      entries.remove(key);
+    }
+  }
+
+  /// Forgets session state for tracks that left the library and queue entirely.
+  @visibleForTesting
+  static void pruneRemovedSessionIds(Set<String> ids, Set<String> liveIds) {
+    ids.removeWhere((id) => !liveIds.contains(id));
+  }
+
+  /// Drops attempt timestamps that are too old to gate another retry.
+  @visibleForTesting
+  static void pruneAgedSessionAttempts(
+    Map<String, DateTime> attempts,
+    DateTime now,
+  ) {
+    final cutoff = now.subtract(sessionAttemptRetention);
+    attempts.removeWhere((_, at) => at.isBefore(cutoff));
+  }
+
+  /// Enforces the caps and TTL after a new id or attempt is recorded.
+  void _enforceSessionCaps() {
+    trimSessionSet(_enrichedIds);
+    trimSessionSet(_ytRefreshAttemptedIds);
+    trimSessionSet(_offlineFallbackIds);
+    trimSessionMap(_fullUpgradeAttemptedAt);
+    trimSessionMap(_fullTrackAttemptCount);
+    trimSessionMap(_playbackFailureCount);
+    pruneAgedSessionAttempts(_fullUpgradeAttemptedAt, DateTime.now());
+  }
+
+  /// Drops session state for songs removed from the library or queue, then
+  /// re-applies the caps/TTL. Retry logic only reads these for live tracks, so
+  /// a removed track never needs its entry again.
+  void _pruneSessionCollections() {
+    final liveIds = <String>{
+      for (final s in _allSongs) s.id,
+      for (final s in _queue) s.id,
+    };
+    pruneRemovedSessionIds(_enrichedIds, liveIds);
+    pruneRemovedSessionIds(_ytRefreshAttemptedIds, liveIds);
+    pruneRemovedSessionIds(_offlineFallbackIds, liveIds);
+    _fullUpgradeAttemptedAt.removeWhere((id, _) => !liveIds.contains(id));
+    _fullTrackAttemptCount.removeWhere((id, _) => !liveIds.contains(id));
+    _playbackFailureCount.removeWhere((id, _) => !liveIds.contains(id));
+    pruneAgedSessionAttempts(_fullUpgradeAttemptedAt, DateTime.now());
+    _enforceSessionCaps();
+  }
+
   /// Last time the position stream emitted a non-zero position. Used by the
   /// stall watchdog to detect a remote URL stuck in buffering (muted + frozen
   /// slider/lyrics) and fall back to a local file instead of hanging forever.
@@ -2900,6 +2976,7 @@ class MusicPlayerController extends ChangeNotifier {
     _queue.removeWhere(
       (s) => !sampleSongIds.contains(s.id) && !remainingSongIds.contains(s.id),
     );
+    _pruneSessionCollections();
 
     if (currentSong != null &&
         !sampleSongIds.contains(currentSong!.id) &&
@@ -2951,6 +3028,7 @@ class MusicPlayerController extends ChangeNotifier {
       _allSongs.removeWhere((s) => s.id == songId);
       _markSongsChanged();
       _queue.removeWhere((s) => s.id == songId);
+      _pruneSessionCollections();
     }
 
     if (currentSong?.id == songId &&
@@ -2984,6 +3062,7 @@ class MusicPlayerController extends ChangeNotifier {
     _allSongs.removeWhere((s) => s.id == songId);
     _markSongsChanged();
     _queue.removeWhere((s) => s.id == songId);
+    _pruneSessionCollections();
 
     if (currentSong?.id == songId) {
       pause();
@@ -4147,6 +4226,7 @@ class MusicPlayerController extends ChangeNotifier {
   bool _registerPlaybackFailure(Song song) {
     final failures = (_playbackFailureCount[song.id] ?? 0) + 1;
     _playbackFailureCount[song.id] = failures;
+    _enforceSessionCaps();
     return failures >= _maxPlaybackLoadFailures;
   }
 
@@ -4441,6 +4521,7 @@ class MusicPlayerController extends ChangeNotifier {
       );
       if (enrichment.hasAudio || enrichment.hasLyrics) {
         _enrichedIds.add(song.id);
+        _enforceSessionCaps();
       }
       _applyEnrichment(song, enrichment);
       // SoundCloud's only full-length stream is an HLS playlist; turn it into
@@ -7723,6 +7804,7 @@ class MusicPlayerController extends ChangeNotifier {
       );
       if (enrichment.hasAudio || enrichment.hasLyrics) {
         _enrichedIds.add(song.id);
+        _enforceSessionCaps();
       }
       final changed = _applyEnrichment(song, enrichment);
       song.isEnrichingLyrics = false;
@@ -9632,6 +9714,7 @@ class MusicPlayerController extends ChangeNotifier {
     final online = await _isDeviceOnline();
     if (online && !_ytRefreshAttemptedIds.contains(song.id)) {
       _ytRefreshAttemptedIds.add(song.id);
+      _enforceSessionCaps();
       try {
         final failedUrl = song.audioUrl;
         final failedVideoId = song.youtubeVideoId;
