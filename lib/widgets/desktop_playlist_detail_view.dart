@@ -930,6 +930,7 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
               song: song,
               isCurrent: isCurrent,
               isPlaying: isCurrentPlaying,
+              locatingExhausted: widget.controller.isLocatingExhausted(song.id),
               onTap: () {
                 widget.controller.playSongList(songs, startIndex: index);
                 widget.onSongTap?.call(song);
@@ -948,6 +949,7 @@ class _DesktopTrackRow extends StatefulWidget {
   final Song song;
   final bool isCurrent;
   final bool isPlaying;
+  final bool locatingExhausted;
   final VoidCallback onTap;
   final ValueChanged<Song>? onAddToPlaylist;
 
@@ -956,6 +958,7 @@ class _DesktopTrackRow extends StatefulWidget {
     required this.song,
     required this.isCurrent,
     required this.isPlaying,
+    required this.locatingExhausted,
     required this.onTap,
     this.onAddToPlaylist,
   });
@@ -966,6 +969,99 @@ class _DesktopTrackRow extends StatefulWidget {
 
 class _DesktopTrackRowState extends State<_DesktopTrackRow> {
   bool _isHovered = false;
+
+  bool _hasBadge(Song song) =>
+      !song.hasAudio || song.isFullTrack || song.isPreview;
+
+  Widget _buildTrackBadge(Song song) {
+    if (!song.hasAudio) {
+      // Background retries keep running; once several full-track lookups have
+      // failed, stop claiming to be "locating" forever.
+      final exhausted = widget.locatingExhausted;
+      final color = exhausted
+          ? AppTheme.textMutedOf(context)
+          : AppTheme.accentPink;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: color.withValues(alpha: 0.4), width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!exhausted)
+              const SizedBox(
+                width: 7,
+                height: 7,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.5,
+                  color: AppTheme.accentPink,
+                ),
+              ),
+            if (!exhausted) const SizedBox(width: 4),
+            Text(
+              exhausted ? 'NOT FOUND' : 'LOCATING AUDIO',
+              style: TextStyle(
+                fontSize: 8.5,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.4,
+                color: color,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (song.isFullTrack) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: AppTheme.accentGreen.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(
+            color: AppTheme.accentGreen.withValues(alpha: 0.5),
+            width: 1,
+          ),
+        ),
+        child: const Text(
+          'FULL TRACK',
+          style: TextStyle(
+            fontSize: 8.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
+            color: AppTheme.accentGreen,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: Colors.amber.withValues(alpha: 0.5), width: 1),
+      ),
+      child: const Text(
+        'PREVIEW',
+        style: TextStyle(
+          fontSize: 8.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.4,
+          color: Colors.amber,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1067,6 +1163,23 @@ class _DesktopTrackRowState extends State<_DesktopTrackRow> {
                                   color: Colors.black,
                                   fontSize: 8.5,
                                   fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          if (_hasBadge(widget.song)) ...[
+                            Flexible(
+                              flex: 0,
+                              child: ExcludeSemantics(
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 88),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: _buildTrackBadge(widget.song),
+                                  ),
                                 ),
                               ),
                             ),

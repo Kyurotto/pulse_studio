@@ -54,7 +54,7 @@ class MediaKitPlaybackEngine extends PlaybackEngine {
 
   DspSettings? _pendingDsp;
   bool _pushingDsp = false;
-  bool _gapless = true;
+  bool _gapless = false;
   double _crossfadeSeconds = 0;
 
   EnginePreload? _preloaded;

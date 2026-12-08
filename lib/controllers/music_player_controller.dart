@@ -429,9 +429,9 @@ class MusicPlayerController extends ChangeNotifier {
   static const String _equalizerBandsSetting = 'equalizer_custom_bands';
   static const String _equalizerEnabledSetting = 'equalizer_enabled';
 
-  String _equalizerPreset = 'Bass Boost';
+  String _equalizerPreset = 'Flat';
   List<double> _customEqualizerBands = const [0, 0, 0, 0, 0];
-  bool _equalizerEnabled = true;
+  bool _equalizerEnabled = false;
 
   String get equalizerPreset => _equalizerPreset;
 
@@ -688,9 +688,9 @@ class MusicPlayerController extends ChangeNotifier {
   static const int dataSaverBitrateKbps = 96;
 
   bool _autoLyrics = false;
-  bool _gaplessPlayback = true;
+  bool _gaplessPlayback = false;
   bool _automix = true;
-  bool _normalizeVolume = true;
+  bool _normalizeVolume = false;
   bool _monoAudio = false;
   bool _autoplay = true;
   bool _dataSaverMode = false;
@@ -967,9 +967,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// Reads the playback settings from the shared settings map. Missing keys
   /// keep the documented defaults (matching the Settings screen).
   void _loadPlaybackSettings(Map<String, String> settings) {
-    _gaplessPlayback = settings[gaplessPlaybackSettingKey] != 'false';
+    _gaplessPlayback = settings[gaplessPlaybackSettingKey] == 'true';
     _automix = settings[automixSettingKey] != 'false';
-    _normalizeVolume = settings[normalizeVolumeSettingKey] != 'false';
+    _normalizeVolume = settings[normalizeVolumeSettingKey] == 'true';
     _monoAudio = settings[monoAudioSettingKey] == 'true';
     _autoplay = settings[autoplaySettingKey] != 'false';
     _autoLyrics = settings[autoLyricsSettingKey] == 'true';
