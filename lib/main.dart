@@ -101,12 +101,23 @@ Future<void> main() async {
         );
       }
       await Firebase.initializeApp(options: options);
-    } else if (Platform.isAndroid ||
-        Platform.isIOS ||
-        Platform.isWindows ||
+    } else if (Platform.isAndroid || Platform.isIOS) {
+      await Firebase.initializeApp();
+    } else if (Platform.isWindows ||
         Platform.isLinux ||
         Platform.isMacOS) {
-      await Firebase.initializeApp();
+      // Desktop has no google-services.json / plist, so options must be given
+      // explicitly. Reuse the embedded web config; without this, Windows
+      // Firebase stays uninitialized and playlist sync silently stays local.
+      final options = firebaseWebOptionsFromEnvironment();
+      if (options == null) {
+        throw FirebaseException(
+          plugin: 'firebase_core',
+          code: 'desktop-config-missing',
+          message: 'Firebase desktop options are not configured.',
+        );
+      }
+      await Firebase.initializeApp(options: options);
     }
   } catch (e) {
     debugPrint('[MusicApp] Firebase not configured, using local auth: $e');

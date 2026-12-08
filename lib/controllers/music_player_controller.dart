@@ -17,11 +17,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import '../auth/auth_service.dart';
 import '../data/local_database.dart';
+import '../models/cloud_sync_outcome.dart';
 import '../models/equalizer_preset.dart';
 import '../models/song_model.dart';
 import '../services/audio_capabilities.dart';
 import '../services/audio_equalizer_service.dart';
 import '../services/app_volume_service.dart';
+import '../services/cloud_playlist_sync_service.dart';
 import '../services/media_kit_playback_engine.dart';
 import '../services/playback_engine.dart';
 import '../services/playlist_persistence_service.dart';
@@ -41,10 +43,15 @@ class SpotifyPlaylistImportResult {
   final int addedCount;
   final int reusedLocalCount;
 
+  /// Outcome of the cross-device Firestore copy; null when the import was
+  /// created on the synchronous path which does not await the cloud write.
+  final CloudSyncOutcome? cloudOutcome;
+
   const SpotifyPlaylistImportResult({
     required this.playlistId,
     required this.addedCount,
     required this.reusedLocalCount,
+    this.cloudOutcome,
   });
 }
 
@@ -2074,10 +2081,16 @@ class MusicPlayerController extends ChangeNotifier {
       imageUrl: imageUrl,
     );
     final playlist = playlistById(result.playlistId);
+    CloudSyncOutcome? cloudOutcome;
     if (playlist != null) {
-      await _persistPlaylistToDb(playlist, spotifyUrl);
+      cloudOutcome = await _persistPlaylistToDb(playlist, spotifyUrl);
     }
-    return result;
+    return SpotifyPlaylistImportResult(
+      playlistId: result.playlistId,
+      addedCount: result.addedCount,
+      reusedLocalCount: result.reusedLocalCount,
+      cloudOutcome: cloudOutcome,
+    );
   }
 
   /// Fast imports an entire RadioStation into the user's Library playlists.
@@ -2165,7 +2178,7 @@ class MusicPlayerController extends ChangeNotifier {
     return playlist;
   }
 
-  Future<void> _persistPlaylistToDb(
+  Future<CloudSyncOutcome?> _persistPlaylistToDb(
     MusicPlaylist playlist,
     String? spotifyUrl,
   ) async {
@@ -2177,7 +2190,7 @@ class MusicPlayerController extends ChangeNotifier {
       final rawUserId = AuthService.instance.currentUserId;
       final currentUserId = rawUserId.isEmpty ? 'default_user' : rawUserId;
 
-      await PlaylistPersistenceService.instance.persistPlaylist(
+      return await PlaylistPersistenceService.instance.persistPlaylist(
         playlist: playlist,
         songs: playlistSongs,
         spotifyUrl: spotifyUrl,
@@ -2185,6 +2198,7 @@ class MusicPlayerController extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('[MusicPlayerController] _persistPlaylistToDb skipped: $e');
+      return null;
     }
   }
 
@@ -2226,6 +2240,18 @@ class MusicPlayerController extends ChangeNotifier {
     _isLoadingPlaylists = true;
     try {
       final uid = userId ?? AuthService.instance.currentUserId;
+
+      // Pull this Firebase account's playlists from Firestore (and push any
+      // offline-created ones) before reading SQLite, so a playlist imported on
+      // another device is visible here. Local-only accounts are a cheap no-op.
+      if (uid.isNotEmpty && !LocalDatabase.guestUserIds.contains(uid)) {
+        try {
+          await CloudPlaylistSyncService.instance.restoreForUser(uid);
+        } catch (e) {
+          debugPrint('[MusicPlayerController] cloud restore skipped: $e');
+        }
+      }
+
       if (_loadedUserId != null && _loadedUserId != uid) {
         _playlists.clear();
       }

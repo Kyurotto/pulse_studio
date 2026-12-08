@@ -54,4 +54,39 @@ class SavedCredentialStore {
     if (email.trim().isEmpty) return;
     await _storage.delete(key: _keyFor(email));
   }
+
+  /// Google refresh token used to re-attach this desktop account to Firebase
+  /// on the next launch (the desktop SDK keeps no auth session on disk).
+  Future<void> saveGoogleRefreshToken(String email, String token) async {
+    if (email.trim().isEmpty || token.isEmpty) return;
+    await _storage.write(key: _refreshKeyFor(email), value: token);
+  }
+
+  Future<String?> readGoogleRefreshToken(String email) async {
+    if (email.trim().isEmpty) return null;
+    try {
+      final value = await _storage.read(key: _refreshKeyFor(email));
+      return (value == null || value.isEmpty) ? null : value;
+    } catch (error) {
+      debugPrint('[SavedCredentialStore] Could not read refresh token: $error');
+      return null;
+    }
+  }
+
+  Future<void> deleteGoogleRefreshToken(String email) async {
+    if (email.trim().isEmpty) return;
+    try {
+      await _storage.delete(key: _refreshKeyFor(email));
+    } catch (error) {
+      debugPrint(
+        '[SavedCredentialStore] Could not delete refresh token: $error',
+      );
+    }
+  }
+
+  String _refreshKeyFor(String email) {
+    final cleanEmail = email.trim().toLowerCase();
+    final digest = sha256.convert(utf8.encode(cleanEmail));
+    return 'pulse_google_refresh_$digest';
+  }
 }

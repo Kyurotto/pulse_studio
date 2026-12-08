@@ -1,0 +1,166 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+
+import '../data/local_database.dart';
+import '../models/cloud_sync_outcome.dart';
+import '../auth/auth_service.dart';
+
+/// Cross-device playlist sync for Firebase-backed accounts.
+///
+/// SQLite stays the local/offline store; this service mirrors imported
+/// playlists to `users/{uid}/imported_playlists` and pulls them back after
+/// sign-in or startup. Local-only accounts are never touched here.
+class CloudPlaylistSyncService {
+  CloudPlaylistSyncService._();
+
+  static final CloudPlaylistSyncService instance =
+      CloudPlaylistSyncService._();
+
+  bool get _available {
+    try {
+      return Firebase.apps.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Pulls the signed-in user's cloud playlists into SQLite, then pushes any
+  /// local playlist that is missing from (or newer than) the cloud copy.
+  ///
+  /// [localUserId] keys the SQLite rows (it may be a device-local account id on
+  /// Windows); the Firestore tree is always keyed by the live Firebase UID so
+  /// desktop and mobile share one cloud copy.
+  ///
+  /// Safe to call repeatedly. Returns [CloudSyncOutcome.localOnly] when there
+  /// is no Firebase session, so a local-only account is a cheap no-op.
+  Future<CloudSyncOutcome> restoreForUser(
+    String localUserId, {
+    bool pushLocal = true,
+  }) async {
+    if (localUserId.isEmpty || !_available) {
+      return const CloudSyncOutcome.localOnly();
+    }
+
+    FirebaseAuth auth;
+    FirebaseFirestore firestore;
+    try {
+      auth = FirebaseAuth.instance;
+      firestore = FirebaseFirestore.instance;
+    } catch (_) {
+      return const CloudSyncOutcome.localOnly();
+    }
+
+    var user = auth.currentUser;
+    if (user == null) {
+      // On desktop the Firebase session is rebuilt at startup from a stored
+      // Google refresh token (the SDK persists nothing itself), so wait for
+      // that attempt instead of silently treating the account as local-only.
+      try {
+        await AuthService.instance
+            .ensureDesktopSession()
+            .timeout(const Duration(seconds: 8));
+      } catch (_) {}
+      user = auth.currentUser;
+    }
+    if (user == null) return const CloudSyncOutcome.localOnly();
+
+    final collection = firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('imported_playlists');
+
+    try {
+      final snapshot = await collection.get();
+      final remoteIds = <String>{};
+      final remoteUpdated = <String, int>{};
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        remoteIds.add(doc.id);
+        remoteUpdated[doc.id] = _millis(data['updated_at']);
+        try {
+          await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+            id: doc.id,
+            userId: localUserId,
+            title: (data['title'] as String?)?.trim().isNotEmpty == true
+                ? data['title'] as String
+                : doc.id,
+            subtitle: data['subtitle'] as String?,
+            spotifyUrl: data['spotify_url'] as String?,
+            imageUrl: data['image_url'] as String?,
+            gradientColors: _intList(data['gradient_colors']),
+            updatedAtMillis: _millis(data['updated_at']),
+            createdAtMillis: _millis(data['created_at']),
+            isDeleted: data['is_deleted'] == true,
+            songs: _songs(data['tracks']),
+          );
+        } catch (e) {
+          debugPrint('[CloudPlaylistSync] merge ${doc.id} failed: $e');
+        }
+      }
+
+      if (pushLocal) {
+        final metas = await LocalDatabase.instance.getImportedPlaylistSyncMeta(
+          localUserId,
+        );
+        for (final meta in metas) {
+          final id = meta['id'] as String?;
+          if (id == null || id.isEmpty) continue;
+          if ((meta['is_deleted'] as int? ?? 0) == 1) continue;
+          final localUpdated = meta['updated_at'] as int? ?? 0;
+          final missing = !remoteIds.contains(id);
+          final newer = localUpdated > (remoteUpdated[id] ?? 0);
+          if (missing || newer) {
+            try {
+              await LocalDatabase.instance.resyncImportedPlaylistToCloud(
+                id: id,
+                userId: localUserId,
+              );
+            } catch (e) {
+              debugPrint('[CloudPlaylistSync] push $id failed: $e');
+            }
+          }
+        }
+      }
+
+      return const CloudSyncOutcome.synced();
+    } catch (e) {
+      debugPrint('[CloudPlaylistSync] restore failed: $e');
+      return CloudSyncOutcome.pending(e);
+    }
+  }
+
+  static int _millis(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is Timestamp) return value.millisecondsSinceEpoch;
+    return 0;
+  }
+
+  static List<int>? _intList(Object? value) {
+    if (value is List) {
+      final out = <int>[];
+      for (final item in value) {
+        if (item is int) {
+          out.add(item);
+        } else if (item is num) {
+          out.add(item.toInt());
+        }
+      }
+      return out.isEmpty ? null : out;
+    }
+    return null;
+  }
+
+  static List<Map<String, dynamic>> _songs(Object? tracks) {
+    if (tracks is! List) return const [];
+    return tracks
+        .whereType<Map>()
+        .map((raw) => Map<String, dynamic>.from(raw))
+        .toList();
+  }
+}

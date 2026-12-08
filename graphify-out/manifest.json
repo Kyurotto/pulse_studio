@@ -150,27 +150,27 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1796644583.5524516,
-    "seen": 1796658210.8867548,
-    "ast_hash": "376999c4ac484b8892b98beaaa0ddcea",
+    "mtime": 1796693799.7255888,
+    "seen": 1796693899.003402,
+    "ast_hash": "0b01cb2e802241778d0ffa6bb3d78ddb",
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796647421.1608062,
-    "seen": 1796658210.8881283,
-    "ast_hash": "b2315ec271db168739211a8992b9b07e",
+    "mtime": 1796660592.5456336,
+    "seen": 1796689653.9515612,
+    "ast_hash": "ead46a4ebd5165ee95b7858198e531be",
     "semantic_hash": ""
   },
   "lib/data/local_database.dart": {
-    "mtime": 1796644586.6726856,
-    "seen": 1796658210.8881345,
-    "ast_hash": "80d3206458cb7de5855e19468aacfc8d",
+    "mtime": 1796692447.0439894,
+    "seen": 1796692745.4696245,
+    "ast_hash": "7a3651c2af6f5aefcf7620016724aa16",
     "semantic_hash": ""
   },
   "lib/main.dart": {
-    "mtime": 1796647430.5973258,
-    "seen": 1796658210.8896134,
-    "ast_hash": "c2a3e81ad7be103a7964e8571bc0c09c",
+    "mtime": 1796692336.3875291,
+    "seen": 1796692745.4704528,
+    "ast_hash": "7ec7ef2be36c41238363d9718c20fcf7",
     "semantic_hash": ""
   },
   "lib/models/song_model.dart": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "lib/views/settings_view.dart": {
-    "mtime": 1796647421.1825652,
-    "seen": 1796658210.902117,
-    "ast_hash": "103c0f95764b2908f248f170d20de6c2",
+    "mtime": 1796659019.817105,
+    "seen": 1796689653.9611766,
+    "ast_hash": "4321e53f6a1394d7f1b5bcfa48d8a381",
     "semantic_hash": ""
   },
   "lib/widgets/album_card.dart": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "lib/widgets/spotify_import_dialog.dart": {
-    "mtime": 1796447183.9476283,
-    "seen": 1796455162.0791276,
-    "ast_hash": "d3aa6986c470617c2f2cc5cda87f6ab1",
+    "mtime": 1796660613.9808123,
+    "seen": 1796689653.9650102,
+    "ast_hash": "6df817ce37054bba10fe33fc6f414a8e",
     "semantic_hash": ""
   },
   "lib/widgets/spotify_lyrics_sheet.dart": {
@@ -462,21 +462,21 @@
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796658046.0506535,
-    "seen": 1796658210.9464157,
+    "mtime": 1796699979.0159583,
+    "seen": 1796703359.0673065,
     "ast_hash": "fe74881a0add928bfe17b35a47f7fb24",
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.h": {
-    "mtime": 1789806544.0718045,
-    "seen": 1792830995.6329315,
+    "mtime": 1796694739.8222804,
+    "seen": 1796699930.7531767,
     "ast_hash": "0ea33875f9f8e118f9c2ded03e2e2835",
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "windows/runner/flutter_window.cpp": {
-    "mtime": 1796647421.1989565,
-    "seen": 1796658210.948031,
-    "ast_hash": "3f98fe32011148ea9f071b75f2437899",
+    "mtime": 1796695119.9972384,
+    "seen": 1796699930.7539625,
+    "ast_hash": "5cf7e6f7de51551a6fac1f6838f9ec30",
     "semantic_hash": ""
   },
   "windows/runner/flutter_window.h": {
@@ -1446,9 +1446,9 @@
     "semantic_hash": ""
   },
   "windows/CMakeLists.txt": {
-    "mtime": 1795173253.996228,
-    "seen": 1795174852.6429167,
-    "ast_hash": "5e032820a874a496f5d760a25573d242",
+    "mtime": 1796699806.2285,
+    "seen": 1796699930.9912467,
+    "ast_hash": "40c7d42ca3033d3a7b2e3924879733eb",
     "semantic_hash": ""
   },
   "windows/flutter/CMakeLists.txt": {
@@ -1746,9 +1746,9 @@
     "semantic_hash": ""
   },
   "lib/services/playlist_persistence_service.dart": {
-    "mtime": 1794639007.3576362,
-    "seen": 1794639502.503502,
-    "ast_hash": "6511ee56d9db510505cd028b09861340",
+    "mtime": 1796660559.2345858,
+    "seen": 1796689653.9562614,
+    "ast_hash": "38337dc6e605f19633ec51615640512a",
     "semantic_hash": ""
   },
   "test/full_track_skip_and_persistence_test.dart": {
@@ -1986,9 +1986,9 @@
     "semantic_hash": ""
   },
   "lib/auth/saved_credential_store.dart": {
-    "mtime": 1796040868.8615656,
-    "seen": 1796134527.7609723,
-    "ast_hash": "b5165c4c6d1409c98c01e2145205ffcd",
+    "mtime": 1796693627.5396855,
+    "seen": 1796693899.0035977,
+    "ast_hash": "c634adf840f7092b26d99e5e08994a6a",
     "semantic_hash": ""
   },
   "test/auth_gate_saved_account_test.dart": {
@@ -2088,9 +2088,9 @@
     "semantic_hash": ""
   },
   "lib/services/media_kit_playback_engine.dart": {
-    "mtime": 1796645334.5785537,
-    "seen": 1796658210.8938673,
-    "ast_hash": "4b08b1542f3909a4b4a08a415940af15",
+    "mtime": 1796659019.817105,
+    "seen": 1796689653.9559145,
+    "ast_hash": "82d4583cabc8d977c7e07f11148c8934",
     "semantic_hash": ""
   },
   "lib/services/playback_engine.dart": {
@@ -3030,15 +3030,15 @@
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_io.dart": {
-    "mtime": 1796040868.8585246,
-    "seen": 1796134527.7606356,
-    "ast_hash": "6ab0f70e2ccdc4dffc9ae3f79ba09057",
+    "mtime": 1796694077.249333,
+    "seen": 1796699930.700144,
+    "ast_hash": "a2192cbfd0144be4621bded6500f0c97",
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_stub.dart": {
-    "mtime": 1796040868.8595264,
-    "seen": 1796134527.7606423,
-    "ast_hash": "7ddec5cb1727d757ca25a9c94793070f",
+    "mtime": 1796693620.5438962,
+    "seen": 1796693899.0034103,
+    "ast_hash": "58e21ee1363109ae7a73fb28f8aa668f",
     "semantic_hash": ""
   },
   "test/google_desktop_sign_in_test.dart": {
@@ -9585,6 +9585,42 @@
     "mtime": 1796647420.8143268,
     "seen": 1796658211.161759,
     "ast_hash": "4779f8ad302221aa7c45069153d562f6",
+    "semantic_hash": ""
+  },
+  "firebase.json": {
+    "mtime": 1796660628.4478128,
+    "seen": 1796689653.9495237,
+    "ast_hash": "83953a06797c91ef872f5d257c91e089",
+    "semantic_hash": ""
+  },
+  "lib/models/cloud_sync_outcome.dart": {
+    "mtime": 1796660464.3669195,
+    "seen": 1796689653.9527056,
+    "ast_hash": "3b251a52f28f9b97980bf6d0ee588e11",
+    "semantic_hash": ""
+  },
+  "lib/services/cloud_playlist_sync_service.dart": {
+    "mtime": 1796693805.2580912,
+    "seen": 1796693899.0071864,
+    "ast_hash": "2f16e907fe02fdba1473a254a1e52310",
+    "semantic_hash": ""
+  },
+  "test/firestore/rules.test.js": {
+    "mtime": 1796660638.2150867,
+    "seen": 1796689653.990557,
+    "ast_hash": "6a2903fed321ab4d1bed3ba388297088",
+    "semantic_hash": ""
+  },
+  "test/imported_playlist_cloud_restore_test.dart": {
+    "mtime": 1796694279.800015,
+    "seen": 1796699930.7440538,
+    "ast_hash": "1f3905e36d57f2f3d095e96eaf760576",
+    "semantic_hash": ""
+  },
+  "docs/playlist-sync-plan.md": {
+    "mtime": 1796699869.1077318,
+    "seen": 1796699930.9870772,
+    "ast_hash": "81559dfca9b4bf3bbf3bb1af3e74005b",
     "semantic_hash": ""
   }
 }
