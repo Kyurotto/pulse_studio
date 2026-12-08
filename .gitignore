@@ -54,6 +54,9 @@ package.json
 /android/app/release
 # Added by code-review-graph
 .code-review-graph/
+!.code-review-graph/
+.code-review-graph/*
+!.code-review-graph/FIRESTORE_SAFETY.md
 *.db
 *.db-journal
 *.db-wal

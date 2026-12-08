@@ -52,3 +52,7 @@ Rules:
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
 
 For unfamiliar features, don't write from scratch--first search Github for open-source projects, compare approaches, then get started
+
+## Firestore safety
+
+For Firestore-related work, follow [docs/FIRESTORE_SAFETY.md](docs/FIRESTORE_SAFETY.md). Do not touch production data during development or verification; use the emulator and preserve the existing account-scoped contract.
