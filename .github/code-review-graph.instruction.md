@@ -44,3 +44,7 @@ cover what you need.
 2. Use `detect_changes_tool` for code review.
 3. Use `get_affected_flows_tool` to understand impact.
 4. Use `query_graph_tool` pattern="tests_for" to check coverage.
+
+## Firestore safety
+
+For Firestore-related reviews, apply [../docs/FIRESTORE_SAFETY.md](../docs/FIRESTORE_SAFETY.md). Trace shared readers/writers, UID ownership, platform wiring, and emulator coverage.

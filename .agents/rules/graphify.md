@@ -12,3 +12,7 @@ Rules:
 - If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context
 - After modifying code files in this session, run `graphify update .` to keep the graph current (AST-only, no API cost)
+
+## Firestore safety
+
+For Firestore-related work, follow [../../docs/FIRESTORE_SAFETY.md](../../docs/FIRESTORE_SAFETY.md), including its emulator-only validation and platform-scope rules.

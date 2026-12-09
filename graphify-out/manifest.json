@@ -150,26 +150,26 @@
     "semantic_hash": "0c3e86af131f6a9e547c80b5ed058914"
   },
   "lib/auth/auth_service.dart": {
-    "mtime": 1796703518.0538695,
-    "seen": 1796797007.5199678,
+    "mtime": 1796800954.7082884,
+    "seen": 1796801280.4246614,
     "ast_hash": "0b01cb2e802241778d0ffa6bb3d78ddb",
     "semantic_hash": ""
   },
   "lib/controllers/music_player_controller.dart": {
-    "mtime": 1796787368.48494,
-    "seen": 1796797007.5205262,
+    "mtime": 1796800954.7184107,
+    "seen": 1796801280.424918,
     "ast_hash": "ead46a4ebd5165ee95b7858198e531be",
     "semantic_hash": ""
   },
   "lib/data/local_database.dart": {
-    "mtime": 1796703518.2798314,
-    "seen": 1796797007.5205324,
+    "mtime": 1796800954.7234228,
+    "seen": 1796801280.424923,
     "ast_hash": "7a3651c2af6f5aefcf7620016724aa16",
     "semantic_hash": ""
   },
   "lib/main.dart": {
-    "mtime": 1796787368.4871974,
-    "seen": 1796797007.5226073,
+    "mtime": 1796800954.7274237,
+    "seen": 1796801280.4264123,
     "ast_hash": "7ec7ef2be36c41238363d9718c20fcf7",
     "semantic_hash": ""
   },
@@ -288,8 +288,8 @@
     "semantic_hash": ""
   },
   "lib/widgets/spotify_import_dialog.dart": {
-    "mtime": 1796703518.4931526,
-    "seen": 1796797007.5456905,
+    "mtime": 1796800954.7328885,
+    "seen": 1796801280.445838,
     "ast_hash": "6df817ce37054bba10fe33fc6f414a8e",
     "semantic_hash": ""
   },
@@ -462,8 +462,8 @@
     "semantic_hash": ""
   },
   "windows/flutter/generated_plugin_registrant.cc": {
-    "mtime": 1796796689.8624146,
-    "seen": 1796797007.5936437,
+    "mtime": 1796800842.6113303,
+    "seen": 1796801280.4927423,
     "ast_hash": "dc96cefdfbb0fd332daa88b3a1ab15c1",
     "semantic_hash": ""
   },
@@ -474,8 +474,8 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "windows/runner/flutter_window.cpp": {
-    "mtime": 1796782670.083331,
-    "seen": 1796797007.5960124,
+    "mtime": 1796800954.7429764,
+    "seen": 1796801280.493679,
     "ast_hash": "5cf7e6f7de51551a6fac1f6838f9ec30",
     "semantic_hash": ""
   },
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   ".claude/CLAUDE.md": {
-    "mtime": 1796796689.6626816,
-    "seen": 1796797007.6710722,
-    "ast_hash": "c232166e6492ba1ed955030b16979b05",
+    "mtime": 1796801141.2165284,
+    "seen": 1796801280.5495956,
+    "ast_hash": "b65fe4c4e68d6a6cd345ac8212f8d06d",
     "semantic_hash": ""
   },
   ".claude/skills/debug-issue/SKILL.md": {
@@ -1356,9 +1356,9 @@
     "semantic_hash": ""
   },
   ".github/code-review-graph.instruction.md": {
-    "mtime": 1796796689.6636908,
-    "seen": 1796797008.0012705,
-    "ast_hash": "142b4628dccb2faf55a045fb37e429c0",
+    "mtime": 1796801141.2215273,
+    "seen": 1796801280.7806923,
+    "ast_hash": "ec6ca2fd2a16bc87ab97093c06d34c64",
     "semantic_hash": ""
   },
   ".kiro/steering/code-review-graph.md": {
@@ -1368,27 +1368,27 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796796689.6676927,
-    "seen": 1796797008.0020695,
-    "ast_hash": "00a7a110e7cd841a9b8aa8ea7326ac35",
+    "mtime": 1796801141.2253473,
+    "seen": 1796801280.7815766,
+    "ast_hash": "63e923b9a4cb5ed46fe766987fe4cb4e",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1796796689.668689,
-    "seen": 1796797008.0020752,
-    "ast_hash": "fd1e272150095e8f78be329ac0559963",
+    "mtime": 1796801141.2273588,
+    "seen": 1796801280.7815826,
+    "ast_hash": "b97469c3ba22ed8e73abfb554a712d16",
     "semantic_hash": ""
   },
   "CODEBUDDY.md": {
-    "mtime": 1796796689.6696908,
-    "seen": 1796797008.00208,
-    "ast_hash": "8bc78c38155cdf7c22fe1d2444db8eaa",
+    "mtime": 1796801141.2283583,
+    "seen": 1796801280.7815876,
+    "ast_hash": "83f4f0a0ea926b471c9a998988ac173a",
     "semantic_hash": ""
   },
   "GEMINI.md": {
-    "mtime": 1796796689.6716888,
-    "seen": 1796797008.0020852,
-    "ast_hash": "8bc78c38155cdf7c22fe1d2444db8eaa",
+    "mtime": 1796801141.2302804,
+    "seen": 1796801280.7815928,
+    "ast_hash": "83f4f0a0ea926b471c9a998988ac173a",
     "semantic_hash": ""
   },
   "QODER.md": {
@@ -1446,8 +1446,8 @@
     "semantic_hash": ""
   },
   "windows/CMakeLists.txt": {
-    "mtime": 1796796689.861019,
-    "seen": 1796797008.0112677,
+    "mtime": 1796800954.735962,
+    "seen": 1796801280.7883232,
     "ast_hash": "40c7d42ca3033d3a7b2e3924879733eb",
     "semantic_hash": ""
   },
@@ -1746,8 +1746,8 @@
     "semantic_hash": ""
   },
   "lib/services/playlist_persistence_service.dart": {
-    "mtime": 1796703518.4635599,
-    "seen": 1796797007.5301952,
+    "mtime": 1796800954.7308888,
+    "seen": 1796801280.434169,
     "ast_hash": "38337dc6e605f19633ec51615640512a",
     "semantic_hash": ""
   },
@@ -1986,8 +1986,8 @@
     "semantic_hash": ""
   },
   "lib/auth/saved_credential_store.dart": {
-    "mtime": 1796703518.059013,
-    "seen": 1796797007.520519,
+    "mtime": 1796800954.7117815,
+    "seen": 1796801280.424911,
     "ast_hash": "c634adf840f7092b26d99e5e08994a6a",
     "semantic_hash": ""
   },
@@ -2106,9 +2106,9 @@
     "semantic_hash": ""
   },
   ".github/copilot-instructions.md": {
-    "mtime": 1796796689.6656897,
-    "seen": 1796797008.0012777,
-    "ast_hash": "fc1ee1c6b52dbcd0cdaa61050770c4fe",
+    "mtime": 1796801141.2225266,
+    "seen": 1796801280.7807004,
+    "ast_hash": "6d523f52988fd3a50b92b9faff731d95",
     "semantic_hash": ""
   },
   ".github/instructions/mermaid.instructions.md": {
@@ -3030,14 +3030,14 @@
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_io.dart": {
-    "mtime": 1796703518.05589,
-    "seen": 1796797007.5199745,
+    "mtime": 1796800954.7092888,
+    "seen": 1796801280.4246662,
     "ast_hash": "a2192cbfd0144be4621bded6500f0c97",
     "semantic_hash": ""
   },
   "lib/auth/google_desktop_sign_in_stub.dart": {
-    "mtime": 1796703518.056889,
-    "seen": 1796797007.5199795,
+    "mtime": 1796800954.710287,
+    "seen": 1796801280.4246697,
     "ast_hash": "58e21ee1363109ae7a73fb28f8aa668f",
     "semantic_hash": ""
   },
@@ -9588,39 +9588,57 @@
     "semantic_hash": ""
   },
   "firebase.json": {
-    "mtime": 1796703516.9449959,
-    "seen": 1796797007.5179858,
+    "mtime": 1796800954.4489858,
+    "seen": 1796801280.423127,
     "ast_hash": "91a2479c48f175642d0a419c6d5d2b6a",
     "semantic_hash": ""
   },
   "lib/models/cloud_sync_outcome.dart": {
-    "mtime": 1796703518.2833638,
-    "seen": 1796797007.522615,
+    "mtime": 1796800954.7284238,
+    "seen": 1796801280.4264185,
     "ast_hash": "476d9d4c73fcdea2509d6fba737d0033",
     "semantic_hash": ""
   },
   "lib/services/cloud_playlist_sync_service.dart": {
-    "mtime": 1796703518.365402,
-    "seen": 1796797007.5261066,
+    "mtime": 1796800954.7298746,
+    "seen": 1796801280.431397,
     "ast_hash": "5e53d0f6ae9bedb9808e7a91afdf0979",
     "semantic_hash": ""
   },
   "test/firestore/rules.test.js": {
-    "mtime": 1796787368.5869896,
-    "seen": 1796797007.5797591,
+    "mtime": 1796800954.733888,
+    "seen": 1796801280.4818234,
     "ast_hash": "df88f4dad60044b2252dc27936ce1edf",
     "semantic_hash": ""
   },
   "test/imported_playlist_cloud_restore_test.dart": {
-    "mtime": 1796703518.5032165,
-    "seen": 1796797007.581572,
+    "mtime": 1796800954.7348876,
+    "seen": 1796801280.4832323,
     "ast_hash": "4a8accc1a62fe38f2436f9b1cc60da20",
     "semantic_hash": ""
   },
   "docs/playlist-sync-plan.md": {
-    "mtime": 1796703516.861842,
-    "seen": 1796797008.003639,
+    "mtime": 1796800954.4479866,
+    "seen": 1796801280.7826316,
     "ast_hash": "de271a4cd85554db8b82bc1c199e681e",
+    "semantic_hash": ""
+  },
+  ".code-review-graph/FIRESTORE_SAFETY.md": {
+    "mtime": 1796801141.218527,
+    "seen": 1796801280.6096745,
+    "ast_hash": "c11863c58ab9d1049683e2f144e92d8c",
+    "semantic_hash": ""
+  },
+  ".codex/FIRESTORE_SAFETY.md": {
+    "mtime": 1796801141.2195282,
+    "seen": 1796801280.6722426,
+    "ast_hash": "634cac5e8ee125117cba141358007c56",
+    "semantic_hash": ""
+  },
+  "docs/FIRESTORE_SAFETY.md": {
+    "mtime": 1796801141.2316628,
+    "seen": 1796801280.7826238,
+    "ast_hash": "62c21649b5e36b327537fa5d997fec08",
     "semantic_hash": ""
   }
 }

@@ -38,3 +38,7 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 4. Use `query_graph_tool` pattern="tests_for" to check coverage.
 
 For unfamiliar features, don't write from scratch--first search Github for open-source projects, compare approaches, then get started
+
+# Firestore safety
+
+For Firestore-related work, follow [docs/FIRESTORE_SAFETY.md](docs/FIRESTORE_SAFETY.md). It defines data protections, emulator validation, and platform scope.
