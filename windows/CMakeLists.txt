@@ -98,9 +98,23 @@ include(flutter/generated_plugins.cmake)
 # When that happens the Windows app silently ships without Firebase, so cloud
 # playlist sync is disabled. Register any missing Firebase plugin here; the
 # IN_LIST guard keeps this a no-op once the generated file includes them again.
+# The prebuilt Firebase C++ SDK was compiled against a newer MSVC STL than
+# VS2019 (14.29) provides. Re-adding the Firebase plugins under that toolset
+# and linking the newest installed CRT import libraries (see below) mixes CRT
+# generations in one binary and crashes in VCRUNTIME140D.dll at startup,
+# before Dart ever runs (flutter run: "The log reader stopped unexpectedly").
+# Only build the Firebase plugins when the compiler itself is VS2022-era or
+# newer, so plugins, STL headers and CRT all come from the same toolset.
+# Under VS2019 they are skipped and Dart falls back to local auth.
+set(PULSE_ALLOW_MANUAL_FIREBASE FALSE)
+if(MSVC_VERSION GREATER_EQUAL 1930)
+  set(PULSE_ALLOW_MANUAL_FIREBASE TRUE)
+else()
+  message(WARNING "Pulse: MSVC ${MSVC_VERSION} (VS2019) cannot link the prebuilt Firebase C++ SDK consistently; Firebase Windows plugins disabled for this build. Use Visual Studio 2022+ to enable cloud sync on Windows.")
+endif()
 set(PULSE_MANUAL_FIREBASE_PLUGINS FALSE)
 foreach(pulse_firebase_plugin firebase_core cloud_firestore firebase_auth)
-  if(NOT "${pulse_firebase_plugin}" IN_LIST FLUTTER_PLUGIN_LIST)
+  if(PULSE_ALLOW_MANUAL_FIREBASE AND NOT "${pulse_firebase_plugin}" IN_LIST FLUTTER_PLUGIN_LIST)
     add_subdirectory(
       "flutter/ephemeral/.plugin_symlinks/${pulse_firebase_plugin}/windows"
       "plugins/${pulse_firebase_plugin}")
@@ -138,7 +152,11 @@ endforeach()
 # _Thrd_sleep_for, which the 14.29 import libraries do not contain. Link against
 # the newest MSVC toolset installed on this machine (14.52 here), whose import
 # libraries do provide them; Windows already loads that CRT version at runtime.
-if(PULSE_MANUAL_FIREBASE_PLUGINS)
+# NOTE: this cross-version link only ever ran together with the manual
+# Firebase plugins above, which are now gated to MSVC >= 1930. Under older
+# toolsets both are disabled, so 14.29 objects are never linked against the
+# 14.52 CRT (that mix segfaulted in VCRUNTIME140D.dll before main()).
+if(PULSE_MANUAL_FIREBASE_PLUGINS AND MSVC_VERSION LESS 1930)
   file(GLOB _pulse_msvc_libdirs
     "C:/Program Files (x86)/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/lib/x64")
   set(_pulse_newest_libdir "")
