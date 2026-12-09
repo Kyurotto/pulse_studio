@@ -1,4 +1,4 @@
-# Graph Report - music  (2026-12-08)
+# Graph Report - music  (2026-12-09)
 
 ## Corpus Check
 - 1487 files · ~2,501,193 words
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `12f3e172`
+- Built from commit: `deb0edcd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -5481,15 +5481,15 @@ Nodes (6): Bug classes still paying in 2026, Operator Notes (Claude-BugHunter), 
 
 ### Community 1083 - "rules.test.js"
 Cohesion: 0.17
-Nodes (6): assert, {
-  doc,
-  getDoc,
-  setDoc,
-  collection,
-}, fs, {
-  initializeTestEnvironment,
-  assertSucceeds,
-  assertFails,
+Nodes (6): assert, {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+}, fs, {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
 }, path, RULES
 
 ### Community 1084 - ".codex/skills/hunt-xxe/SKILL.md"
