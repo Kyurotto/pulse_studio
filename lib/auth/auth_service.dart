@@ -8,6 +8,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../data/local_database.dart';
 import '../services/audio_capabilities.dart';
 import '../services/biometric_auth_service.dart';
+import 'saved_credential_store.dart';
 import 'google_desktop_sign_in_stub.dart'
     if (dart.library.io) 'google_desktop_sign_in_io.dart'
     as google_desktop;
@@ -171,6 +172,18 @@ class AuthService {
 
   /// True when no user is signed in (Guest Mode).
   bool get isGuest => _currentUser == null;
+
+  /// True when the signed-in account has a live Firebase identity, which is the
+  /// only case where imported playlists can sync across devices via Firestore.
+  /// Local-only SQLite accounts return false.
+  bool get isFirebaseBacked {
+    try {
+      final user = _auth?.currentUser;
+      return user != null && user.uid == currentUserId && currentUserId.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
 
   String get currentUserId {
     final user = _currentUser;
@@ -476,6 +489,13 @@ class AuthService {
               backupEmail: (localData['backup_email'] as String? ?? '').trim(),
               phoneNumber: (localData['phone_number'] as String? ?? '').trim(),
             );
+            if (defaultTargetPlatform == TargetPlatform.windows) {
+              // Desktop keeps no Firebase session on disk, so re-attach it in
+              // the background while the local session is being published.
+              _desktopSessionRestore = _restoreDesktopFirebaseSession(
+                (localData['email'] as String? ?? '').trim(),
+              );
+            }
             await _checkBiometricLockAtStartup(savedUserId);
             _isInitialized = true;
             _authController.add(_currentUser);
@@ -1123,7 +1143,34 @@ class AuthService {
       throw FirebaseAuthException(code: error.code, message: error.message);
     }
 
+    // Attach the verified Google identity to Firebase so this desktop account
+    // writes/reads the same users/{uid} tree as Android and web. If Firebase is
+    // unavailable the local login below still works, just without cloud sync.
+    final idToken = profile.idToken;
+    if (idToken != null && idToken.isNotEmpty) {
+      try {
+        await _auth?.signInWithCredential(
+          GoogleAuthProvider.credential(idToken: idToken),
+        );
+      } catch (error) {
+        debugPrint('[AuthService] Windows Firebase sign-in failed: $error');
+      }
+    }
+
     final email = profile.email.trim().toLowerCase();
+    // Keep the refresh token so the next launch can re-attach Firebase without
+    // asking for Google again (the desktop SDK persists no session itself).
+    final refreshToken = profile.refreshToken;
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      try {
+        await SavedCredentialStore.instance.saveGoogleRefreshToken(
+          email,
+          refreshToken,
+        );
+      } catch (error) {
+        debugPrint('[AuthService] Could not store Google refresh token: $error');
+      }
+    }
     final existing = await LocalDatabase.instance.getUserByEmail(email);
     // Google verified this email, so an account previously registered with
     // an app password is upgraded in place instead of blocking the sign-in.
@@ -1160,6 +1207,56 @@ class AuthService {
       persistSession: persistSession,
       provider: 'google',
     );
+  }
+
+  /// In-flight startup attempt to re-attach a persisted desktop session to
+  /// Firebase (desktop SDKs keep no auth session on disk).
+  Future<void>? _desktopSessionRestore;
+  Future<void>? get desktopSessionRestore => _desktopSessionRestore;
+
+  /// Awaited by playlist sync so a cold start still sees the cloud copy
+  /// instead of silently treating a signed-in desktop account as local-only.
+  Future<void> ensureDesktopSession() async {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    if (_desktopSessionRestore == null) {
+      // AuthService init runs async; give it a moment to publish its attempt
+      // on the very first restore of the process.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    final pending = _desktopSessionRestore;
+    if (pending == null) return;
+    try {
+      await pending.timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  Future<void> _restoreDesktopFirebaseSession(String email) async {
+    if (defaultTargetPlatform != TargetPlatform.windows) return;
+    final auth = _auth;
+    if (auth == null || auth.currentUser != null) return;
+    final refreshToken = await SavedCredentialStore.instance
+        .readGoogleRefreshToken(email);
+    if (refreshToken == null) return;
+    final idToken = await google_desktop.refreshGoogleIdToken(
+      clientId: _googleDesktopClientId,
+      clientSecret: _googleDesktopClientSecret,
+      refreshToken: refreshToken,
+    );
+    if (idToken == null || idToken.isEmpty) {
+      debugPrint('[AuthService] Desktop Firebase re-auth: no id_token');
+      return;
+    }
+    try {
+      await auth.signInWithCredential(
+        GoogleAuthProvider.credential(idToken: idToken),
+      );
+      debugPrint(
+        '[AuthService] Desktop Firebase session restored: '
+        '${auth.currentUser?.uid}',
+      );
+    } catch (error) {
+      debugPrint('[AuthService] Desktop Firebase re-auth failed: $error');
+    }
   }
 
   /// Signs in with the password stored in the device's secure credential
@@ -1382,6 +1479,9 @@ class AuthService {
     // sign-in screen offers fingerprint login for the remembered account.
     // It is cleared only when the user turns the setting off or forgets the
     // account.
+    // Capture the account before clearing it so its stored Google refresh
+    // token (desktop auto re-auth) is removed too.
+    final signingOutEmail = userEmail;
     var localSessionCleared = true;
     try {
       await LocalDatabase.instance.clearActiveSession();
@@ -1409,6 +1509,9 @@ class AuthService {
     // Clear the Google session too so the next sign-in shows the account
     // picker instead of silently reusing the previous Google account.
     await _googleSignOutQuietly();
+    await SavedCredentialStore.instance.deleteGoogleRefreshToken(
+      signingOutEmail,
+    );
     return localSessionCleared;
   }
 

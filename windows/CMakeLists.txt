@@ -53,13 +53,19 @@ if(EXISTS "${_FIREBASE_SDK_CMAKELISTS}")
   string(REPLACE "cmake_minimum_required(VERSION 3.22)" "cmake_minimum_required(VERSION 3.20)" _sdk_cmake "${_sdk_cmake}")
   string(REPLACE "set(FIREBASE_SDK_LIBDIR" "if(NOT EXISTS \"\${FIREBASE_CPP_SDK_DIR}/libs/windows/\${MSVC_VS_VERSION}/\${MSVC_RUNTIME_MODE}\")\n    set(MSVC_RUNTIME_MODE MT)\n  endif()\n  set(FIREBASE_SDK_LIBDIR" _sdk_cmake "${_sdk_cmake}")
   file(WRITE "${_FIREBASE_SDK_CMAKELISTS}" "${_sdk_cmake}")
-  file(GLOB _REL_LIBS "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MT/x64/Release/*.lib")
-  file(MAKE_DIRECTORY "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MT/x64/Debug")
-  file(COPY ${_REL_LIBS} DESTINATION "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MT/x64/Debug")
-  file(MAKE_DIRECTORY "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MD/x64/Debug")
-  file(COPY ${_REL_LIBS} DESTINATION "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MD/x64/Debug")
-  file(MAKE_DIRECTORY "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MD/x64/Release")
-  file(COPY ${_REL_LIBS} DESTINATION "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/MD/x64/Release")
+  # The Firebase SDK picks its library folder from CMAKE_BUILD_TYPE, which is
+  # empty for the Visual Studio multi-config generator, so it always resolves to
+  # the "Debug" folder. The app itself is built with the release CRT (/MD), so
+  # the release libraries must be present under MD/x64/Debug. Copy MD->MD and
+  # MT->MT: mixing them fails to link with LNK2038 (RuntimeLibrary mismatch).
+  foreach(_fb_runtime MD MT)
+    set(_fb_release_dir "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/${_fb_runtime}/x64/Release")
+    file(GLOB _REL_LIBS "${_fb_release_dir}/*.lib")
+    if(_REL_LIBS)
+      file(MAKE_DIRECTORY "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/${_fb_runtime}/x64/Debug")
+      file(COPY ${_REL_LIBS} DESTINATION "${_FIREBASE_SDK_DIR}/libs/windows/VS2019/${_fb_runtime}/x64/Debug")
+    endif()
+  endforeach()
 endif()
 
 # Flutter library and tool build rules.
@@ -86,6 +92,73 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/flutter/generated_plugin_registrant.cc")
   file(WRITE "${CMAKE_CURRENT_SOURCE_DIR}/flutter/generated_plugin_registrant.cc" "${_reg_content}")
 endif()
 include(flutter/generated_plugins.cmake)
+
+# Firebase plugins are declared in pubspec.yaml, but some Flutter tool versions
+# render generated_plugins.cmake without them (see docs/playlist-sync-plan.md).
+# When that happens the Windows app silently ships without Firebase, so cloud
+# playlist sync is disabled. Register any missing Firebase plugin here; the
+# IN_LIST guard keeps this a no-op once the generated file includes them again.
+set(PULSE_MANUAL_FIREBASE_PLUGINS FALSE)
+foreach(pulse_firebase_plugin firebase_core cloud_firestore firebase_auth)
+  if(NOT "${pulse_firebase_plugin}" IN_LIST FLUTTER_PLUGIN_LIST)
+    add_subdirectory(
+      "flutter/ephemeral/.plugin_symlinks/${pulse_firebase_plugin}/windows"
+      "plugins/${pulse_firebase_plugin}")
+    target_link_libraries(${BINARY_NAME} PRIVATE ${pulse_firebase_plugin}_plugin)
+    # These plugins are STATIC libraries, so TARGET_FILE is a .lib that is
+    # already linked into the executable. Only DLL/other runtime artifacts
+    # belong next to the exe.
+    get_target_property(_pulse_plugin_type ${pulse_firebase_plugin}_plugin TYPE)
+    if(NOT _pulse_plugin_type STREQUAL "STATIC_LIBRARY")
+      list(APPEND PLUGIN_BUNDLED_LIBRARIES $<TARGET_FILE:${pulse_firebase_plugin}_plugin>)
+    endif()
+    list(APPEND PLUGIN_BUNDLED_LIBRARIES ${${pulse_firebase_plugin}_bundled_libraries})
+    set(PULSE_MANUAL_FIREBASE_PLUGINS TRUE)
+  endif()
+endforeach()
+if(PULSE_MANUAL_FIREBASE_PLUGINS)
+  target_compile_definitions(${BINARY_NAME} PRIVATE PULSE_MANUAL_FIREBASE_PLUGINS=1)
+endif()
+
+# Flutter's APPLY_STANDARD_SETTINGS defines _HAS_EXCEPTIONS=0 for every Windows
+# plugin. The Firebase plugins use <any> (std::any) in their generated channel
+# code, and with the VS2019 14.29 STL that makes <any> reference
+# std::bad_cast(char const*), a symbol no MSVC runtime exports, so the app fails
+# to link with LNK2019/LNK2001 on bad_cast. Re-enable exceptions for the
+# Firebase plugins only; their SDK headers do not depend on the macro.
+foreach(pulse_firebase_plugin firebase_core cloud_firestore firebase_auth)
+  if(TARGET ${pulse_firebase_plugin}_plugin)
+    target_compile_options(${pulse_firebase_plugin}_plugin PRIVATE /U_HAS_EXCEPTIONS)
+  endif()
+endforeach()
+
+# The prebuilt Firebase C++ SDK libraries (13.13.1) were compiled against a newer
+# MSVC STL than the VS2019 toolset provides: they reference internal helpers such
+# as __std_find_trivial_1, _Cnd_timedwait_for_unchecked, _Avx2WmemEnabled and
+# _Thrd_sleep_for, which the 14.29 import libraries do not contain. Link against
+# the newest MSVC toolset installed on this machine (14.52 here), whose import
+# libraries do provide them; Windows already loads that CRT version at runtime.
+if(PULSE_MANUAL_FIREBASE_PLUGINS)
+  file(GLOB _pulse_msvc_libdirs
+    "C:/Program Files (x86)/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/lib/x64")
+  set(_pulse_newest_libdir "")
+  set(_pulse_newest_version "0")
+  foreach(_dir IN LISTS _pulse_msvc_libdirs)
+    if(EXISTS "${_dir}/msvcprt.lib")
+      get_filename_component(_ver "${_dir}" PATH)
+      get_filename_component(_ver "${_ver}" PATH)
+      get_filename_component(_ver "${_ver}" NAME)
+      if(_ver VERSION_GREATER _pulse_newest_version)
+        set(_pulse_newest_version "${_ver}")
+        set(_pulse_newest_libdir "${_dir}")
+      endif()
+    endif()
+  endforeach()
+  if(_pulse_newest_libdir)
+    message(STATUS "Pulse: linking C++ runtime from MSVC ${_pulse_newest_version}")
+    target_link_directories(${BINARY_NAME} PRIVATE "${_pulse_newest_libdir}")
+  endif()
+endif()
 
 
 # === Installation ===
@@ -120,6 +193,17 @@ set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
+
+# Copy the local Google OAuth client config next to the executable.
+# The file is git-ignored (it holds the Desktop client secret), so it is bundled
+# only when present on the build machine. Without it the release app cannot find
+# the credentials, because its working directory is no longer the project root.
+set(GOOGLE_OAUTH_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/../google_oauth.local.json")
+if(EXISTS "${GOOGLE_OAUTH_CONFIG}")
+  install(FILES "${GOOGLE_OAUTH_CONFIG}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+endif()
 
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.

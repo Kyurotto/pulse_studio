@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../services/spotify_import_service.dart';
 import '../theme/app_theme.dart';
@@ -97,6 +98,16 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
     final preview = _preview;
     if (preview == null) return;
 
+    // Guest link imports are gated on sign-in so the playlist has an account
+    // to sync to. Local-only accounts are signed in and may import locally.
+    if (AuthService.instance.isGuest) {
+      setState(() {
+        _error =
+            'Sign in to import playlists and sync them across your devices.';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _error = null;
@@ -111,7 +122,17 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
         imageUrl: preview.imageUrl,
       );
       if (!mounted) return;
+      final cloud = outcome.cloudOutcome;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final cloudMessage = cloud?.isLocalOnly == true
+          ? 'Saved on this device only. Sign in with a cloud account to sync.'
+          : cloud?.needsRetry == true
+          ? 'Imported on this device. Cloud sync pending — retrying when online.'
+          : null;
       Navigator.of(context).pop(outcome.playlistId);
+      if (cloudMessage != null) {
+        messenger?.showSnackBar(SnackBar(content: Text(cloudMessage)));
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

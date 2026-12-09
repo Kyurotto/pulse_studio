@@ -13,12 +13,23 @@ class GoogleDesktopProfile {
     required this.email,
     required this.displayName,
     this.photoUrl,
+    this.idToken,
+    this.refreshToken,
   });
 
   final String subject;
   final String email;
   final String displayName;
   final String? photoUrl;
+
+  /// OpenID Connect id_token used to attach this Google identity to Firebase,
+  /// so desktop imports can sync to the same `users/{uid}` tree as mobile.
+  final String? idToken;
+
+  /// Long-lived Google token used to mint a fresh id_token on later launches.
+  /// The desktop Firebase SDK has no session persistence, so this is what
+  /// keeps cloud sync alive after the app restarts.
+  final String? refreshToken;
 }
 
 class GoogleDesktopSignInException implements Exception {
@@ -57,26 +68,55 @@ Future<T> _withCancellation<T>(
   ]);
 }
 
-Future<Map<String, String>> _loadLocalGoogleOAuthConfig() async {
-  final file = File(
-    '${Directory.current.path}${Platform.pathSeparator}google_oauth.local.json',
-  );
-  if (!await file.exists()) return const {};
+const String _oauthConfigFileName = 'google_oauth.local.json';
 
+/// Directories that may hold [_oauthConfigFileName].
+///
+/// `flutter run` starts with the project root as the working directory, but a
+/// built app starts in its own folder (or wherever a shortcut points), so the
+/// file is also looked up next to the executable — where `windows/CMakeLists.txt`
+/// copies it — and in a few parent folders for the
+/// `build/windows/x64/runner/Release` layout.
+List<String> _oauthConfigDirectories() {
+  final directories = <String>{Directory.current.path};
   try {
-    final decoded = jsonDecode(await file.readAsString());
-    if (decoded is! Map) return const {};
-
-    final values = <String, String>{};
-    for (final entry in decoded.entries) {
-      if (entry.key is String && entry.value is String) {
-        values[entry.key as String] = (entry.value as String).trim();
-      }
+    var directory = File(Platform.resolvedExecutable).parent;
+    for (var depth = 0; depth < 6; depth++) {
+      directories.add(directory.path);
+      final parent = directory.parent;
+      if (parent.path == directory.path) break;
+      directory = parent;
     }
-    return values;
   } on Object {
-    return const {};
+    // resolvedExecutable is unavailable on some hosts; the working directory
+    // is still tried.
   }
+  return directories.toList(growable: false);
+}
+
+Future<Map<String, String>> _loadLocalGoogleOAuthConfig() async {
+  for (final directory in _oauthConfigDirectories()) {
+    final file = File(
+      '$directory${Platform.pathSeparator}$_oauthConfigFileName',
+    );
+    if (!await file.exists()) continue;
+
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map) continue;
+
+      final values = <String, String>{};
+      for (final entry in decoded.entries) {
+        if (entry.key is String && entry.value is String) {
+          values[entry.key as String] = (entry.value as String).trim();
+        }
+      }
+      if (values.isNotEmpty) return values;
+    } on Object {
+      // Unreadable or malformed copy; try the next candidate directory.
+    }
+  }
+  return const {};
 }
 
 Future<GoogleDesktopProfile> signInWithGoogleDesktop({
@@ -103,8 +143,8 @@ Future<GoogleDesktopProfile> signInWithGoogleDesktop({
       'configuration-not-found',
       'Windows Google sign-in is not configured. Set '
           'GOOGLE_DESKTOP_CLIENT_ID and GOOGLE_DESKTOP_CLIENT_SECRET, or add '
-          'google_oauth.local.json to the project directory, then restart '
-          'the app.',
+          'google_oauth.local.json to the project directory (or next to the '
+          'app executable), then restart the app.',
     );
   }
 
@@ -196,7 +236,10 @@ Future<GoogleDesktopProfile> signInWithGoogleDesktop({
           'state': state,
           'code_challenge': challenge,
           'code_challenge_method': 'S256',
-          'prompt': 'select_account',
+          // offline + consent makes Google return a refresh_token, so the
+          // desktop app can restore its Firebase session after a restart.
+          'access_type': 'offline',
+          'prompt': 'select_account consent',
         });
     final opened = await _withCancellation(
       (launchBrowser ?? _launchSystemBrowser)(authorizationUri),
@@ -255,6 +298,8 @@ Future<GoogleDesktopProfile> signInWithGoogleDesktop({
         'Google did not return an access token.',
       );
     }
+    final rawIdToken = tokenBody['id_token'];
+    final rawRefreshToken = tokenBody['refresh_token'];
 
     final userInfoResponse = await _withCancellation(
       client
@@ -297,6 +342,12 @@ Future<GoogleDesktopProfile> signInWithGoogleDesktop({
       email: email,
       displayName: name is String ? name : '',
       photoUrl: picture is String ? picture : null,
+      idToken: rawIdToken is String && rawIdToken.isNotEmpty
+          ? rawIdToken
+          : null,
+      refreshToken: rawRefreshToken is String && rawRefreshToken.isNotEmpty
+          ? rawRefreshToken
+          : null,
     );
   } on TimeoutException {
     throw const GoogleDesktopSignInException(
@@ -343,6 +394,59 @@ String? _googleErrorDescription(String body) {
     // Not JSON (for example, an HTML error page).
   }
   return null;
+}
+
+/// Exchanges a stored Google refresh token for a fresh Firebase id_token.
+///
+/// Used on desktop at startup: the Firebase desktop SDK keeps no session on
+/// disk, so without this every restart silently fell back to local-only saves.
+/// Returns null when Google rejects the token (revoked/expired) so the caller
+/// can keep the local login and ask the user to sign in again.
+Future<String?> refreshGoogleIdToken({
+  required String clientId,
+  required String clientSecret,
+  required String refreshToken,
+  http.Client? httpClient,
+  Duration timeout = const Duration(seconds: 20),
+}) async {
+  if (refreshToken.trim().isEmpty) return null;
+
+  var cleanClientId = clientId.trim();
+  var cleanClientSecret = clientSecret.trim();
+  if (cleanClientId.isEmpty || cleanClientSecret.isEmpty) {
+    final localConfig = await _loadLocalGoogleOAuthConfig();
+    if (cleanClientId.isEmpty) {
+      cleanClientId = localConfig['GOOGLE_DESKTOP_CLIENT_ID'] ?? '';
+    }
+    if (cleanClientSecret.isEmpty) {
+      cleanClientSecret = localConfig['GOOGLE_DESKTOP_CLIENT_SECRET'] ?? '';
+    }
+  }
+  if (cleanClientId.isEmpty || cleanClientSecret.isEmpty) return null;
+
+  final client = httpClient ?? http.Client();
+  final ownsClient = httpClient == null;
+  try {
+    final response = await client
+        .post(
+          Uri.https('oauth2.googleapis.com', '/token'),
+          body: {
+            'client_id': cleanClientId,
+            'client_secret': cleanClientSecret,
+            'refresh_token': refreshToken.trim(),
+            'grant_type': 'refresh_token',
+          },
+        )
+        .timeout(timeout);
+    if (response.statusCode != HttpStatus.ok) return null;
+    final body = _decodeJsonObject(response.body);
+    final idToken = body['id_token'];
+    return idToken is String && idToken.isNotEmpty ? idToken : null;
+  } on Object {
+    return null;
+  } finally {
+    if (ownsClient) client.close();
+  }
 }
 
 String _randomUrlSafeString(int length) {

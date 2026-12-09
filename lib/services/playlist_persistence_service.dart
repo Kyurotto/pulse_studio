@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../data/local_database.dart';
+import '../models/cloud_sync_outcome.dart';
 import '../models/song_model.dart';
 
 /// Centralized service to manage safe, transactional persistence and loading
@@ -10,7 +11,8 @@ class PlaylistPersistenceService {
 
   /// Persists [playlist] and its [songs] to SQLite local storage, ensuring
   /// deletion flags are unmasked, changes are written, and WAL is flushed to disk.
-  Future<void> persistPlaylist({
+  /// Also awaits the cross-device Firestore copy and returns its outcome.
+  Future<CloudSyncOutcome> persistPlaylist({
     required MusicPlaylist playlist,
     required List<Song> songs,
     String? spotifyUrl,
@@ -36,7 +38,7 @@ class PlaylistPersistenceService {
 
       final gradientColors = playlist.gradient.map((c) => c.toARGB32()).toList();
 
-      await LocalDatabase.instance.saveImportedPlaylist(
+      return await LocalDatabase.instance.saveImportedPlaylist(
         id: playlist.id,
         userId: effectiveUserId,
         title: playlist.title,

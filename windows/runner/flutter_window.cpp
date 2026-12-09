@@ -10,6 +10,14 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+#ifdef PULSE_MANUAL_FIREBASE_PLUGINS
+// Only compiled when windows/CMakeLists.txt had to add the Firebase plugins
+// itself because the generated plugin list omitted them.
+#include <cloud_firestore/cloud_firestore_plugin_c_api.h>
+#include <firebase_auth/firebase_auth_plugin_c_api.h>
+#include <firebase_core/firebase_core_plugin_c_api.h>
+#endif
+
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
@@ -44,6 +52,20 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+#ifdef PULSE_MANUAL_FIREBASE_PLUGINS
+  // Fallback for Flutter tool versions that omit the Firebase plugins from
+  // generated_plugin_registrant.cc (see windows/CMakeLists.txt). Without this
+  // Firebase never initializes and every playlist import stays local-only.
+  FirebaseCorePluginCApiRegisterWithRegistrar(
+      flutter_controller_->engine()->GetRegistrarForPlugin(
+          "FirebaseCorePluginCApi"));
+  CloudFirestorePluginCApiRegisterWithRegistrar(
+      flutter_controller_->engine()->GetRegistrarForPlugin(
+          "CloudFirestorePluginCApi"));
+  FirebaseAuthPluginCApiRegisterWithRegistrar(
+      flutter_controller_->engine()->GetRegistrarForPlugin(
+          "FirebaseAuthPluginCApi"));
+#endif
   app_volume_channel_ = std::make_unique<AppVolumeChannel>(
       flutter_controller_->engine()->messenger(), this);
 

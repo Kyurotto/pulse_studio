@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
+import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
@@ -2117,8 +2118,10 @@ class LocalDatabase {
   }
 
   /// Persists an imported Spotify playlist and its songs associated with [userId].
-  /// Writes to local SQLite and syncs a copy to Firestore best-effort.
-  Future<void> saveImportedPlaylist({
+  ///
+  /// Writes to local SQLite, then awaits the Firestore copy so callers can see
+  /// the real outcome ([CloudSyncOutcome]) instead of a silent best-effort write.
+  Future<CloudSyncOutcome> saveImportedPlaylist({
     required String id,
     required String userId,
     required String title,
@@ -2138,15 +2141,17 @@ class LocalDatabase {
       gradientColors: gradientColors,
       songs: songs,
     );
-    _syncImportedPlaylistToFirestore(
-      userId: userId,
+    final outcome = await _writeImportedPlaylistToFirestore(
       playlistId: id,
       title: title,
       subtitle: subtitle,
       spotifyUrl: spotifyUrl,
+      imageUrl: imageUrl,
+      gradientColors: gradientColors,
       songs: songs,
     );
     await _syncToWorkspace();
+    return outcome;
   }
 
   /// Offline variant of [saveImportedPlaylist]: persists an imported Spotify
@@ -2198,6 +2203,9 @@ class LocalDatabase {
 
   /// Shared SQLite write for [saveImportedPlaylist] and
   /// [saveImportedPlaylistOffline]: ownership check + transaction.
+  ///
+  /// [createdAtOverride]/[updatedAtOverride] are used by cloud restore so a
+  /// pull keeps the original cloud timestamps instead of "now".
   Future<void> _writeImportedPlaylist({
     required String id,
     required String userId,
@@ -2207,9 +2215,12 @@ class LocalDatabase {
     String? imageUrl,
     List<int>? gradientColors,
     required List<Map<String, dynamic>> songs,
+    int? createdAtOverride,
+    int? updatedAtOverride,
   }) async {
     final db = await database;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = updatedAtOverride ?? DateTime.now().millisecondsSinceEpoch;
+    final createdAt = createdAtOverride ?? now;
 
     // Verify existing playlist ownership before modifying
     final existingPlaylists = await db.query(
@@ -2253,7 +2264,7 @@ class LocalDatabase {
             ? jsonEncode(gradientColors)
             : null,
         'is_deleted': 0,
-        'created_at': now,
+        'created_at': createdAt,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
@@ -2826,6 +2837,7 @@ class LocalDatabase {
       );
     }
 
+    await _markPlaylistTombstoneInCloud(playlistId);
     _syncToWorkspace();
   }
 
@@ -3431,24 +3443,38 @@ class LocalDatabase {
     await _syncToWorkspace();
   }
 
-  void _syncImportedPlaylistToFirestore({
-    required String userId,
+  /// Writes one playlist document to Firestore's account-scoped collection and
+  /// awaits it, returning a [CloudSyncOutcome] the UI can act on.
+  ///
+  /// The document is keyed by the signed-in Firebase UID (desktop keeps a
+  /// device-local SQLite account, so the local id may differ). Returns
+  /// [CloudSyncOutcome.localOnly] (no write) when Firebase is missing or no one
+  /// is signed in — local-only accounts never appear cloud-saved.
+  Future<CloudSyncOutcome> _writeImportedPlaylistToFirestore({
     required String playlistId,
     required String title,
     String? subtitle,
     String? spotifyUrl,
+    String? imageUrl,
+    List<int>? gradientColors,
     required List<Map<String, dynamic>> songs,
-  }) {
-    try {
-      final firestore = _firestore;
-      final auth = _auth;
-      if (firestore == null || auth == null) return;
-      final user = auth.currentUser;
-      if (user == null || user.uid != userId) return;
+    int? createdAt,
+    int? updatedAt,
+    bool isDeleted = false,
+  }) async {
+    final firestore = _firestore;
+    final auth = _auth;
+    if (firestore == null || auth == null) {
+      return const CloudSyncOutcome.localOnly();
+    }
+    final user = auth.currentUser;
+    if (user == null) return const CloudSyncOutcome.localOnly();
 
-      firestore
+    final now = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
+    try {
+      await firestore
           .collection('users')
-          .doc(userId)
+          .doc(user.uid)
           .collection('imported_playlists')
           .doc(playlistId)
           .set({
@@ -3456,7 +3482,11 @@ class LocalDatabase {
             'title': title,
             'subtitle': subtitle ?? 'Imported from Spotify',
             'spotify_url': spotifyUrl,
-            'updated_at': FieldValue.serverTimestamp(),
+            'image_url': imageUrl ?? '',
+            'gradient_colors': gradientColors ?? const <int>[],
+            'is_deleted': isDeleted,
+            'created_at': createdAt ?? now,
+            'updated_at': now,
             'tracks': songs
                 .map(
                   (s) => {
@@ -3471,14 +3501,192 @@ class LocalDatabase {
                     'genre': s['genre'],
                     'is_preview': s['is_preview'],
                     'is_youtube_audio': s['is_youtube_audio'],
+                    'youtube_video_id': s['youtube_video_id'],
+                    'is_explicit': s['is_explicit'],
                   },
                 )
                 .toList(),
-          }, SetOptions(merge: true))
-          .catchError((e) {
-            debugPrint('[LocalDatabase] Firestore playlist sync skipped: $e');
-          });
-    } catch (_) {}
+          }, SetOptions(merge: true));
+      return const CloudSyncOutcome.synced();
+    } catch (e) {
+      debugPrint('[LocalDatabase] Firestore playlist sync failed: $e');
+      return CloudSyncOutcome.pending(e);
+    }
+  }
+
+  /// Soft-deletes a playlist across devices by writing a tombstone to Firestore.
+  /// Kept separate from [_writeImportedPlaylistToFirestore] because a deleted
+  /// playlist no longer has local track rows to send.
+  Future<void> _markPlaylistTombstoneInCloud(String playlistId) async {
+    final firestore = _firestore;
+    final auth = _auth;
+    if (firestore == null || auth == null) return;
+    final user = auth.currentUser;
+    if (user == null) return;
+    try {
+      await firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('imported_playlists')
+          .doc(playlistId)
+          .set({
+            'id': playlistId,
+            'is_deleted': true,
+            'updated_at': DateTime.now().millisecondsSinceEpoch,
+          }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[LocalDatabase] Firestore tombstone failed: $e');
+    }
+  }
+
+  /// Reads the remote copy of a playlist into SQLite ("newest wins").
+  ///
+  /// Returns true when the local row was created or updated. A cloud tombstone
+  /// marks the local row deleted; a local delete marker always wins over a
+  /// stale cloud copy so a deleted playlist is never resurrected.
+  Future<bool> upsertImportedPlaylistFromCloud({
+    required String id,
+    required String userId,
+    required String title,
+    String? subtitle,
+    String? spotifyUrl,
+    String? imageUrl,
+    List<int>? gradientColors,
+    required int updatedAtMillis,
+    int? createdAtMillis,
+    required bool isDeleted,
+    required List<Map<String, dynamic>> songs,
+  }) async {
+    final db = await database;
+
+    if (isDeleted) {
+      await setSetting('deleted_playlist_$id', 'true');
+      await db.update(
+        'imported_playlists',
+        {'is_deleted': 1, 'updated_at': updatedAtMillis},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _syncToWorkspace();
+      return true;
+    }
+
+    // A local deletion is authoritative: never bring it back from the cloud.
+    if (await getSetting('deleted_playlist_$id') == 'true') return false;
+
+    final existing = await db.query(
+      'imported_playlists',
+      columns: ['created_at', 'updated_at'],
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    var createdAt = createdAtMillis ?? updatedAtMillis;
+    if (existing.isNotEmpty) {
+      final localUpdated = existing.first['updated_at'] as int? ?? 0;
+      if (localUpdated >= updatedAtMillis) return false;
+      createdAt = existing.first['created_at'] as int? ?? createdAt;
+    }
+
+    await _writeImportedPlaylist(
+      id: id,
+      userId: userId,
+      title: title,
+      subtitle: subtitle,
+      spotifyUrl: spotifyUrl,
+      imageUrl: imageUrl,
+      gradientColors: gradientColors,
+      songs: songs,
+      createdAtOverride: createdAt,
+      updatedAtOverride: updatedAtMillis,
+    );
+    await _syncToWorkspace();
+    return true;
+  }
+
+  /// Lightweight per-playlist sync metadata used to reconcile local -> cloud.
+  Future<List<Map<String, Object?>>> getImportedPlaylistSyncMeta(
+    String userId,
+  ) async {
+    final db = await database;
+    final effectiveId = userId.isEmpty ? 'default_user' : userId;
+    return db.query(
+      'imported_playlists',
+      columns: ['id', 'updated_at', 'is_deleted'],
+      where: 'user_id = ?',
+      whereArgs: [effectiveId],
+    );
+  }
+
+  /// Re-reads a locally-owned playlist from SQLite and pushes it to Firestore.
+  /// Used to sync imports created while offline once connectivity returns.
+  Future<CloudSyncOutcome> resyncImportedPlaylistToCloud({
+    required String id,
+    required String userId,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'imported_playlists',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return const CloudSyncOutcome.localOnly();
+    final row = rows.first;
+    if ((row['is_deleted'] as int? ?? 0) == 1) {
+      await _markPlaylistTombstoneInCloud(id);
+      return const CloudSyncOutcome.synced();
+    }
+
+    final songRows = await db.rawQuery(
+      '''
+      SELECT s.*, ps.position
+      FROM imported_songs s
+      INNER JOIN imported_playlist_songs ps ON s.id = ps.song_id
+      WHERE ps.playlist_id = ?
+      ORDER BY ps.position ASC
+      ''',
+      [id],
+    );
+    final songs = songRows
+        .map(
+          (r) => <String, dynamic>{
+            'id': r['id'],
+            'title': r['title'],
+            'artist': r['artist'],
+            'album': r['album'],
+            'duration_ms': r['duration_ms'],
+            'image_url': r['image_url'],
+            'audio_url': r['audio_url'],
+            'lyrics': r['lyrics'],
+            'genre': r['genre'],
+            'is_preview': r['is_preview'],
+            'is_youtube_audio': r['is_youtube_audio'],
+            'youtube_video_id': r['youtube_video_id'],
+            'is_explicit': r['is_explicit'],
+          },
+        )
+        .toList();
+
+    List<int>? gradient;
+    final rawGradient = row['gradient_colors'] as String?;
+    if (rawGradient != null && rawGradient.isNotEmpty) {
+      try {
+        gradient = (jsonDecode(rawGradient) as List).cast<int>();
+      } catch (_) {}
+    }
+
+    return _writeImportedPlaylistToFirestore(
+      playlistId: id,
+      title: row['title'] as String? ?? '',
+      subtitle: row['subtitle'] as String?,
+      spotifyUrl: row['spotify_url'] as String?,
+      imageUrl: row['image_url'] as String?,
+      gradientColors: gradient,
+      songs: songs,
+      createdAt: row['created_at'] as int?,
+      updatedAt: row['updated_at'] as int?,
+    );
   }
 
   Future<void> close() async {
