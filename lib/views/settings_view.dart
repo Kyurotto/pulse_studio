@@ -9,9 +9,47 @@ import '../data/local_database.dart';
 import '../models/equalizer_preset.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
+import '../services/disk_space_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/equalizer_graph_card.dart';
 import 'auth_gate.dart';
+
+/// Cache limit slider steps (MB): 100 MB – 50 GB.
+const List<int> _cacheLimitStepsMb = [
+  100,
+  250,
+  500,
+  1024,
+  2048,
+  4096,
+  8192,
+  16384,
+  32768,
+  51200,
+];
+const int _cacheLimitDefaultMb = 8192;
+
+int _nearestCacheLimitStep(int mb) {
+  var best = 0;
+  for (var i = 1; i < _cacheLimitStepsMb.length; i++) {
+    if ((_cacheLimitStepsMb[i] - mb).abs() <
+        (_cacheLimitStepsMb[best] - mb).abs()) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+String _formatCacheSize(int bytes) {
+  if (bytes < 0) return 'Calculating…';
+  if (bytes == 0) return '0 MB';
+  const kb = 1024;
+  const mb = kb * 1024;
+  const gb = mb * 1024;
+  if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
+  if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
+  return '${(bytes / kb).toStringAsFixed(0)} KB';
+}
 
 class SettingsView extends StatefulWidget {
   const SettingsView({
@@ -68,6 +106,7 @@ class _SettingsViewState extends State<SettingsView> {
   bool _allowExplicit = true;
   bool _downloadOnMobile = false;
   bool _dataSaverMode = false;
+  bool _localMusicEnabled = true;
   bool _reduceAnimations = false;
   String _themeModeSetting = 'dark';
   bool _isSearching = false;
@@ -92,12 +131,16 @@ class _SettingsViewState extends State<SettingsView> {
   final GlobalKey _keyEqualizer = GlobalKey();
   final GlobalKey _keyDataSaver = GlobalKey();
   final GlobalKey _keyDownloadNetwork = GlobalKey();
+  final GlobalKey _keyLocalMusicFolder = GlobalKey();
   final GlobalKey _keyStorageCache = GlobalKey();
   final GlobalKey _keyStreamingQuality = GlobalKey();
   final GlobalKey _keyDownloadQuality = GlobalKey();
 
   int _cacheSizeBytes = -1;
   int _downloadSizeBytes = -1;
+  int _totalDiskBytes = -1;
+  int _freeDiskBytes = -1;
+  int _cacheLimitMb = _cacheLimitDefaultMb;
   bool _clearingCache = false;
   bool _cacheRefreshInFlight = false;
   bool _cacheRefreshQueued = false;
@@ -220,6 +263,17 @@ class _SettingsViewState extends State<SettingsView> {
         if (settings.containsKey('data_saver_mode')) {
           _dataSaverMode = settings['data_saver_mode'] == 'true';
         }
+        if (settings.containsKey(
+          MusicPlayerController.localMusicFolderSettingKey,
+        )) {
+          _localMusicEnabled =
+              settings[MusicPlayerController.localMusicFolderSettingKey] !=
+              'false';
+        }
+        if (settings.containsKey('cache_limit_mb')) {
+          _cacheLimitMb =
+              int.tryParse(settings['cache_limit_mb']!) ?? _cacheLimitMb;
+        }
         if (settings.containsKey('reduce_animations')) {
           _reduceAnimations = settings['reduce_animations'] == 'true';
         }
@@ -254,19 +308,26 @@ class _SettingsViewState extends State<SettingsView> {
     }
     _cacheRefreshInFlight = true;
     try {
-      // "Local Audio Cache" counts only the temporary playback cache: the
+      // The cache headline counts only the temporary playback cache: the
       // bytes accumulated by playing music. Permanent downloads are read too
-      // but shown on their own line, so saving songs for offline use never
+      // but listed on their own row, so saving songs for offline use never
       // inflates the cache number.
       final usage = await LocalDatabase.getLocalAudioStorageUsage();
+      final disk = await readDiskSpace();
       if (!mounted) return;
+      final totalBytes = disk?.totalBytes ?? -1;
+      final freeBytes = disk?.freeBytes ?? -1;
       if (usage.cacheBytes == _cacheSizeBytes &&
-          usage.downloadBytes == _downloadSizeBytes) {
+          usage.downloadBytes == _downloadSizeBytes &&
+          totalBytes == _totalDiskBytes &&
+          freeBytes == _freeDiskBytes) {
         return;
       }
       _updateState(() {
         _cacheSizeBytes = usage.cacheBytes;
         _downloadSizeBytes = usage.downloadBytes;
+        _totalDiskBytes = totalBytes;
+        _freeDiskBytes = freeBytes;
       });
     } catch (e) {
       debugPrint('Error reading audio cache size: $e');
@@ -279,22 +340,36 @@ class _SettingsViewState extends State<SettingsView> {
     }
   }
 
-  String _formatCacheSize(int bytes) {
-    if (bytes < 0) return 'Calculating…';
-    if (bytes == 0) return '0 MB';
-    const kb = 1024;
-    const mb = kb * 1024;
-    const gb = mb * 1024;
-    if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
-    if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
-    return '${(bytes / kb).toStringAsFixed(0)} KB';
-  }
-
-  /// Visual share of a nominal 8 GB playback-cache budget for the storage bar.
-  int get _cacheBarFlex {
-    if (_cacheSizeBytes <= 0) return 1;
-    const referenceBytes = 8 * 1024 * 1024 * 1024;
-    return ((_cacheSizeBytes / referenceBytes) * 100).clamp(1, 100).round();
+  Future<void> _setLocalMusicEnabled(bool enabled) async {
+    _updateState(() => _localMusicEnabled = enabled);
+    if (widget.controller != null) {
+      await widget.controller!.setLocalMusicFolderEnabled(enabled);
+    } else {
+      await _saveSetting(
+        MusicPlayerController.localMusicFolderSettingKey,
+        enabled.toString(),
+      );
+    }
+    if (!enabled || !mounted) return;
+    try {
+      final result = await widget.controller?.scanLocalMusicFolder();
+      if (!mounted || result == null) return;
+      final folder = result.folderPath;
+      final message = folder.isEmpty
+          ? 'Local music folder is not available on this device.'
+          : result.importedCount > 0
+          ? 'Imported ${result.importedCount} '
+                '${result.importedCount == 1 ? 'song' : 'songs'} from $folder'
+          : 'No new music in $folder';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), duration: const Duration(seconds: 5)),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not scan local music: $e')));
+    }
   }
 
   Future<void> _showQualityPicker({required bool isStreaming}) async {
@@ -1134,19 +1209,30 @@ class _SettingsViewState extends State<SettingsView> {
         return _DataSavingPane(
           dataSaverMode: _dataSaverMode,
           downloadOnMobile: _downloadOnMobile,
+          localMusicEnabled: _localMusicEnabled,
           cacheSizeBytes: _cacheSizeBytes,
-          cacheBarFlex: _cacheBarFlex,
+          downloadSizeBytes: _downloadSizeBytes,
+          totalDiskBytes: _totalDiskBytes,
+          freeDiskBytes: _freeDiskBytes,
+          cacheLimitMb: _cacheLimitMb,
           clearingCache: _clearingCache,
-          cacheSizeLabel: _formatCacheSize(_cacheSizeBytes),
           dataSaverKey: _keyDataSaver,
           downloadNetworkKey: _keyDownloadNetwork,
+          localMusicKey: _keyLocalMusicFolder,
           storageCacheKey: _keyStorageCache,
           onDataSaverChanged: (val) {
             _updateState(() => _dataSaverMode = val);
             widget.controller?.setDataSaverMode(val, save: false);
             _saveSetting('data_saver_mode', val.toString());
           },
+          onLocalMusicChanged: _setLocalMusicEnabled,
           onTapDownloadNetwork: _showDownloadNetworkPicker,
+          onCacheLimitChanged: (mb) {
+            _updateState(() => _cacheLimitMb = mb);
+          },
+          onCacheLimitChangeEnd: (mb) {
+            _saveSetting('cache_limit_mb', mb.toString());
+          },
           onClearCache: _clearCache,
         );
       case 4:
@@ -1456,6 +1542,16 @@ class _SettingsViewState extends State<SettingsView> {
       categoryIndex: 3,
       categoryTitle: 'Data-saving and offline',
       targetKey: _keyDownloadNetwork,
+    ),
+    _SettingsSearchEntry(
+      title: 'Local music folder',
+      subtitle: _localMusicEnabled
+          ? 'On · Music folder is scanned for new audio files'
+          : 'Off · Music folder is not scanned',
+      keywords: 'local music folder files scan import device storage offline',
+      categoryIndex: 3,
+      categoryTitle: 'Data-saving and offline',
+      targetKey: _keyLocalMusicFolder,
     ),
     _SettingsSearchEntry(
       title: 'Storage & Cache',
@@ -3127,34 +3223,80 @@ class _DataSavingPane extends StatelessWidget {
   const _DataSavingPane({
     required this.dataSaverMode,
     required this.downloadOnMobile,
+    required this.localMusicEnabled,
     required this.cacheSizeBytes,
-    required this.cacheBarFlex,
+    required this.downloadSizeBytes,
+    required this.totalDiskBytes,
+    required this.freeDiskBytes,
+    required this.cacheLimitMb,
     required this.clearingCache,
-    required this.cacheSizeLabel,
     required this.onDataSaverChanged,
+    required this.onLocalMusicChanged,
     required this.onTapDownloadNetwork,
+    required this.onCacheLimitChanged,
+    required this.onCacheLimitChangeEnd,
     required this.onClearCache,
     this.dataSaverKey,
     this.downloadNetworkKey,
+    this.localMusicKey,
     this.storageCacheKey,
   });
 
   final bool dataSaverMode;
   final bool downloadOnMobile;
+  final bool localMusicEnabled;
   final int cacheSizeBytes;
-  final int cacheBarFlex;
+  final int downloadSizeBytes;
+
+  /// -1 when the platform cannot report disk size.
+  final int totalDiskBytes;
+  final int freeDiskBytes;
+  final int cacheLimitMb;
   final bool clearingCache;
-  final String cacheSizeLabel;
   final Key? dataSaverKey;
   final Key? downloadNetworkKey;
+  final Key? localMusicKey;
   final Key? storageCacheKey;
   final ValueChanged<bool> onDataSaverChanged;
+  final ValueChanged<bool> onLocalMusicChanged;
   final VoidCallback onTapDownloadNetwork;
+  final ValueChanged<int> onCacheLimitChanged;
+  final ValueChanged<int> onCacheLimitChangeEnd;
   final VoidCallback onClearCache;
 
   @override
   Widget build(BuildContext context) {
     final cellularSupported = AudioCapabilities.supportsCellularDataPolicy;
+
+    final downloads = downloadSizeBytes > 0 ? downloadSizeBytes : 0;
+    final cache = cacheSizeBytes > 0 ? cacheSizeBytes : 0;
+    final hasDisk = totalDiskBytes > 0 && freeDiskBytes >= 0;
+    final total = hasDisk ? totalDiskBytes : downloads + cache;
+    final free = hasDisk ? freeDiskBytes.clamp(0, total) : 0;
+    final other = hasDisk
+        ? (total - free - downloads - cache).clamp(0, total)
+        : 0;
+    final segments = <({Color color, int bytes})>[
+      if (other > 0) (color: Colors.blueAccent, bytes: other),
+      if (downloads > 0)
+        (
+          color: AppTheme.isDark(context)
+              ? AppTheme.accentGreen
+              : AppTheme.lightAccentGreen,
+          bytes: downloads,
+        ),
+      if (cache > 0) (color: AppTheme.textMutedOf(context), bytes: cache),
+      if (free > 0) (color: AppTheme.borderOf(context), bytes: free),
+    ];
+    Widget title(String text) => Text(
+      text,
+      style: TextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        color: AppTheme.textPrimaryOf(context),
+      ),
+    );
+    final sliderIndex = _nearestCacheLimitStep(cacheLimitMb);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3191,6 +3333,17 @@ class _DataSavingPane extends StatelessWidget {
               ),
             ),
             Divider(height: 1, color: AppTheme.borderOf(context)),
+            KeyedSubtree(
+              key: localMusicKey,
+              child: _SettingsSwitchTile(
+                title: 'Local music folder',
+                subtitle: localMusicEnabled
+                    ? 'On · Drop music files into the Music folder to import them into Local Files'
+                    : 'Off · The Music folder is not scanned',
+                value: localMusicEnabled,
+                onChanged: onLocalMusicChanged,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 24),
@@ -3206,25 +3359,62 @@ class _DataSavingPane extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Local Audio Cache',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppTheme.textPrimaryOf(context),
+                  title('Storage breakdown'),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: segments.isEmpty
+                        ? Container(
+                            height: 8,
+                            color: AppTheme.borderOf(context),
+                          )
+                        : Row(
+                            children: [
+                              for (final segment in segments)
+                                Expanded(
+                                  flex: segment.bytes,
+                                  child: Container(
+                                    height: 8,
+                                    color: segment.color,
+                                  ),
+                                ),
+                            ],
                           ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
+                  ),
+                  const SizedBox(height: 8),
+                  if (other > 0)
+                    _StorageBreakdownRow(
+                      color: Colors.blueAccent,
+                      label: 'Other apps',
+                      value: _formatCacheSize(other),
+                    ),
+                  _StorageBreakdownRow(
+                    color: AppTheme.isDark(context)
+                        ? AppTheme.accentGreen
+                        : AppTheme.lightAccentGreen,
+                    label: 'Downloads',
+                    value: _formatCacheSize(downloadSizeBytes),
+                  ),
+                  _StorageBreakdownRow(
+                    color: AppTheme.textMutedOf(context),
+                    label: 'Cache',
+                    value: _formatCacheSize(cacheSizeBytes),
+                  ),
+                  if (free > 0)
+                    _StorageBreakdownRow(
+                      color: AppTheme.borderOf(context),
+                      label: 'Free',
+                      value: _formatCacheSize(free),
+                    ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(child: title('Cache limit')),
                       Text(
-                        cacheSizeLabel,
+                        _formatCacheSize(cacheLimitMb * 1024 * 1024),
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
                           color: AppTheme.textPrimaryOf(context),
                         ),
                       ),
@@ -3232,90 +3422,106 @@ class _DataSavingPane extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Playback cache only. Grows as you play music.',
+                    'Manage how much space Music uses for cached content.',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppTheme.textMutedOf(context),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: cacheBarFlex,
-                          child: Container(
-                            height: 8,
-                            color: AppTheme.primaryOf(context),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 20,
-                          child: Container(height: 8, color: Colors.blueAccent),
-                        ),
-                        Expanded(
-                          flex: 65,
-                          child: Container(
-                            height: 8,
-                            color: AppTheme.borderOf(context),
-                          ),
-                        ),
-                      ],
+                  Text(
+                    'Recommended: '
+                    '${_formatCacheSize(_cacheLimitStepsMb[6] * 1024 * 1024)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.isDark(context)
+                          ? AppTheme.accentGreen
+                          : AppTheme.lightAccentGreen,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
+                  Row(
                     children: [
-                      _StorageLegend(
-                        color: AppTheme.primaryOf(context),
-                        label: 'Playback Cache',
+                      Text(
+                        '100 MB',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textMutedOf(context),
+                        ),
                       ),
-                      const _StorageLegend(
-                        color: Colors.blueAccent,
-                        label: 'Playlists & Tracks',
+                      Expanded(
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            activeTrackColor: AppTheme.primaryOf(context),
+                            inactiveTrackColor: AppTheme.borderOf(context),
+                            thumbColor: AppTheme.primaryOf(context),
+                            overlayColor: AppTheme.primaryOf(
+                              context,
+                            ).withValues(alpha: 0.2),
+                          ),
+                          child: Slider(
+                            value: sliderIndex.toDouble(),
+                            min: 0,
+                            max: (_cacheLimitStepsMb.length - 1).toDouble(),
+                            divisions: _cacheLimitStepsMb.length - 1,
+                            onChanged: (value) => onCacheLimitChanged(
+                              _cacheLimitStepsMb[value.round()],
+                            ),
+                            onChangeEnd: (value) => onCacheLimitChangeEnd(
+                              _cacheLimitStepsMb[value.round()],
+                            ),
+                          ),
+                        ),
                       ),
-                      _StorageLegend(
-                        color: AppTheme.borderOf(context),
-                        label: 'Free Space',
+                      Text(
+                        '50 GB',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textMutedOf(context),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  OutlinedButton.icon(
-                    onPressed: cacheSizeBytes > 0 && !clearingCache
-                        ? onClearCache
-                        : null,
-                    icon: clearingCache
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppTheme.textMutedOf(context),
-                            ),
-                          )
-                        : const Icon(Icons.delete_sweep_outlined, size: 18),
-                    label: Text(
-                      clearingCache
-                          ? 'Clearing cache…'
-                          : cacheSizeBytes < 0
-                          ? 'Calculating…'
-                          : cacheSizeBytes > 0
-                          ? 'Clear Playback Cache ($cacheSizeLabel)'
-                          : 'Playback Cache is Clean',
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: cacheSizeBytes > 0
-                          ? AppTheme.textPrimaryOf(context)
-                          : AppTheme.textMutedOf(context),
-                      side: BorderSide(
-                        color: cacheSizeBytes > 0
-                            ? AppTheme.borderOf(context)
-                            : AppTheme.borderOf(context).withValues(alpha: 0.3),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: title('Clear cache')),
+                      const SizedBox(width: 12),
+                      OutlinedButton(
+                        onPressed: cacheSizeBytes > 0 && !clearingCache
+                            ? onClearCache
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.textPrimaryOf(context),
+                          side: BorderSide(color: AppTheme.borderOf(context)),
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 10,
+                          ),
+                        ),
+                        child: clearingCache
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppTheme.textMutedOf(context),
+                                ),
+                              )
+                            : const Text(
+                                'Clear',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    "Free up space by clearing your data. (Your downloads won't be removed.)",
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textMutedOf(context),
                     ),
                   ),
                 ],
@@ -3621,31 +3827,47 @@ class _SettingsPickerTile extends StatelessWidget {
   }
 }
 
-class _StorageLegend extends StatelessWidget {
-  const _StorageLegend({required this.color, required this.label});
+class _StorageBreakdownRow extends StatelessWidget {
+  const _StorageBreakdownRow({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
 
   final Color color;
   final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            color: AppTheme.textSecondaryOf(context),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: AppTheme.textPrimaryOf(context),
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.textPrimaryOf(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

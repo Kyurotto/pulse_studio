@@ -288,7 +288,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Data Saver Mode'), findsOneWidget);
       expect(find.text('Download network'), findsOneWidget);
-      expect(find.text('Local Audio Cache'), findsOneWidget);
+      expect(find.text('Local music folder'), findsOneWidget);
+      expect(find.text('Storage breakdown'), findsOneWidget);
+      expect(find.text('Cache limit'), findsOneWidget);
+      expect(find.text('Clear cache'), findsOneWidget);
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
@@ -403,7 +406,7 @@ void main() {
       await tester.tap(find.text('Data-saving and offline'));
       await tester.pumpAndSettle();
 
-      final cacheTitle = tester.widget<Text>(find.text('Local Audio Cache'));
+      final cacheTitle = tester.widget<Text>(find.text('Storage breakdown'));
       expect(cacheTitle.style?.color, AppTheme.lightTextPrimary);
 
       // Back to main settings
@@ -548,10 +551,7 @@ void main() {
 
     expect(find.text('Cache played songs'), findsNothing);
     expect(controller.autoCachePlayedSongs, isTrue);
-    expect(
-      find.text('Playback cache only. Grows as you play music.'),
-      findsOneWidget,
-    );
+    expect(find.text('Storage breakdown'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
@@ -582,49 +582,57 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets(
-    'Local Audio Cache shows only playback cache and lists downloads apart',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(400, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+  testWidgets('Storage breakdown lists downloads and cache apart', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
 
-      LocalDatabase.debugStorageUsageOverride = () async =>
-          const LocalAudioStorageUsage(
-            downloadBytes: 2 * 1024 * 1024 * 1024,
-            cacheBytes: 3 * 1024 * 1024,
-          );
-      addTearDown(() => LocalDatabase.debugStorageUsageOverride = null);
+    LocalDatabase.debugStorageUsageOverride = () async =>
+        const LocalAudioStorageUsage(
+          downloadBytes: 2 * 1024 * 1024 * 1024,
+          cacheBytes: 3 * 1024 * 1024,
+        );
+    addTearDown(() => LocalDatabase.debugStorageUsageOverride = null);
 
-      final controller = MusicPlayerController();
+    final controller = MusicPlayerController();
 
-      await tester.pumpWidget(
-        MaterialApp(home: SettingsView(controller: controller)),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(
+      MaterialApp(home: SettingsView(controller: controller)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
-      await tester.tap(find.text('Data-saving and offline'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Data-saving and offline'));
+    await tester.pumpAndSettle();
 
-      // The cache headline tracks playback only: the 2 GB of saved downloads is
-      // listed separately and must never inflate the playback-cache number.
-      expect(find.text('3.0 MB'), findsOneWidget);
-      expect(find.text('2.0 GB'), findsNothing);
-      expect(
-        find.text('Playback cache only. Grows as you play music.'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Downloads 2.0 GB'), findsNothing);
-      expect(find.textContaining('separate, never counted'), findsNothing);
-      expect(find.text('Audio & Downloads'), findsNothing);
-      expect(find.text('Clear Playback Cache (3.0 MB)'), findsOneWidget);
+    // Downloads and cache get their own breakdown rows instead of inflating
+    // the playback-cache number.
+    expect(find.text('Downloads'), findsOneWidget);
+    expect(find.text('Cache'), findsOneWidget);
+    expect(find.text('3.0 MB'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsOneWidget);
+    expect(find.text('Recommended: 8.0 GB'), findsOneWidget);
+    expect(find.text('50 GB'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
+    expect(
+      find.text(
+        "Free up space by clearing your data. (Your downloads won't be removed.)",
+      ),
+      findsOneWidget,
+    );
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
-      controller.dispose();
-    },
-  );
+    // The cache limit row shows the chosen step and the slider changes it.
+    expect(find.text('8.0 GB'), findsOneWidget);
+    await tester.drag(find.byType(Slider), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('8.0 GB'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
 
   testWidgets(
     'Desktop two-pane layout renders nav + embedded panes on Windows >= 750px',
