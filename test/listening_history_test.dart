@@ -14,6 +14,7 @@ void main() {
     LocalDatabase.setDatabaseForTesting(db);
     await LocalDatabase.instance.createAllTables(db);
     await LocalDatabase.instance.initialize();
+    await LocalDatabase.instance.saveSetting('songs_table_cleared_v1', 'done');
   });
 
   tearDown(() async {

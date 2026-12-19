@@ -155,6 +155,35 @@ void main() {
       expect(songs.single.audioUrl, local.audioUrl);
     });
 
+    test('does not reuse a resolved catalog row that already has audio', () {
+      final controller = MusicPlayerController();
+      controller.addSong(
+        Song(
+          id: 'radio-global-m5-4',
+          title: 'Memories',
+          artist: 'Maroon 5',
+          album: '',
+          duration: const Duration(minutes: 3, seconds: 9),
+          genre: 'Pop',
+          imageUrl: '',
+          gradientColors: const [],
+          plays: '',
+          lyrics: const [],
+          audioUrl: '/data/offline_downloads/radio-global-m5-4.m4a',
+        ),
+      );
+
+      final result = controller.importSpotifyTracks(
+        playlistName: 'Maroon 5',
+        tracks: [track('memories1', 'Memories', 'Maroon 5')],
+      );
+
+      expect(result.reusedLocalCount, 0);
+      final songs = controller.songsForPlaylist(result.playlistId);
+      expect(songs.single.id, 'spotify-memories1');
+      expect(songs.single.audioUrl, isEmpty);
+    });
+
     test('imports into an existing playlist when targetPlaylistId is given', () {
       final controller = MusicPlayerController();
       expect(controller.createPlaylist('Existing Target'), isTrue);

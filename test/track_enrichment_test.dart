@@ -16,10 +16,10 @@ void main() {
   }
 
   http.Response jsonOk(Object body) => http.Response(
-        jsonEncode(body),
-        200,
-        headers: {'content-type': 'application/json'},
-      );
+    jsonEncode(body),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
 
   group('TrackEnrichmentService audio', () {
     test('picks the best iTunes title/artist match, not a cover', () async {
@@ -37,8 +37,7 @@ void main() {
                 'trackName': 'Multo',
                 'artistName': 'Cup of Joe',
                 'previewUrl': 'https://example.com/multo.m4a',
-                'artworkUrl100':
-                    'https://example.com/art/100x100bb.jpg',
+                'artworkUrl100': 'https://example.com/art/100x100bb.jpg',
                 'trackTimeMillis': 245000,
                 'kind': 'song',
               },
@@ -53,8 +52,7 @@ void main() {
         artist: 'Cup of Joe',
       );
       expect(enrichment.previewUrl, 'https://example.com/multo.m4a');
-      expect(enrichment.artworkUrl,
-          'https://example.com/art/600x600bb.jpg');
+      expect(enrichment.artworkUrl, 'https://example.com/art/600x600bb.jpg');
       service.dispose();
     });
 
@@ -159,8 +157,7 @@ void main() {
         if (request.url.host == 'lrclib.net') {
           return jsonOk({
             'plainLyrics': null,
-            'syncedLyrics':
-                '[00:01.00] hello\n[00:05.50] world\n[00:09.00]  ',
+            'syncedLyrics': '[00:01.00] hello\n[00:05.50] world\n[00:09.00]  ',
             'instrumental': false,
           });
         }
@@ -190,8 +187,7 @@ void main() {
         }
         if (request.url.host == 'lrclib.net' &&
             request.url.path == '/api/get') {
-          sawDuration =
-              request.url.queryParameters['duration'] == '269';
+          sawDuration = request.url.queryParameters['duration'] == '269';
           sawAlbum =
               request.url.queryParameters['album_name'] == 'Uptown Special';
           return jsonOk({
@@ -262,37 +258,36 @@ void main() {
 
   group('TrackEnrichmentService full-length audio', () {
     http.Response saavnOk(List<Map<String, dynamic>> songs) => jsonOk({
-          'success': true,
-          'data': {'results': songs},
-        });
+      'success': true,
+      'data': {'results': songs},
+    });
 
     Map<String, dynamic> saavnSong({
       required String name,
       required String artist,
       required String url,
       int duration = 245,
-    }) =>
-        {
-          'id': 'test-id-$name',
-          'name': name,
-          'artists': {
-            'primary': [
-              {'name': artist},
-            ],
-          },
-          'duration': duration,
-          'image': [
-            {'url': 'https://example.com/cover500.jpg'},
-          ],
-          'downloadUrl': [
-            {'quality': '96kbps', 'url': 'https://example.com/low.mp3'},
-            {'quality': '320kbps', 'url': url},
-          ],
-        };
+    }) => {
+      'id': 'test-id-$name',
+      'name': name,
+      'artists': {
+        'primary': [
+          {'name': artist},
+        ],
+      },
+      'duration': duration,
+      'image': [
+        {'url': 'https://example.com/cover500.jpg'},
+      ],
+      'downloadUrl': [
+        {'quality': '96kbps', 'url': 'https://example.com/low.mp3'},
+        {'quality': '320kbps', 'url': url},
+      ],
+    };
 
     test('prefers full-length Saavn stream over iTunes preview', () async {
       final service = serviceFor((request) async {
-        if (request.url.host == 'saavn.dev') {
+        if (request.url.host == 'saavn.sumit.co') {
           return saavnOk([
             saavnSong(
               name: 'Multo',
@@ -329,17 +324,14 @@ void main() {
         title: 'Multo',
         artist: 'Cup of Joe',
       );
-      expect(
-        enrichment.previewUrl,
-        'https://example.com/multo-full-320.mp3',
-      );
+      expect(enrichment.previewUrl, 'https://example.com/multo-full-320.mp3');
       expect(enrichment.isFullTrack, isTrue);
       service.dispose();
     });
 
     test('picks the best Saavn title match, not a cover', () async {
       final service = serviceFor((request) async {
-        if (request.url.host == 'saavn.dev') {
+        if (request.url.host == 'saavn.sumit.co') {
           return saavnOk([
             saavnSong(
               name: 'Multo Karaoke Version',
@@ -373,7 +365,7 @@ void main() {
 
     test('falls back to iTunes preview when Saavn misses', () async {
       final service = serviceFor((request) async {
-        if (request.url.host == 'saavn.dev') {
+        if (request.url.host == 'saavn.sumit.co') {
           return http.Response('not found', 404);
         }
         if (request.url.host == 'itunes.apple.com') {
@@ -403,8 +395,7 @@ void main() {
       service.dispose();
     });
 
-    test('skips iTunes/Deezer entirely when full track is required',
-        () async {
+    test('skips iTunes/Deezer entirely when full track is required', () async {
       var previewSourceRequests = 0;
       final service = serviceFor((request) async {
         if (request.url.host == 'itunes.apple.com' ||
@@ -436,58 +427,53 @@ void main() {
       service.dispose();
     });
 
-    test('uses a compatible preview directly after full-track playback fails',
-        () async {
-      var fullSourceRequests = 0;
-      final service = serviceFor((request) async {
-        if (request.url.host.startsWith('saavn.') ||
-            request.url.host == 'www.youtube.com') {
-          fullSourceRequests++;
-          return http.Response('full source should be skipped', 500);
-        }
-        if (request.url.host == 'itunes.apple.com') {
-          return jsonOk({
-            'results': [
-              {
-                'trackName': 'Tingin',
-                'artistName': 'Cup of Joe',
-                'previewUrl': 'https://example.com/tingin-30s.m4a',
-                'kind': 'song',
-              },
-            ],
-          });
-        }
-        if (request.url.host == 'api.deezer.com') {
-          return jsonOk({'data': []});
-        }
-        return http.Response('not found', 404);
-      });
+    test(
+      'uses a compatible preview directly after full-track playback fails',
+      () async {
+        var fullSourceRequests = 0;
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.') ||
+              request.url.host == 'www.youtube.com') {
+            fullSourceRequests++;
+            return http.Response('full source should be skipped', 500);
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Tingin',
+                  'artistName': 'Cup of Joe',
+                  'previewUrl': 'https://example.com/tingin-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Tingin',
-        artist: 'Cup of Joe',
-        previewFallbackOnly: true,
-      );
+        final enrichment = await service.enrichTrack(
+          title: 'Tingin',
+          artist: 'Cup of Joe',
+          previewFallbackOnly: true,
+        );
 
-      expect(fullSourceRequests, 0);
-      expect(enrichment.previewUrl, 'https://example.com/tingin-30s.m4a');
-      expect(enrichment.isFullTrack, isFalse);
-      service.dispose();
-    });
+        expect(fullSourceRequests, 0);
+        expect(enrichment.previewUrl, 'https://example.com/tingin-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
 
-    test('tries the saavn mirror when the primary host fails', () async {
+    test('Saavn 429 puts the gateway in cooldown for later tracks', () async {
+      var saavnHits = 0;
       final service = serviceFor((request) async {
         if (request.url.host == 'saavn.sumit.co') {
-          return http.Response('gateway down', 502);
-        }
-        if (request.url.host == 'saavn.dev') {
-          return saavnOk([
-            saavnSong(
-              name: 'Multo',
-              artist: 'Cup of Joe',
-              url: 'https://example.com/multo-mirror.mp3',
-            ),
-          ]);
+          saavnHits++;
+          return http.Response('slow down', 429);
         }
         if (request.url.host == 'itunes.apple.com') {
           return jsonOk({'results': []});
@@ -498,12 +484,11 @@ void main() {
         return http.Response('not found', 404);
       });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Multo',
-        artist: 'Cup of Joe',
-      );
-      expect(enrichment.previewUrl, 'https://example.com/multo-mirror.mp3');
-      expect(enrichment.isFullTrack, isTrue);
+      await service.enrichTrack(title: 'Multo', artist: 'Cup of Joe');
+      expect(service.providersCoolingDown, isTrue);
+      expect(saavnHits, 1);
+      await service.enrichTrack(title: 'Pahina', artist: 'Cup of Joe');
+      expect(saavnHits, 1);
       service.dispose();
     });
 
@@ -575,63 +560,235 @@ void main() {
         title: 'Multo',
         artist: 'Cup of Joe',
       );
-      expect(
-        enrichment.previewUrl,
-        'https://example.com/multo-title-only.mp3',
-      );
+      expect(enrichment.previewUrl, 'https://example.com/multo-title-only.mp3');
       expect(enrichment.isFullTrack, isTrue);
       service.dispose();
     });
+
+    test(
+      'rejects Saavn instrumental remake crediting the original in artists.all',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host == 'saavn.sumit.co') {
+            return saavnOk([
+              {
+                'id': 'remake-1',
+                'name': 'Moves Like Jagger',
+                'artists': {
+                  'primary': [
+                    {'name': 'eyeroze'},
+                    {'name': 'Melodyz Town'},
+                  ],
+                  'all': [
+                    {'name': 'Maroon 5'},
+                    {'name': 'Christina Aguilera'},
+                  ],
+                },
+                'language': 'instrumental',
+                'hasLyrics': false,
+                'duration': 221,
+                'album': {'name': 'Moves-Like-Jagger-Instrumental-2026'},
+                'label': 'Melodyz Town',
+                'downloadUrl': [
+                  {
+                    'quality': '320kbps',
+                    'url': 'https://example.com/moves-ai-remake.mp3',
+                  },
+                ],
+              },
+            ]);
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Moves Like Jagger',
+                  'artistName': 'Maroon 5',
+                  'previewUrl': 'https://example.com/moves-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Moves Like Jagger',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 221),
+        );
+        expect(enrichment.previewUrl, 'https://example.com/moves-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'rejects Saavn remake whose instrumental marker only appears in artwork slug',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host == 'saavn.sumit.co') {
+            return saavnOk([
+              {
+                'id': 'remake-2',
+                'name': 'Payphone',
+                'artists': {
+                  'primary': [
+                    {'name': 'Maroon 5'},
+                  ],
+                },
+                'language': 'english',
+                'duration': 142,
+                'album': {'name': 'Payphone'},
+                'image': [
+                  {
+                    'quality': '500x500',
+                    'url':
+                        'https://c.saavncdn.com/292/Payphone-Instrumental-2026-20260703110130-500x500.jpg',
+                  },
+                ],
+                'downloadUrl': [
+                  {
+                    'quality': '320kbps',
+                    'url': 'https://example.com/payphone-remake.mp3',
+                  },
+                ],
+              },
+            ]);
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({'results': []});
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Payphone',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 142),
+        );
+        expect(enrichment.previewUrl, isNot('https://example.com/payphone-remake.mp3'));
+        service.dispose();
+      },
+    );
+
+    test(
+      'rejects Saavn result whose artists.all names the artist but primary does not',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host == 'saavn.sumit.co') {
+            return saavnOk([
+              {
+                'id': 'cover-1',
+                'name': 'Memories',
+                'artists': {
+                  'primary': [
+                    {'name': 'Random Cover Band'},
+                  ],
+                  'all': [
+                    {'name': 'Maroon 5'},
+                  ],
+                },
+                'language': 'english',
+                'duration': 200,
+                'downloadUrl': [
+                  {
+                    'quality': '320kbps',
+                    'url': 'https://example.com/memories-cover.mp3',
+                  },
+                ],
+              },
+            ]);
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Memories',
+                  'artistName': 'Maroon 5',
+                  'previewUrl': 'https://example.com/memories-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Memories',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 200),
+        );
+        expect(enrichment.previewUrl, 'https://example.com/memories-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
   });
 
   group('TrackEnrichmentService SoundCloud full-length audio', () {
     test('resolves full-length stream from SoundCloud when Saavn misses', () async {
       final service = serviceFor((request) async {
-          if (request.url.host.startsWith('saavn.')) {
-            return http.Response('not found', 404);
-          }
-          if (request.url.host == 'soundcloud.com') {
-            return http.Response(
-              '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
-              200,
-            );
-          }
-          if (request.url.host == 'a-v2.sndcdn.com') {
-            return http.Response('window.config={client_id:"mock_sc_client_id_123456789012"};', 200);
-          }
-          if (request.url.host == 'api-v2.soundcloud.com' &&
-              request.url.path == '/search/tracks') {
-            return http.Response(
-              jsonEncode({
-                'collection': [
-                  {
-                    'title': 'Lalim',
-                    'duration': 199000,
-                    'user': {'username': 'MATÉO'},
-                    'artwork_url': 'https://i1.sndcdn.com/artworks-large.jpg',
-                    'media': {
-                      'transcodings': [
-                        {
-                          'url': 'https://api-v2.soundcloud.com/media/stream/progressive',
-                          'format': {'protocol': 'progressive'},
-                        }
-                      ]
-                    }
-                  }
-                ]
-              }),
-              200,
-            );
-          }
-          if (request.url.host == 'api-v2.soundcloud.com' &&
-              request.url.path == '/media/stream/progressive') {
-            return http.Response(
-              jsonEncode({'url': 'https://cf-media.sndcdn.com/lalim.mp3'}),
-              200,
-            );
-          }
+        if (request.url.host.startsWith('saavn.')) {
           return http.Response('not found', 404);
-        });
+        }
+        if (request.url.host == 'soundcloud.com') {
+          return http.Response(
+            '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
+            200,
+          );
+        }
+        if (request.url.host == 'a-v2.sndcdn.com') {
+          return http.Response(
+            'window.config={client_id:"mock_sc_client_id_123456789012"};',
+            200,
+          );
+        }
+        if (request.url.host == 'api-v2.soundcloud.com' &&
+            request.url.path == '/search/tracks') {
+          return http.Response(
+            jsonEncode({
+              'collection': [
+                {
+                  'title': 'Lalim',
+                  'duration': 199000,
+                  'user': {'username': 'MATÉO'},
+                  'artwork_url': 'https://i1.sndcdn.com/artworks-large.jpg',
+                  'media': {
+                    'transcodings': [
+                      {
+                        'url':
+                            'https://api-v2.soundcloud.com/media/stream/progressive',
+                        'format': {'protocol': 'progressive'},
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.host == 'api-v2.soundcloud.com' &&
+            request.url.path == '/media/stream/progressive') {
+          return http.Response(
+            jsonEncode({'url': 'https://cf-media.sndcdn.com/lalim.mp3'}),
+            200,
+          );
+        }
+        return http.Response('not found', 404);
+      });
 
       final enrichment = await service.enrichTrack(
         title: 'Lalim',
@@ -642,9 +799,164 @@ void main() {
       expect(enrichment.previewUrl, 'https://cf-media.sndcdn.com/lalim.mp3');
       expect(enrichment.isFullTrack, isTrue);
       expect(enrichment.previewDuration, const Duration(seconds: 199));
-      expect(enrichment.artworkUrl, 'https://i1.sndcdn.com/artworks-t500x500.jpg');
+      expect(
+        enrichment.artworkUrl,
+        'https://i1.sndcdn.com/artworks-t500x500.jpg',
+      );
       service.dispose();
     });
+
+    test(
+      'rejects SoundCloud covers and same-title reuploads by other uploaders',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'soundcloud.com') {
+            return http.Response(
+              '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
+              200,
+            );
+          }
+          if (request.url.host == 'a-v2.sndcdn.com') {
+            return http.Response(
+              'window.config={client_id:"mock_sc_client_id_123456789012"};',
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/search/tracks') {
+            Map<String, dynamic> upload(
+              String title,
+              String user,
+              bool verified,
+            ) => {
+              'title': title,
+              'duration': 200000,
+              'user': {'username': user, 'verified': verified},
+              'genre': 'Pop',
+              'media': {
+                'transcodings': [
+                  {
+                    'url':
+                        'https://api-v2.soundcloud.com/media/stream/progressive',
+                    'format': {'protocol': 'progressive'},
+                  },
+                ],
+              },
+            };
+            return http.Response(
+              jsonEncode({
+                'collection': [
+                  // Cover naming the original artist in the title.
+                  upload('Memories | Maroon 5', 'Fatin Majidi', false),
+                  // Account squatting on the artist name.
+                  upload('Memories', 'Maroon 5 Covers', false),
+                  // Verified account that is not the artist.
+                  upload('Memories - Maroon 5', 'Some Label', true),
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/media/stream/progressive') {
+            return http.Response(
+              jsonEncode({'url': 'https://cf-media.sndcdn.com/cover.mp3'}),
+              200,
+            );
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Memories',
+                  'artistName': 'Maroon 5',
+                  'previewUrl': 'https://example.com/memories-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Memories',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 200),
+        );
+        expect(enrichment.previewUrl, 'https://example.com/memories-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'rejects a SoundCloud upload whose length is far from the track',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'soundcloud.com') {
+            return http.Response(
+              '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
+              200,
+            );
+          }
+          if (request.url.host == 'a-v2.sndcdn.com') {
+            return http.Response(
+              'window.config={client_id:"mock_sc_client_id_123456789012"};',
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/search/tracks') {
+            return http.Response(
+              jsonEncode({
+                'collection': [
+                  {
+                    'title': 'Lalim',
+                    // A slowed edit is far longer than the 199s catalog track.
+                    'duration': 380000,
+                    'user': {'username': 'MATÉO'},
+                    'media': {
+                      'transcodings': [
+                        {
+                          'url':
+                              'https://api-v2.soundcloud.com/media/stream/progressive',
+                          'format': {'protocol': 'progressive'},
+                        },
+                      ],
+                    },
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Lalim',
+          artist: 'MATÉO',
+          duration: const Duration(seconds: 199),
+        );
+
+        expect(
+          enrichment.previewUrl,
+          isNot('https://cf-media.sndcdn.com/lalim.mp3'),
+        );
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
 
     test('accepts a fragmented-MP4 HLS transcode as a full-length stream', () async {
       final service = serviceFor((request) async {
@@ -658,7 +970,10 @@ void main() {
           );
         }
         if (request.url.host == 'a-v2.sndcdn.com') {
-          return http.Response('window.config={client_id:"mock_sc_client_id_123456789012"};', 200);
+          return http.Response(
+            'window.config={client_id:"mock_sc_client_id_123456789012"};',
+            200,
+          );
         }
         if (request.url.host == 'api-v2.soundcloud.com' &&
             request.url.path == '/search/tracks') {
@@ -672,16 +987,17 @@ void main() {
                   'media': {
                     'transcodings': [
                       {
-                        'url': 'https://api-v2.soundcloud.com/media/stream/hls-mp4',
+                        'url':
+                            'https://api-v2.soundcloud.com/media/stream/hls-mp4',
                         'format': {
                           'protocol': 'hls',
                           'mime_type': 'audio/mp4; codecs="mp4a.40.2"',
                         },
-                      }
-                    ]
-                  }
-                }
-              ]
+                      },
+                    ],
+                  },
+                },
+              ],
             }),
             200,
           );
@@ -714,131 +1030,145 @@ void main() {
       service.dispose();
     });
 
-    test('rejects SoundCloud HLS m3u8 streams and falls back to iTunes preview', () async {
-      final service = serviceFor((request) async {
-        if (request.url.host.startsWith('saavn.')) {
+    test(
+      'rejects SoundCloud HLS m3u8 streams and falls back to iTunes preview',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'soundcloud.com') {
+            return http.Response(
+              '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
+              200,
+            );
+          }
+          if (request.url.host == 'a-v2.sndcdn.com') {
+            return http.Response(
+              'window.config={client_id:"mock_sc_client_id_123456789012"};',
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/search/tracks') {
+            return http.Response(
+              jsonEncode({
+                'collection': [
+                  {
+                    'title': 'Kathang Isip',
+                    'duration': 318000,
+                    'user': {'username': 'Ben&Ben'},
+                    'media': {
+                      'transcodings': [
+                        {
+                          'url':
+                              'https://api-v2.soundcloud.com/media/stream/hls',
+                          'format': {'protocol': 'hls'},
+                        },
+                      ],
+                    },
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return http.Response(
+              jsonEncode({
+                'results': [
+                  {
+                    'trackName': 'Kathang Isip',
+                    'artistName': 'Ben&Ben',
+                    'previewUrl':
+                        'https://audio-ssl.itunes.apple.com/kathang-isip.m4a',
+                    'kind': 'song',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
           return http.Response('not found', 404);
-        }
-        if (request.url.host == 'soundcloud.com') {
-          return http.Response(
-            '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
-            200,
-          );
-        }
-        if (request.url.host == 'a-v2.sndcdn.com') {
-          return http.Response('window.config={client_id:"mock_sc_client_id_123456789012"};', 200);
-        }
-        if (request.url.host == 'api-v2.soundcloud.com' &&
-            request.url.path == '/search/tracks') {
-          return http.Response(
-            jsonEncode({
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Kathang Isip',
+          artist: 'Ben&Ben',
+          duration: const Duration(seconds: 318),
+        );
+
+        // Must NOT be the SoundCloud HLS stream; must fall back to the playable iTunes preview
+        expect(
+          enrichment.previewUrl,
+          'https://audio-ssl.itunes.apple.com/kathang-isip.m4a',
+        );
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'reads the api client from hydration and refreshes it after a 401',
+      () async {
+        var refreshedLookups = 0;
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'soundcloud.com') {
+            refreshedLookups++;
+            return http.Response(
+              '<script>window.__sc_hydration = [{"hydratable":"apiClient",'
+              '"data":{"id":"fresh_sc_client_id_1234567890",'
+              '"isExpiring":true}}];</script>',
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/search/tracks') {
+            final cid = request.url.queryParameters['client_id'];
+            if (cid != 'fresh_sc_client_id_1234567890') {
+              return http.Response('unauthorized', 401);
+            }
+            return jsonOk({
               'collection': [
                 {
-                  'title': 'Kathang Isip',
-                  'duration': 318000,
-                  'user': {'username': 'Ben&Ben'},
+                  'title': 'Mossa Downtown',
+                  'duration': 162000,
+                  'user': {'username': 'Hev Abi'},
                   'media': {
                     'transcodings': [
                       {
-                        'url': 'https://api-v2.soundcloud.com/media/stream/hls',
-                        'format': {'protocol': 'hls'},
-                      }
-                    ]
-                  }
-                }
-              ]
-            }),
-            200,
-          );
-        }
-        if (request.url.host == 'itunes.apple.com') {
-          return http.Response(
-            jsonEncode({
-              'results': [
-                {
-                  'trackName': 'Kathang Isip',
-                  'artistName': 'Ben&Ben',
-                  'previewUrl': 'https://audio-ssl.itunes.apple.com/kathang-isip.m4a',
-                  'kind': 'song',
-                }
-              ]
-            }),
-            200,
-          );
-        }
-        return http.Response('not found', 404);
-      });
-
-      final enrichment = await service.enrichTrack(
-        title: 'Kathang Isip',
-        artist: 'Ben&Ben',
-        duration: const Duration(seconds: 318),
-      );
-
-      // Must NOT be the SoundCloud HLS stream; must fall back to the playable iTunes preview
-      expect(enrichment.previewUrl, 'https://audio-ssl.itunes.apple.com/kathang-isip.m4a');
-      expect(enrichment.isFullTrack, isFalse);
-      service.dispose();
-    });
-
-    test('reads the api client from hydration and refreshes it after a 401', () async {
-      var refreshedLookups = 0;
-      final service = serviceFor((request) async {
-        if (request.url.host.startsWith('saavn.')) {
-          return http.Response('not found', 404);
-        }
-        if (request.url.host == 'soundcloud.com') {
-          refreshedLookups++;
-          return http.Response(
-            '<script>window.__sc_hydration = [{"hydratable":"apiClient",'
-            '"data":{"id":"fresh_sc_client_id_1234567890",'
-            '"isExpiring":true}}];</script>',
-            200,
-          );
-        }
-        if (request.url.host == 'api-v2.soundcloud.com' &&
-            request.url.path == '/search/tracks') {
-          final cid = request.url.queryParameters['client_id'];
-          if (cid != 'fresh_sc_client_id_1234567890') {
-            return http.Response('unauthorized', 401);
+                        'url':
+                            'https://api-v2.soundcloud.com/media/stream/mossa',
+                        'format': {'protocol': 'progressive'},
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
           }
-          return jsonOk({
-            'collection': [
-              {
-                'title': 'Mossa Downtown',
-                'duration': 162000,
-                'user': {'username': 'Hev Abi'},
-                'media': {
-                  'transcodings': [
-                    {
-                      'url':
-                          'https://api-v2.soundcloud.com/media/stream/mossa',
-                      'format': {'protocol': 'progressive'},
-                    }
-                  ]
-                }
-              }
-            ]
-          });
-        }
-        if (request.url.host == 'api-v2.soundcloud.com' &&
-            request.url.path == '/media/stream/mossa') {
-          return jsonOk({'url': 'https://cf-media.sndcdn.com/mossa.mp3'});
-        }
-        return http.Response('not found', 404);
-      });
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/media/stream/mossa') {
+            return jsonOk({'url': 'https://cf-media.sndcdn.com/mossa.mp3'});
+          }
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Mossa Downtown',
-        artist: 'Hev Abi, gins&melodies',
-        duration: const Duration(seconds: 162),
-      );
+        final enrichment = await service.enrichTrack(
+          title: 'Mossa Downtown',
+          artist: 'Hev Abi, gins&melodies',
+          duration: const Duration(seconds: 162),
+        );
 
-      expect(refreshedLookups, greaterThanOrEqualTo(1));
-      expect(enrichment.previewUrl, 'https://cf-media.sndcdn.com/mossa.mp3');
-      expect(enrichment.isFullTrack, isTrue);
-      service.dispose();
-    });
+        expect(refreshedLookups, greaterThanOrEqualTo(1));
+        expect(enrichment.previewUrl, 'https://cf-media.sndcdn.com/mossa.mp3');
+        expect(enrichment.isFullTrack, isTrue);
+        service.dispose();
+      },
+    );
   });
 
   group('TrackEnrichmentService YouTube full-length audio', () {
@@ -848,73 +1178,131 @@ void main() {
       required String channel,
       String length = '4:00',
       bool liveLengthShape = false,
-    }) =>
-        {
-          'compactVideoRenderer': {
-            'videoId': videoId,
-            'title': {
-              'runs': [
-                {'text': title},
-              ],
-            },
-            'longBylineText': {
-              'runs': [
-                {'text': channel},
-              ],
-            },
-            // Live ANDROID search omits simpleText and only ships runs.
-            'lengthText': liveLengthShape
-                ? {
-                    'runs': [
-                      {'text': length},
-                    ],
-                    'accessibility': {
-                      'accessibilityData': {
-                        'label': '4 minutes, 1 second',
-                      },
-                    },
-                  }
-                : {'simpleText': length},
-          },
-        };
+    }) => {
+      'compactVideoRenderer': {
+        'videoId': videoId,
+        'title': {
+          'runs': [
+            {'text': title},
+          ],
+        },
+        'longBylineText': {
+          'runs': [
+            {'text': channel},
+          ],
+        },
+        // Live ANDROID search omits simpleText and only ships runs.
+        'lengthText': liveLengthShape
+            ? {
+                'runs': [
+                  {'text': length},
+                ],
+                'accessibility': {
+                  'accessibilityData': {'label': '4 minutes, 1 second'},
+                },
+              }
+            : {'simpleText': length},
+      },
+    };
 
     http.Response ytSearchOk(List<Map<String, dynamic>> videos) => jsonOk({
-          'contents': {
-            'sectionListRenderer': {
-              'contents': [
-                {
-                  'itemSectionRenderer': {'contents': videos},
-                },
-              ],
+      'contents': {
+        'sectionListRenderer': {
+          'contents': [
+            {
+              'itemSectionRenderer': {'contents': videos},
+            },
+          ],
+        },
+      },
+    });
+
+    Map<String, dynamic> ytMusicRow({
+      required String videoId,
+      required String title,
+      required String channel,
+    }) => {
+      'musicResponsiveListItemRenderer': {
+        'playlistItemData': {'videoId': videoId},
+        'flexColumns': [
+          {
+            'musicResponsiveListItemFlexColumnRenderer': {
+              'text': {
+                'runs': [
+                  {'text': title},
+                ],
+              },
             },
           },
-        });
+          {
+            'musicResponsiveListItemFlexColumnRenderer': {
+              'text': {
+                'runs': [
+                  {'text': channel},
+                  {'text': ' • '},
+                  {'text': '5.5M views'},
+                  {'text': ' • '},
+                  {'text': '4:56'},
+                ],
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    http.Response ytMusicOk(List<Map<String, dynamic>> rows) => jsonOk({
+      'contents': {
+        'tabbedSearchResultsRenderer': {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {
+                    'contents': [
+                      {
+                        'itemSectionRenderer': {'contents': rows},
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
 
     http.Response ytPlayerOk({
       required String url,
       int bitrate = 130951,
       int lengthSeconds = 240,
-    }) =>
-        jsonOk({
-          'playabilityStatus': {'status': 'OK'},
-          'videoDetails': {'lengthSeconds': '$lengthSeconds'},
-          'streamingData': {
-            'adaptiveFormats': [
-              {
-                'itag': 140,
-                'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
-                'bitrate': bitrate,
-                'url': url,
-              },
-              {
-                'itag': 249,
-                'mimeType': 'audio/webm; codecs="opus"',
-                'bitrate': 50000,
-                'url': 'https://example.com/low.opus',
-              },
-            ],
+      String title = '',
+      String author = '',
+    }) => jsonOk({
+      'playabilityStatus': {'status': 'OK'},
+      'videoDetails': {
+        'lengthSeconds': '$lengthSeconds',
+        if (title.isNotEmpty) 'title': title,
+        if (author.isNotEmpty) 'author': author,
+      },
+      'streamingData': {
+        'adaptiveFormats': [
+          {
+            'itag': 140,
+            'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+            'bitrate': bitrate,
+            'url': url,
           },
-        });
+          {
+            'itag': 249,
+            'mimeType': 'audio/webm; codecs="opus"',
+            'bitrate': 50000,
+            'url': 'https://example.com/low.opus',
+          },
+        ],
+      },
+    });
 
     TrackEnrichmentService youtubeService(
       Future<http.Response> Function(http.Request) handler,
@@ -980,52 +1368,55 @@ void main() {
       service.dispose();
     });
 
-    test('accepts official video when artist is only in the title (label channel)', () async {
-      // Live-shaped case: upload channel is a label, artist credit is in
-      // the title — must still attach as full-length YouTube audio.
-      final service = serviceFor((request) async {
-        if (request.url.host.startsWith('saavn.')) {
+    test(
+      'accepts official video when artist is only in the title (label channel)',
+      () async {
+        // Live-shaped case: upload channel is a label, artist credit is in
+        // the title — must still attach as full-length YouTube audio.
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'LabelChannel1',
+                title: 'Multo - Cup of Joe (Official Audio)',
+                channel: 'Sony Music PH',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(url: 'https://example.com/multo-label.m4a');
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({'results': []});
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
+          if (request.url.host == 'api.lyrics.ovh') {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'lrclib.net') {
+            return http.Response('not found', 404);
+          }
           return http.Response('not found', 404);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/search') {
-          return ytSearchOk([
-            ytVideo(
-              videoId: 'LabelChannel1',
-              title: 'Multo - Cup of Joe (Official Audio)',
-              channel: 'Sony Music PH',
-            ),
-          ]);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/player') {
-          return ytPlayerOk(url: 'https://example.com/multo-label.m4a');
-        }
-        if (request.url.host == 'itunes.apple.com') {
-          return jsonOk({'results': []});
-        }
-        if (request.url.host == 'api.deezer.com') {
-          return jsonOk({'data': []});
-        }
-        if (request.url.host == 'api.lyrics.ovh') {
-          return http.Response('not found', 404);
-        }
-        if (request.url.host == 'lrclib.net') {
-          return http.Response('not found', 404);
-        }
-        return http.Response('not found', 404);
-      });
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Multo',
-        artist: 'Cup of Joe',
-        duration: const Duration(seconds: 245),
-      );
-      expect(enrichment.previewUrl, 'https://example.com/multo-label.m4a');
-      expect(enrichment.isFullTrack, isTrue);
-      expect(enrichment.isYouTube, isTrue);
-      service.dispose();
-    });
+        final enrichment = await service.enrichTrack(
+          title: 'Multo',
+          artist: 'Cup of Joe',
+          duration: const Duration(seconds: 245),
+        );
+        expect(enrichment.previewUrl, 'https://example.com/multo-label.m4a');
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.isYouTube, isTrue);
+        service.dispose();
+      },
+    );
 
     test('skips karaoke uploads and wrong artists on YouTube', () async {
       final service = youtubeService((request) async {
@@ -1082,64 +1473,66 @@ void main() {
       service.dispose();
     });
 
-    test('skips minus-one, no-vocals and sing-along uploads on YouTube',
-        () async {
-      final service = youtubeService((request) async {
-        if (request.url.host.startsWith('saavn.')) {
+    test(
+      'skips minus-one, no-vocals and sing-along uploads on YouTube',
+      () async {
+        final service = youtubeService((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'MinusOne001',
+                title: 'You Are The Reason - Calum Scott (Minus One)',
+                channel: 'Karaoke Hub',
+                liveLengthShape: true,
+              ),
+              ytVideo(
+                videoId: 'NoVocals002',
+                title: 'You Are The Reason (No Vocals)',
+                channel: 'Backing Tracks PH',
+                liveLengthShape: true,
+              ),
+              ytVideo(
+                videoId: 'SingAlong003',
+                title: 'Calum Scott - You Are The Reason (Sing Along)',
+                channel: 'Sing Along Kings',
+                liveLengthShape: true,
+              ),
+              ytVideo(
+                videoId: 'Studio00004',
+                title: 'Calum Scott - You Are The Reason (Official Audio)',
+                channel: 'CalumScottVEVO',
+                liveLengthShape: true,
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(url: 'https://example.com/yatr-full.m4a');
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({'results': []});
+          }
+          if (request.url.host == 'api.deezer.com') {
+            return jsonOk({'data': []});
+          }
           return http.Response('not found', 404);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/search') {
-          return ytSearchOk([
-            ytVideo(
-              videoId: 'MinusOne001',
-              title: 'You Are The Reason - Calum Scott (Minus One)',
-              channel: 'Karaoke Hub',
-              liveLengthShape: true,
-            ),
-            ytVideo(
-              videoId: 'NoVocals002',
-              title: 'You Are The Reason (No Vocals)',
-              channel: 'Backing Tracks PH',
-              liveLengthShape: true,
-            ),
-            ytVideo(
-              videoId: 'SingAlong003',
-              title: 'Calum Scott - You Are The Reason (Sing Along)',
-              channel: 'Sing Along Kings',
-              liveLengthShape: true,
-            ),
-            ytVideo(
-              videoId: 'Studio00004',
-              title: 'Calum Scott - You Are The Reason (Official Audio)',
-              channel: 'CalumScottVEVO',
-              liveLengthShape: true,
-            ),
-          ]);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/player') {
-          return ytPlayerOk(url: 'https://example.com/yatr-full.m4a');
-        }
-        if (request.url.host == 'itunes.apple.com') {
-          return jsonOk({'results': []});
-        }
-        if (request.url.host == 'api.deezer.com') {
-          return jsonOk({'data': []});
-        }
-        return http.Response('not found', 404);
-      });
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'You Are The Reason',
-        artist: 'Calum Scott',
-        duration: const Duration(seconds: 227),
-      );
-      expect(enrichment.previewUrl, 'https://example.com/yatr-full.m4a');
-      expect(enrichment.isFullTrack, isTrue);
-      expect(enrichment.isYouTube, isTrue);
-      service.dispose();
-    });
+        final enrichment = await service.enrichTrack(
+          title: 'You Are The Reason',
+          artist: 'Calum Scott',
+          duration: const Duration(seconds: 227),
+        );
+        expect(enrichment.previewUrl, 'https://example.com/yatr-full.m4a');
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.isYouTube, isTrue);
+        service.dispose();
+      },
+    );
 
     test('googlevideo throttle cooldown gates direct stream checks', () {
       final service = TrackEnrichmentService();
@@ -1242,126 +1635,562 @@ void main() {
       service.dispose();
     });
 
-    test('prioritizeYouTube resolves YouTube fast-path before Saavn or Archive', () async {
-      var saavnCalled = false;
-      var archiveCalled = false;
-      final service = youtubeService((request) async {
-        if (request.url.host.startsWith('saavn.')) {
-          saavnCalled = true;
-          return http.Response('server error', 500);
-        }
-        if (request.url.host == 'archive.org') {
-          archiveCalled = true;
-          return http.Response('not found', 404);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/search') {
-          return ytSearchOk([
-            ytVideo(
-              videoId: 'FastPathVid1',
-              title: 'Fast Song - Fast Artist (Official Audio)',
-              channel: 'Fast Artist - Topic',
-              length: '3:30',
-            ),
-          ]);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/player') {
-          return ytPlayerOk(url: 'https://example.com/fast-audio.m4a');
-        }
-        return http.Response('not found', 404);
-      });
-
-      final enrichment = await service.enrichTrack(
-        title: 'Fast Song',
-        artist: 'Fast Artist',
-        prioritizeYouTube: true,
-      );
-      expect(enrichment.previewUrl, 'https://example.com/fast-audio.m4a');
-      expect(enrichment.isFullTrack, isTrue);
-      expect(enrichment.isYouTube, isTrue);
-      expect(enrichment.youtubeVideoId, 'FastPathVid1');
-      expect(saavnCalled, isFalse);
-      expect(archiveCalled, isFalse);
-      service.dispose();
-    });
-
-    test('fetchYouTubeStreamByVideoId resolves direct stream without searching', () async {
-      var searchCalled = false;
-      final service = youtubeService((request) async {
-        if (request.url.path == '/youtubei/v1/search') {
-          searchCalled = true;
-          return http.Response('should not search', 500);
-        }
-        if (request.url.host == 'www.youtube.com' &&
-            request.url.path == '/youtubei/v1/player') {
-          return ytPlayerOk(url: 'https://example.com/direct-stream.m4a');
-        }
-        return http.Response('not found', 404);
-      });
-
-      final enrichment = await service.fetchYouTubeStreamByVideoId('DirectVid123');
-      expect(enrichment, isNotNull);
-      expect(enrichment!.previewUrl, 'https://example.com/direct-stream.m4a');
-      expect(enrichment.isFullTrack, isTrue);
-      expect(enrichment.youtubeVideoId, 'DirectVid123');
-      expect(searchCalled, isFalse);
-      service.dispose();
-    });
-
-    test('probe for googlevideo bypasses HEAD request and accepts Range GET 206', () async {
-      var headCalled = false;
-      var rangeGetCalled = false;
-      final service = youtubeService((request) async {
-        if (request.url.host.contains('googlevideo.com')) {
-          if (request.method == 'HEAD') {
-            headCalled = true;
-            return http.Response('', 403);
+    test(
+      'prioritizeYouTube resolves YouTube fast-path before Saavn or Archive',
+      () async {
+        var saavnCalled = false;
+        var archiveCalled = false;
+        final service = youtubeService((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            saavnCalled = true;
+            return http.Response('server error', 500);
           }
-          if (request.method == 'GET' && request.headers['range'] == 'bytes=0-1') {
-            rangeGetCalled = true;
-            return http.Response('', 206, headers: {
-              'content-type': 'audio/mp4',
-              'content-length': '2',
+          if (request.url.host == 'archive.org') {
+            archiveCalled = true;
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'FastPathVid1',
+                title: 'Fast Song - Fast Artist (Official Audio)',
+                channel: 'Fast Artist - Topic',
+                length: '3:30',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(url: 'https://example.com/fast-audio.m4a');
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Fast Song',
+          artist: 'Fast Artist',
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.previewUrl, 'https://example.com/fast-audio.m4a');
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.isYouTube, isTrue);
+        expect(enrichment.youtubeVideoId, 'FastPathVid1');
+        expect(saavnCalled, isFalse);
+        expect(archiveCalled, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'YouTube Music search parses channel and rejects VEVO live upload',
+      () async {
+        final playerIds = <String>[];
+        final service = youtubeService((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'music.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytMusicOk([
+              ytMusicRow(
+                videoId: 'ga69CYmbON0',
+                title: 'Sunday Morning (VEVO Carnival Cruise)',
+                channel: 'Maroon 5',
+              ),
+              ytMusicRow(
+                videoId: 'U9-f4Mosb_A',
+                title: 'Sunday Morning',
+                channel: 'Maroon 5',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            playerIds.add(body['videoId']?.toString() ?? '');
+            return ytPlayerOk(
+              url: 'https://example.com/sunday.m4a',
+              lengthSeconds: 245,
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Sunday Morning',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 245),
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.youtubeVideoId, 'U9-f4Mosb_A');
+        expect(playerIds, ['U9-f4Mosb_A']);
+        service.dispose();
+      },
+    );
+
+    test(
+      'YouTube fallback finds original Memories over fan edits and lyric reuploads',
+      () async {
+        final playerIds = <String>[];
+        final service = youtubeService((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'music.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final query = body['query']?.toString() ?? '';
+            if (query.contains('Maroon 5')) {
+              return ytMusicOk([
+                ytMusicRow(
+                  videoId: 'r5TxnNObDro',
+                  title: 'VENOM 3 THE LAST DANCE by Maroon 5 Memories',
+                  channel: 'Iftekhar Ahmed marin',
+                ),
+                ytMusicRow(
+                  videoId: '4RQEu1V4p1w',
+                  title: 'Maroon 5 - Memories (Lyrics)',
+                  channel: 'Wave Nation',
+                ),
+                ytMusicRow(
+                  videoId: '_uiYXO178nk',
+                  title: 'Memories - 마룬 5(Maroon 5) 영어공부',
+                  channel: 'ATTIC 영어상영관',
+                ),
+              ]);
+            }
+            return ytMusicOk([
+              ytMusicRow(
+                videoId: '4RQEu1V4p1w',
+                title: 'Maroon 5 - Memories (Lyrics)',
+                channel: 'Wave Nation',
+              ),
+              ytMusicRow(
+                videoId: 'lNilb-EaTOU',
+                title: 'Memories',
+                channel: 'Maroon 5',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final id = body['videoId']?.toString() ?? '';
+            playerIds.add(id);
+            return ytPlayerOk(
+              url: 'https://example.com/memories.m4a',
+              lengthSeconds: id == '_uiYXO178nk' ? 906 : 189,
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Memories',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 189),
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.youtubeVideoId, 'lNilb-EaTOU');
+        // Wrong-channel reuploads are rejected before spending a player call.
+        expect(playerIds, ['lNilb-EaTOU']);
+        service.dispose();
+      },
+    );
+
+    test(
+      'fetchYouTubeStreamByVideoId rejects a stored non-original video',
+      () async {
+        final service = youtubeService((request) async {
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(
+              url: 'https://example.com/live.m4a',
+              title: 'Sunday Morning (VEVO Carnival Cruise)',
+              author: 'Maroon5VEVO',
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.fetchYouTubeStreamById(
+          'ga69CYmbON0',
+          title: 'Sunday Morning',
+          artist: 'Maroon 5',
+        );
+        expect(enrichment.hasAudio, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'rejects a cover crediting the artist in its title on a fan channel',
+      () async {
+        final playerIds = <String>[];
+        final service = youtubeService((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'FanCover01',
+                title: 'Sunday Morning - Maroon 5',
+                channel: 'Acoustic Covers PH',
+                length: '4:05',
+              ),
+              ytVideo(
+                videoId: 'Official01',
+                title: 'Maroon 5 - Sunday Morning (Official Audio)',
+                channel: 'Maroon 5',
+                length: '4:05',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            playerIds.add(body['videoId']?.toString() ?? '');
+            return ytPlayerOk(
+              url: 'https://example.com/sunday-original.m4a',
+              lengthSeconds: 245,
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Sunday Morning',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 245),
+        );
+        expect(enrichment.youtubeVideoId, 'Official01');
+        expect(playerIds, ['Official01']);
+        service.dispose();
+      },
+    );
+
+    test(
+      'fetchYouTubeStreamByVideoId rejects a fan-channel cover crediting the artist',
+      () async {
+        final service = youtubeService((request) async {
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(
+              url: 'https://example.com/cover.m4a',
+              title: 'Moves Like Jagger - Maroon 5',
+              author: 'Acoustic Covers PH',
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.fetchYouTubeStreamById(
+          'FanCover01',
+          title: 'Moves Like Jagger (feat. Christina Aguilera)',
+          artist: 'Maroon 5',
+        );
+        expect(enrichment.hasAudio, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'fetchYouTubeStreamByVideoId resolves direct stream without searching',
+      () async {
+        var searchCalled = false;
+        final service = youtubeService((request) async {
+          if (request.url.path == '/youtubei/v1/search') {
+            searchCalled = true;
+            return http.Response('should not search', 500);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(url: 'https://example.com/direct-stream.m4a');
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.fetchYouTubeStreamByVideoId(
+          'DirectVid123',
+        );
+        expect(enrichment, isNotNull);
+        expect(enrichment!.previewUrl, 'https://example.com/direct-stream.m4a');
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.youtubeVideoId, 'DirectVid123');
+        expect(searchCalled, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'probe for googlevideo bypasses HEAD request and accepts Range GET 206',
+      () async {
+        var headCalled = false;
+        var rangeGetCalled = false;
+        final service = youtubeService((request) async {
+          if (request.url.host.contains('googlevideo.com')) {
+            if (request.method == 'HEAD') {
+              headCalled = true;
+              return http.Response('', 403);
+            }
+            if (request.method == 'GET' &&
+                request.headers['range'] == 'bytes=0-1') {
+              rangeGetCalled = true;
+              return http.Response(
+                '',
+                206,
+                headers: {'content-type': 'audio/mp4', 'content-length': '2'},
+              );
+            }
+          }
+          if (request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'GvVid999',
+                title: 'Range Test - Artist (Official Audio)',
+                channel: 'Artist - Topic',
+                length: '3:00',
+              ),
+            ]);
+          }
+          if (request.url.path == '/youtubei/v1/player') {
+            return ytPlayerOk(
+              url: 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=123',
+            );
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Range Test',
+          artist: 'Artist',
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.isYouTube, isTrue);
+        expect(headCalled, isFalse);
+        expect(rangeGetCalled, isTrue);
+        expect(service.googlevideoCoolingDown, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
+      'uses VISIONOS HLS after ANDROID visitorData, then caches visitorData',
+      () async {
+        const hlsUrl =
+            'https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1/id/abc/index.m3u8';
+        var androidCalls = 0;
+        var visionCalls = 0;
+        final service = youtubeService((request) async {
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'HlsVid123',
+                title: 'Maps - Maroon 5 (Official Audio)',
+                channel: 'Maroon 5 - Topic',
+                length: '3:09',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final client =
+                (body['context']?['client'] as Map<String, dynamic>?) ?? {};
+            final clientName = client['clientName']?.toString() ?? '';
+            if (clientName == 'ANDROID') {
+              androidCalls++;
+              return jsonOk({
+                'playabilityStatus': {'status': 'OK'},
+                'responseContext': {'visitorData': 'visitor-abc'},
+                'videoDetails': {'lengthSeconds': '189'},
+                'streamingData': {
+                  'adaptiveFormats': [
+                    {
+                      'itag': 140,
+                      'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                      'bitrate': 130951,
+                      'url': 'https://example.com/throttled.m4a',
+                    },
+                  ],
+                },
+              });
+            }
+            if (clientName == 'VISIONOS') {
+              visionCalls++;
+              expect(client['visitorData'], 'visitor-abc');
+              expect(request.headers['x-goog-visitor-id'], 'visitor-abc');
+              return jsonOk({
+                'playabilityStatus': {'status': 'OK'},
+                'videoDetails': {'lengthSeconds': '189'},
+                'streamingData': {'hlsManifestUrl': hlsUrl},
+              });
+            }
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Maps',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 189),
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.previewUrl, hlsUrl);
+        expect(enrichment.isHlsAudio, isTrue);
+        expect(enrichment.isFullTrack, isTrue);
+        expect(enrichment.isYouTube, isTrue);
+        expect(enrichment.youtubeVideoId, 'HlsVid123');
+        expect(androidCalls, 1);
+        expect(visionCalls, 1);
+
+        final second = await service.fetchYouTubeStreamByVideoId('HlsVid456');
+        expect(second?.isHlsAudio, isTrue);
+        expect(second?.previewUrl, hlsUrl);
+        expect(androidCalls, 1);
+        expect(visionCalls, 2);
+        service.dispose();
+      },
+    );
+
+    test(
+      'tries VISIONOS when ANDROID is bot-checked, then keeps VISIONOS during cooldown',
+      () async {
+        const hlsUrl =
+            'https://manifest.googlevideo.com/api/manifest/hls_variant/expire/2/id/abc/index.m3u8';
+        var androidCalls = 0;
+        var visionCalls = 0;
+        final service = youtubeService((request) async {
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/search') {
+            return ytSearchOk([
+              ytVideo(
+                videoId: 'BlockedVid1',
+                title: 'Maps - Maroon 5 (Official Audio)',
+                channel: 'Maroon 5 - Topic',
+                length: '3:09',
+              ),
+            ]);
+          }
+          if (request.url.host == 'www.youtube.com' &&
+              request.url.path == '/youtubei/v1/player') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final client =
+                (body['context']?['client'] as Map<String, dynamic>?) ?? {};
+            final clientName = client['clientName']?.toString() ?? '';
+            if (clientName == 'ANDROID') {
+              androidCalls++;
+              return jsonOk({
+                'playabilityStatus': {
+                  'status': 'LOGIN_REQUIRED',
+                  'reason': 'Sign in to confirm you’re not a bot',
+                },
+                'responseContext': {'visitorData': 'fresh-visitor'},
+              });
+            }
+            if (clientName == 'VISIONOS') {
+              visionCalls++;
+              expect(client['visitorData'], 'fresh-visitor');
+              expect(request.headers['x-goog-visitor-id'], 'fresh-visitor');
+              return jsonOk({
+                'playabilityStatus': {'status': 'OK'},
+                'videoDetails': {'lengthSeconds': '189'},
+                'streamingData': {'hlsManifestUrl': hlsUrl},
+              });
+            }
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Maps',
+          artist: 'Maroon 5',
+          duration: const Duration(seconds: 189),
+          prioritizeYouTube: true,
+        );
+        expect(enrichment.previewUrl, hlsUrl);
+        expect(enrichment.isHlsAudio, isTrue);
+        expect(enrichment.isFullTrack, isTrue);
+        expect(service.youtubeCoolingDown, isTrue);
+        expect(androidCalls, 1);
+        expect(visionCalls, 1);
+
+        final second = await service.fetchYouTubeStreamByVideoId('BlockedVid2');
+        expect(second?.previewUrl, hlsUrl);
+        expect(second?.isHlsAudio, isTrue);
+        expect(androidCalls, 1);
+        expect(visionCalls, 2);
+        service.dispose();
+      },
+    );
+
+    test('falls back to ANDROID when VISIONOS has no HLS manifest', () async {
+      final service = youtubeService((request) async {
+        if (request.url.host == 'www.youtube.com' &&
+            request.url.path == '/youtubei/v1/player') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final client =
+              (body['context']?['client'] as Map<String, dynamic>?) ?? {};
+          final clientName = client['clientName']?.toString() ?? '';
+          if (clientName == 'ANDROID') {
+            return jsonOk({
+              'playabilityStatus': {'status': 'OK'},
+              'responseContext': {'visitorData': 'visitor-xyz'},
+              'videoDetails': {'lengthSeconds': '189'},
+              'streamingData': {
+                'adaptiveFormats': [
+                  {
+                    'itag': 140,
+                    'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                    'bitrate': 130951,
+                    'url': 'https://example.com/android-fallback.m4a',
+                  },
+                ],
+              },
+            });
+          }
+          if (clientName == 'VISIONOS') {
+            return jsonOk({
+              'playabilityStatus': {'status': 'OK'},
+              'videoDetails': {'lengthSeconds': '189'},
+              'streamingData': {
+                'adaptiveFormats': [
+                  {
+                    'itag': 140,
+                    'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+                    'bitrate': 130951,
+                    'url': 'https://example.com/visionos-adaptive.m4a',
+                  },
+                ],
+              },
             });
           }
         }
-        if (request.url.path == '/youtubei/v1/search') {
-          return ytSearchOk([
-            ytVideo(
-              videoId: 'GvVid999',
-              title: 'Range Test - Artist (Official Audio)',
-              channel: 'Artist - Topic',
-              length: '3:00',
-            ),
-          ]);
-        }
-        if (request.url.path == '/youtubei/v1/player') {
-          return ytPlayerOk(url: 'https://rr1---sn-abc.googlevideo.com/videoplayback?id=123');
-        }
         return http.Response('not found', 404);
       });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Range Test',
-        artist: 'Artist',
-        prioritizeYouTube: true,
-      );
-      expect(enrichment.isFullTrack, isTrue);
-      expect(enrichment.isYouTube, isTrue);
-      expect(headCalled, isFalse);
-      expect(rangeGetCalled, isTrue);
-      expect(service.googlevideoCoolingDown, isFalse);
+      final enrichment = await service.fetchYouTubeStreamByVideoId('Fallback1');
+      expect(enrichment?.previewUrl, 'https://example.com/android-fallback.m4a');
+      expect(enrichment?.isHlsAudio, isFalse);
+      expect(service.youtubeCoolingDown, isFalse);
       service.dispose();
     });
   });
 
   group('TrackEnrichmentService automatic web search', () {
-    http.Response audioHeadOk({String type = 'audio/mpeg', String length = '4500000'}) =>
-        http.Response('', 200, headers: {
-          'content-type': type,
-          'content-length': length,
-        });
+    http.Response audioHeadOk({
+      String type = 'audio/mpeg',
+      String length = '4500000',
+    }) => http.Response(
+      '',
+      200,
+      headers: {'content-type': type, 'content-length': length},
+    );
 
     test('resolves a full-length track from the Internet Archive', () async {
       final service = serviceFor((request) async {
@@ -1380,11 +2209,7 @@ void main() {
           return jsonOk({
             'metadata': {'title': 'Multo', 'creator': 'Cup of Joe'},
             'files': [
-              {
-                'name': '01 Multo.mp3',
-                'size': '4500000',
-                'length': '245.0',
-              },
+              {'name': '01 Multo.mp3', 'size': '4500000', 'length': '245.0'},
             ],
           });
         }
@@ -1412,214 +2237,225 @@ void main() {
       service.dispose();
     });
 
-    test('exposes album siblings from an archive item for one-pass resolution',
-        () async {
-      final service = serviceFor((request) async {
-        final url = request.url;
-        if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
-          return jsonOk({
-            'response': {
-              'docs': [
-                {'identifier': 'bruno-24kmagic'},
+    test(
+      'exposes album siblings from an archive item for one-pass resolution',
+      () async {
+        final service = serviceFor((request) async {
+          final url = request.url;
+          if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
+            return jsonOk({
+              'response': {
+                'docs': [
+                  {'identifier': 'bruno-24kmagic'},
+                ],
+              },
+            });
+          }
+          if (url.host == 'archive.org' &&
+              url.path == '/metadata/bruno-24kmagic') {
+            return jsonOk({
+              'metadata': {
+                'title': '24K Magic - Bruno Mars',
+                'creator': 'Bruno Mars',
+              },
+              'files': [
+                {
+                  'name': '01. 24K Magic.mp3',
+                  'size': '9680822',
+                  'length': '225.99',
+                },
+                {
+                  'name': '02. Chunky.mp3',
+                  'size': '8120274',
+                  'length': '187.01',
+                },
               ],
-            },
-          });
-        }
-        if (url.host == 'archive.org' &&
-            url.path == '/metadata/bruno-24kmagic') {
-          return jsonOk({
-            'metadata': {
-              'title': '24K Magic - Bruno Mars',
-              'creator': 'Bruno Mars'
-            },
-            'files': [
-              {
-                'name': '01. 24K Magic.mp3',
-                'size': '9680822',
-                'length': '225.99',
-              },
-              {
-                'name': '02. Chunky.mp3',
-                'size': '8120274',
-                'length': '187.01',
-              },
-            ],
-          });
-        }
-        if (request.method == 'HEAD' && url.path.startsWith('/download/')) {
-          return audioHeadOk();
-        }
-        return http.Response('not found', 404);
-      });
+            });
+          }
+          if (request.method == 'HEAD' && url.path.startsWith('/download/')) {
+            return audioHeadOk();
+          }
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: '24K Magic',
-        artist: 'Bruno Mars',
-        duration: const Duration(seconds: 225),
-      );
-      expect(enrichment.isFullTrack, isTrue);
-      expect(
-        service.lastSiblingUrls['chunky'],
-        'https://archive.org/download/bruno-24kmagic/02.%20Chunky.mp3',
-      );
-      expect(service.lastSiblingSeconds['chunky'], 187);
-      service.dispose();
-    });
+        final enrichment = await service.enrichTrack(
+          title: '24K Magic',
+          artist: 'Bruno Mars',
+          duration: const Duration(seconds: 225),
+        );
+        expect(enrichment.isFullTrack, isTrue);
+        expect(
+          service.lastSiblingUrls['chunky'],
+          'https://archive.org/download/bruno-24kmagic/02.%20Chunky.mp3',
+        );
+        expect(service.lastSiblingSeconds['chunky'], 187);
+        service.dispose();
+      },
+    );
 
-    test('skips Archive audio shorter than a real song and falls back',
-        () async {
-      final service = serviceFor((request) async {
-        final url = request.url;
-        if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
-          return jsonOk({
-            'response': {
-              'docs': [
-                {'identifier': 'cupofjoe-clip'},
+    test(
+      'skips Archive audio shorter than a real song and falls back',
+      () async {
+        final service = serviceFor((request) async {
+          final url = request.url;
+          if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
+            return jsonOk({
+              'response': {
+                'docs': [
+                  {'identifier': 'cupofjoe-clip'},
+                ],
+              },
+            });
+          }
+          if (url.host == 'archive.org' && url.path.startsWith('/metadata/')) {
+            return jsonOk({
+              'metadata': {'title': 'Tingin', 'creator': 'Cup of Joe'},
+              'files': [
+                {'name': 'tingin.mp3', 'size': '400000', 'length': '15.0'},
               ],
-            },
-          });
-        }
-        if (url.host == 'archive.org' && url.path.startsWith('/metadata/')) {
-          return jsonOk({
-            'metadata': {'title': 'Tingin', 'creator': 'Cup of Joe'},
-            'files': [
-              {'name': 'tingin.mp3', 'size': '400000', 'length': '15.0'},
-            ],
-          });
-        }
-        if (url.host == 'lite.duckduckgo.com') {
-          return http.Response('no results', 404);
-        }
-        if (url.host == 'itunes.apple.com') {
-          return jsonOk({
-            'results': [
-              {
-                'trackName': 'Tingin',
-                'artistName': 'Cup of Joe',
-                'previewUrl': 'https://example.com/tingin-30s.m4a',
-                'kind': 'song',
-              },
-            ],
-          });
-        }
-        if (url.host == 'api.deezer.com') return jsonOk({'data': []});
-        return http.Response('not found', 404);
-      });
+            });
+          }
+          if (url.host == 'lite.duckduckgo.com') {
+            return http.Response('no results', 404);
+          }
+          if (url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Tingin',
+                  'artistName': 'Cup of Joe',
+                  'previewUrl': 'https://example.com/tingin-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (url.host == 'api.deezer.com') return jsonOk({'data': []});
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Tingin',
-        artist: 'Cup of Joe',
-      );
+        final enrichment = await service.enrichTrack(
+          title: 'Tingin',
+          artist: 'Cup of Joe',
+        );
 
-      expect(enrichment.previewUrl, 'https://example.com/tingin-30s.m4a');
-      expect(enrichment.isFullTrack, isFalse);
-      service.dispose();
-    });
+        expect(enrichment.previewUrl, 'https://example.com/tingin-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
 
-    test('accepts a direct audio result from an allowlisted web search hit',
-        () async {
-      final service = serviceFor((request) async {
-        final url = request.url;
-        if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
-          return jsonOk({'response': {'docs': []}});
-        }
-        if (url.host == 'lite.duckduckgo.com') {
-          return http.Response(
-            '<html><body>'
-            '<a rel="nofollow" href="https://evil.example.com/multo-full.mp3">'
-            'Multo Cup of Joe full song</a>'
-            '<a rel="nofollow" href="//duckduckgo.com/l/?uddg='
-            'https%3A%2F%2Farchive.org%2Fdownload%2Fmulto-web%2Fmulto.mp3'
-            '&amp;rut=abc">Multo Cup of Joe full song</a>'
-            '</body></html>',
-            200,
-            headers: {'content-type': 'text/html'},
-          );
-        }
-        if (url.host == 'archive.org' && url.path.startsWith('/download/')) {
-          return audioHeadOk(length: '5000000');
-        }
-        if (url.host == 'itunes.apple.com') {
-          return jsonOk({
-            'results': [
-              {
-                'trackName': 'Multo',
-                'artistName': 'Cup of Joe',
-                'previewUrl': 'https://example.com/multo-30s.m4a',
-                'kind': 'song',
-              },
-            ],
-          });
-        }
-        if (url.host == 'api.deezer.com') return jsonOk({'data': []});
-        return http.Response('not found', 404);
-      });
+    test(
+      'accepts a direct audio result from an allowlisted web search hit',
+      () async {
+        final service = serviceFor((request) async {
+          final url = request.url;
+          if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
+            return jsonOk({
+              'response': {'docs': []},
+            });
+          }
+          if (url.host == 'lite.duckduckgo.com') {
+            return http.Response(
+              '<html><body>'
+              '<a rel="nofollow" href="https://evil.example.com/multo-full.mp3">'
+              'Multo Cup of Joe full song</a>'
+              '<a rel="nofollow" href="//duckduckgo.com/l/?uddg='
+              'https%3A%2F%2Farchive.org%2Fdownload%2Fmulto-web%2Fmulto.mp3'
+              '&amp;rut=abc">Multo Cup of Joe full song</a>'
+              '</body></html>',
+              200,
+              headers: {'content-type': 'text/html'},
+            );
+          }
+          if (url.host == 'archive.org' && url.path.startsWith('/download/')) {
+            return audioHeadOk(length: '5000000');
+          }
+          if (url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Multo',
+                  'artistName': 'Cup of Joe',
+                  'previewUrl': 'https://example.com/multo-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (url.host == 'api.deezer.com') return jsonOk({'data': []});
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Multo',
-        artist: 'Cup of Joe',
-      );
+        final enrichment = await service.enrichTrack(
+          title: 'Multo',
+          artist: 'Cup of Joe',
+        );
 
-      expect(enrichment.isFullTrack, isTrue);
-      expect(
-        enrichment.previewUrl,
-        'https://archive.org/download/multo-web/multo.mp3',
-      );
-      service.dispose();
-    });
+        expect(enrichment.isFullTrack, isTrue);
+        expect(
+          enrichment.previewUrl,
+          'https://archive.org/download/multo-web/multo.mp3',
+        );
+        service.dispose();
+      },
+    );
 
-    test('rejects an allowlisted web result that does not serve audio',
-        () async {
-      final service = serviceFor((request) async {
-        final url = request.url;
-        if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
-          return jsonOk({'response': {'docs': []}});
-        }
-        if (url.host == 'lite.duckduckgo.com') {
-          return http.Response(
-            '<html><body>'
-            '<a rel="nofollow" href="https://archive.org/details/multo">'
-            'Multo Cup of Joe full song</a>'
-            '</body></html>',
-            200,
-            headers: {'content-type': 'text/html'},
-          );
-        }
-        if (url.host == 'archive.org' && url.path.startsWith('/details/')) {
-          return http.Response(
-            '<html>not audio</html>',
-            200,
-            headers: {'content-type': 'text/html; charset=utf-8'},
-          );
-        }
-        if (url.host == 'itunes.apple.com') {
-          return jsonOk({
-            'results': [
-              {
-                'trackName': 'Multo',
-                'artistName': 'Cup of Joe',
-                'previewUrl': 'https://example.com/multo-30s.m4a',
-                'kind': 'song',
-              },
-            ],
-          });
-        }
-        if (url.host == 'api.deezer.com') return jsonOk({'data': []});
-        return http.Response('not found', 404);
-      });
+    test(
+      'rejects an allowlisted web result that does not serve audio',
+      () async {
+        final service = serviceFor((request) async {
+          final url = request.url;
+          if (url.host == 'archive.org' && url.path == '/advancedsearch.php') {
+            return jsonOk({
+              'response': {'docs': []},
+            });
+          }
+          if (url.host == 'lite.duckduckgo.com') {
+            return http.Response(
+              '<html><body>'
+              '<a rel="nofollow" href="https://archive.org/details/multo">'
+              'Multo Cup of Joe full song</a>'
+              '</body></html>',
+              200,
+              headers: {'content-type': 'text/html'},
+            );
+          }
+          if (url.host == 'archive.org' && url.path.startsWith('/details/')) {
+            return http.Response(
+              '<html>not audio</html>',
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          if (url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Multo',
+                  'artistName': 'Cup of Joe',
+                  'previewUrl': 'https://example.com/multo-30s.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          if (url.host == 'api.deezer.com') return jsonOk({'data': []});
+          return http.Response('not found', 404);
+        });
 
-      final enrichment = await service.enrichTrack(
-        title: 'Multo',
-        artist: 'Cup of Joe',
-      );
+        final enrichment = await service.enrichTrack(
+          title: 'Multo',
+          artist: 'Cup of Joe',
+        );
 
-      expect(enrichment.previewUrl, 'https://example.com/multo-30s.m4a');
-      expect(enrichment.isFullTrack, isFalse);
-      service.dispose();
-    });
+        expect(enrichment.previewUrl, 'https://example.com/multo-30s.m4a');
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
 
-    test('never runs the web search during a preview-only fallback',
-        () async {
+    test('never runs the web search during a preview-only fallback', () async {
       var webSearchRequests = 0;
       final service = serviceFor((request) async {
         final host = request.url.host;
@@ -1664,29 +2500,30 @@ void main() {
     const total = Duration(minutes: 4); // 240s -> 24s per line
 
     test('maps playback progress to the active lyric line', () {
+      expect(Song.lyricsLineIndexForProgress(lines, Duration.zero, total), 0);
       expect(
         Song.lyricsLineIndexForProgress(
-            lines, Duration.zero, total),
-        0,
-      );
-      expect(
-        Song.lyricsLineIndexForProgress(
-            lines, const Duration(seconds: 24), total),
+          lines,
+          const Duration(seconds: 24),
+          total,
+        ),
         1,
       );
       expect(
         Song.lyricsLineIndexForProgress(
-            lines, const Duration(seconds: 120), total),
+          lines,
+          const Duration(seconds: 120),
+          total,
+        ),
         5,
       );
+      expect(Song.lyricsLineIndexForProgress(lines, total, total), 9);
       expect(
         Song.lyricsLineIndexForProgress(
-            lines, total, total),
-        9,
-      );
-      expect(
-        Song.lyricsLineIndexForProgress(
-            lines, total + const Duration(seconds: 30), total),
+          lines,
+          total + const Duration(seconds: 30),
+          total,
+        ),
         9,
       );
     });
@@ -1694,21 +2531,24 @@ void main() {
     test('returns 0 for empty lyrics or unknown duration', () {
       expect(
         Song.lyricsLineIndexForProgress(
-            const [], const Duration(seconds: 10), total),
+          const [],
+          const Duration(seconds: 10),
+          total,
+        ),
         0,
       );
       expect(
         Song.lyricsLineIndexForProgress(
-            lines, const Duration(seconds: 10), Duration.zero),
+          lines,
+          const Duration(seconds: 10),
+          Duration.zero,
+        ),
         0,
       );
     });
 
     test('tapping a line seeks to that line position', () {
-      expect(
-        Song.positionForLyricsLine(lines, 0, total),
-        Duration.zero,
-      );
+      expect(Song.positionForLyricsLine(lines, 0, total), Duration.zero);
       expect(
         Song.positionForLyricsLine(lines, 5, total),
         const Duration(seconds: 120),
@@ -1723,4 +2563,3 @@ void main() {
     });
   });
 }
-

@@ -7,6 +7,7 @@ import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/radio_discovery_service.dart';
+import 'package:music/services/spotify_import_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -23,6 +24,8 @@ void main() {
     LocalDatabase.setDatabaseForTesting(db);
     await LocalDatabase.instance.createAllTables(db);
     await LocalDatabase.instance.initialize();
+    await LocalDatabase.instance.saveSetting('songs_table_cleared_v1', 'done');
+    await LocalDatabase.instance.saveSetting('original_refilter_v5', 'done');
 
     // path_provider is unavailable in widget tests, so the controller falls
     // back to this directory for permanent downloads. Keeping test files here
@@ -600,6 +603,127 @@ void main() {
 
       controller.dispose();
       restarted.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'Explore radio download stays out of a same-titled Spotify import',
+    () async {
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      final imported = controller.importSpotifyTracks(
+        playlistName: 'Maroon 5 Radio',
+        tracks: const [
+          SpotifyImportedTrack(
+            spotifyId: 'mapsSpotifyId123456',
+            title: 'Maps',
+            artist: 'Maroon 5',
+            album: 'V',
+            duration: Duration(minutes: 3, seconds: 10),
+          ),
+        ],
+      );
+
+      final radioTrack = Song(
+        id: 'radio-dyn-999999',
+        title: 'Maps',
+        artist: 'Maroon 5',
+        album: 'V',
+        duration: const Duration(minutes: 3, seconds: 10),
+        genre: 'Pop',
+        imageUrl: '',
+        gradientColors: const [],
+        plays: '',
+        lyrics: const [],
+        isPreview: false,
+      );
+      final audioFile = File(p.join(cacheDir.path, '${radioTrack.id}.webm'));
+      createdFiles.add(audioFile);
+      await audioFile.writeAsBytes(List<int>.filled(60000, 8), flush: true);
+
+      final station = RadioStation(
+        id: 'station-maroon-5',
+        title: 'Maroon 5 Radio',
+        artistName: 'Maroon 5',
+        subtitle: 'Popular tracks',
+        backgroundColor: const Color(0xFF1E3A8A),
+        gradientColors: const [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
+        songs: [radioTrack],
+      );
+      final radioPlaylist = station.toPlaylist();
+
+      await controller.downloadPlaylistSongs(
+        [radioTrack],
+        playlist: radioPlaylist,
+        title: station.title,
+        subtitle: station.subtitle,
+      );
+
+      final libraryPlaylist = controller.playlistById(imported.playlistId)!;
+      expect(
+        libraryPlaylist.songIds,
+        isNot(contains(radioTrack.id)),
+        reason: 'Explore radio tracks must not be merged into a library import',
+      );
+      expect(controller.songsForPlaylist(imported.playlistId), hasLength(1));
+      expect(
+        controller.exploreRadioPlaylists.any((p) => p.id == radioPlaylist.id),
+        isTrue,
+      );
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'fastImportRadioStation does not add a duplicate song to a same-titled playlist',
+    () async {
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      final imported = controller.importSpotifyTracks(
+        playlistName: 'Hev Abi Radio',
+        tracks: const [
+          SpotifyImportedTrack(
+            spotifyId: 'makasarili1234567890',
+            title: 'Makasarili Malambing',
+            artist: 'Hev Abi',
+            album: 'Makasarili Malambing',
+            duration: Duration(minutes: 3, seconds: 20),
+          ),
+        ],
+      );
+
+      final station = RadioStation(
+        id: 'station-hev-abi',
+        title: 'Hev Abi Radio',
+        artistName: 'Hev Abi',
+        subtitle: 'Popular tracks',
+        backgroundColor: const Color(0xFF1E3A8A),
+        gradientColors: const [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
+        songs: [
+          Song(
+            id: 'radio-hev-dup-1',
+            title: 'Makasarili Malambing',
+            artist: 'Hev Abi',
+            album: 'Makasarili Malambing',
+            duration: const Duration(minutes: 3, seconds: 20),
+            genre: 'Hip-Hop',
+            imageUrl: '',
+            gradientColors: const [],
+            plays: '',
+            lyrics: const [],
+            isPreview: false,
+          ),
+        ],
+      );
+
+      final playlist = controller.fastImportRadioStation(station);
+      expect(playlist.id, imported.playlistId);
+      expect(playlist.songIds, hasLength(1));
+      expect(playlist.songIds, isNot(contains('radio-hev-dup-1')));
+      expect(controller.songsForPlaylist(playlist.id), hasLength(1));
+
+      controller.dispose();
       await Future<void>.delayed(const Duration(milliseconds: 50));
     },
   );

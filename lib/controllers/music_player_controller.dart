@@ -1980,6 +1980,8 @@ class MusicPlayerController extends ChangeNotifier {
       if (localMatch != null) {
         song = localMatch;
         reusedLocal++;
+        // A silent reused row is not enriched by the import otherwise.
+        if (!song.hasAudio) newlyAdded.add(song);
       } else {
         song = _songForImportedTrack(imported);
         if (!_allSongs.any((existing) => existing.id == song.id)) {
@@ -2147,14 +2149,16 @@ class MusicPlayerController extends ChangeNotifier {
       ),
     );
 
+    final existingSongs = songsForPlaylist(playlist.id).toList();
     for (final song in station.songs) {
       if (!_allSongs.any((s) => s.id == song.id)) {
         _allSongs.add(song);
         _markSongsChanged();
       }
-      if (!playlist.songIds.contains(song.id)) {
-        playlist.songIds.add(song.id);
-      }
+      if (playlist.songIds.contains(song.id)) continue;
+      if (existingSongs.any((s) => isSameSong(s, song))) continue;
+      existingSongs.add(song);
+      playlist.songIds.add(song.id);
     }
 
     unawaited(_persistPlaylistToDb(playlist, null));
@@ -2189,6 +2193,13 @@ class MusicPlayerController extends ChangeNotifier {
 
       final rawUserId = AuthService.instance.currentUserId;
       final currentUserId = rawUserId.isEmpty ? 'default_user' : rawUserId;
+      if (rawUserId.isNotEmpty) {
+        // Desktop rebuilds its Firebase session at startup; wait for it so an
+        // import made right after launch still reaches Firestore.
+        try {
+          await AuthService.instance.ensureDesktopSession();
+        } catch (_) {}
+      }
 
       return await PlaylistPersistenceService.instance.persistPlaylist(
         playlist: playlist,
@@ -2244,12 +2255,22 @@ class MusicPlayerController extends ChangeNotifier {
       // Pull this Firebase account's playlists from Firestore (and push any
       // offline-created ones) before reading SQLite, so a playlist imported on
       // another device is visible here. Local-only accounts are a cheap no-op.
-      if (uid.isNotEmpty && !LocalDatabase.guestUserIds.contains(uid)) {
+      // Gate on auth state, not guest sentinel ids: a legacy local account
+      // whose id is '1' can still be backed by a live Firebase session.
+      if (uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null)) {
         try {
           await CloudPlaylistSyncService.instance.restoreForUser(uid);
+          unawaited(
+            CloudPlaylistSyncService.instance.watchForUser(
+              uid,
+              onRemoteChanged: () => loadSavedPlaylists(),
+            ),
+          );
         } catch (e) {
           debugPrint('[MusicPlayerController] cloud restore skipped: $e');
         }
+      } else {
+        unawaited(CloudPlaylistSyncService.instance.stopWatching());
       }
 
       if (_loadedUserId != null && _loadedUserId != uid) {
@@ -2266,6 +2287,44 @@ class MusicPlayerController extends ChangeNotifier {
       _visualizerEnabled = allSettings[visualizerSettingKey] != 'false';
       _loadPlaybackSettings(allSettings);
       _loadLyricsOffsets(allSettings);
+
+      // One-time clear of the local songs tables only (accounts, playlists and
+      // settings stay). Old rows could keep replaying pre-fix cover/wrong
+      // recordings; their cached files are removed so a fresh import cannot
+      // relink them either.
+      if (allSettings['songs_table_cleared_v1'] != 'done') {
+        final removedSongIds = await LocalDatabase.instance
+            .clearImportedSongs();
+        if (removedSongIds.isNotEmpty) {
+          final removed = removedSongIds.toSet();
+          _allSongs.removeWhere(
+            (s) =>
+                removed.contains(s.id) &&
+                !s.audioUrl.startsWith('assets/') &&
+                !s.audioUrl.startsWith('asset:/'),
+          );
+          _queue.removeWhere((s) => removed.contains(s.id));
+          for (final playlist in [..._playlists, ..._exploreRadioPlaylists]) {
+            playlist.songIds.removeWhere(removed.contains);
+          }
+          for (final id in removed) {
+            _invalidateOfflineLookup(id);
+            _downloadedSongIds.remove(id);
+            _enrichedIds.remove(id);
+            _fullTrackAttemptCount.remove(id);
+            _fullUpgradeAttemptedAt.remove(id);
+            _clearLocatingExhausted(id);
+            _clearAbandonedRemoteStream(id);
+          }
+          _markSongsChanged();
+          notifyListeners();
+        }
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+      }
+
       _playlists.removeWhere((p) {
         if (allSettings['deleted_playlist_${p.id}'] == 'true') return true;
         final cleanId = p.id.replaceAll(RegExp(r'-[356]$'), '');
@@ -2892,6 +2951,93 @@ class MusicPlayerController extends ChangeNotifier {
         await LocalDatabase.instance.saveSetting('clean_m3u8_v1', 'done');
       }
 
+      // One-time cleanup v7: rows already resolved to an instrumental/cover
+      // upload (e.g. Saavn "*-Instrumental-2026" remakes whose slug only shows
+      // in the artwork URL) are dropped so the guards re-resolve the original.
+      // Not gated on the online probe: a wrong recording is never worth keeping.
+      final needsInstrumentalRefilterV7 =
+          (await LocalDatabase.instance.getSetting(
+            'instrumental_refilter_v7',
+          )) !=
+          'done';
+      if (needsInstrumentalRefilterV7) {
+        for (final s in _allSongs.where((s) => s.id.startsWith('spotify-'))) {
+          if (!TrackEnrichmentService.isNonStudioVariant(
+            '${s.audioUrl} ${s.imageUrl}',
+            '${s.title} ${s.artist}',
+          )) {
+            continue;
+          }
+          await _purgeCachedAudioForSong(s, clearYouTubeId: true);
+          s.imageUrl = '';
+          try {
+            await LocalDatabase.instance.updateImportedSong(
+              id: s.id,
+              audioUrl: '',
+              isPreview: false,
+              isYouTubeAudio: false,
+              youtubeVideoId: '',
+              durationMs: s.duration.inMilliseconds,
+              imageUrl: '',
+              lyrics: s.lyrics,
+            );
+          } catch (_) {}
+          _fullUpgradeAttemptedAt.remove(s.id);
+          _clearAbandonedRemoteStream(s.id);
+          _clearLocatingExhausted(s.id);
+        }
+        await LocalDatabase.instance.saveSetting(
+          'instrumental_refilter_v7',
+          'done',
+        );
+      }
+
+      // One-time cleanup v5: drop cached catalog/radio/preset audio that may
+      // hold a pre-fix live/slowed/cover recording, so the original-recording
+      // guard re-resolves it. User playlist downloads are left alone.
+      final needsOriginalRefilterV5 =
+          (await LocalDatabase.instance.getSetting('original_refilter_v5')) !=
+          'done';
+      if (needsOriginalRefilterV5) {
+        if (await _isDeviceOnline()) {
+          for (final s in _allSongs.where(
+            (s) => s.id.startsWith('radio-') || s.id.startsWith('preset-'),
+          )) {
+            await _purgeCachedAudioForSong(s);
+          }
+          await LocalDatabase.instance.saveSetting(
+            'original_refilter_v5',
+            'done',
+          );
+        }
+      }
+
+      // One-time cleanup v6: imported rows resolved before the strict
+      // original-artist guard may be Saavn/SoundCloud covers or cached files
+      // with no YouTube source. Drop their audio so the guard re-resolves them.
+      final needsOriginalRefilterV6 =
+          (await LocalDatabase.instance.getSetting('original_refilter_v6')) !=
+          'done';
+      if (needsOriginalRefilterV6) {
+        if (await _isDeviceOnline()) {
+          for (final s in _allSongs.where(
+            (s) =>
+                s.id.startsWith('spotify-') &&
+                s.hasAudio &&
+                s.youtubeVideoId.isEmpty,
+          )) {
+            await _purgeCachedAudioForSong(s, clearYouTubeId: true);
+            _fullUpgradeAttemptedAt.remove(s.id);
+            _clearAbandonedRemoteStream(s.id);
+            _clearLocatingExhausted(s.id);
+          }
+          await LocalDatabase.instance.saveSetting(
+            'original_refilter_v6',
+            'done',
+          );
+        }
+      }
+
       // Pin resolved tracks first: re-link cached full downloads so they
       // never flip back to LOCATING after a restart.
       if (await _relinkCachedAudio() > 0) {
@@ -3367,6 +3513,14 @@ class MusicPlayerController extends ChangeNotifier {
           song.audioUrl.startsWith('asset:/')) {
         continue;
       }
+      // An app-resolved row that already has audio may hold a pre-fix wrong
+      // recording, and reusing it skips enrichment. Let the import resolve its
+      // own track with the original-artist matcher instead.
+      if (song.hasAudio &&
+          (_isDownloadableCatalogId(song.id) ||
+              song.id.startsWith('preset-'))) {
+        continue;
+      }
 
       final songTitleKey = _normalizeKey(song.title);
       final songCleanTitleKey = _normalizeKey(_cleanSongTitle(song.title));
@@ -3549,6 +3703,9 @@ class MusicPlayerController extends ChangeNotifier {
       // Nothing to resolve while offline; the connectivity watcher re-runs
       // this the moment the network returns.
       if (!_cachedOnline) return;
+      // Re-running while YouTube/Saavn is cooling down only re-triggers the
+      // block the moment the cooldown expires, leaving every row on NOT FOUND.
+      if (_enrichment.providersCoolingDown) return;
       // Tracks on an offline fallback or a 30s preview are included too:
       // before, only tracks with no audio at all were ever retried, so a
       // fallback/preview track never upgraded after connectivity returned.
@@ -4223,7 +4380,7 @@ class MusicPlayerController extends ChangeNotifier {
         !song.isPreview &&
         !isGvExpired &&
         !(song.audioUrl.toLowerCase().contains('.m3u8') &&
-            !SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)) &&
+            !SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) &&
         !isFailedUrl) {
       return;
     }
@@ -4236,6 +4393,9 @@ class MusicPlayerController extends ChangeNotifier {
         final ytStream = await _enrichment.fetchYouTubeStreamById(
           song.youtubeVideoId,
           preferredBitrateKbps: effectiveStreamingQualityKbps,
+          title: song.title,
+          artist: song.artist,
+          duration: song.duration,
         );
         if (ytStream.hasAudio && ytStream.previewUrl != failedUrl) {
           _applyEnrichment(song, ytStream);
@@ -4387,6 +4547,8 @@ class MusicPlayerController extends ChangeNotifier {
     // not exhaust a row that simply had no connection) and lets the provider
     // chain be skipped entirely. Cached files and the DB are still consulted.
     final online = await _isDeviceOnline();
+    var countedAttempt = false;
+    var countBefore = 0;
     if (!previewFallbackOnly && online) {
       final isStuck =
           !song.hasAudio ||
@@ -4394,16 +4556,67 @@ class MusicPlayerController extends ChangeNotifier {
           (song.audioUrl.contains('googlevideo.com') &&
               _isGoogleVideoExpired(song.audioUrl)) ||
           _offlineFallbackIds.contains(song.id);
-      if (isStuck) {
-        final wasExhausted = (_fullTrackAttemptCount[song.id] ?? 0) >= 3;
-        _fullTrackAttemptCount[song.id] =
-            (_fullTrackAttemptCount[song.id] ?? 0) + 1;
+      // A provider rate-limit (429 / YouTube bot check) says nothing about
+      // the track: counting it flipped whole libraries to NOT FOUND.
+      if (isStuck && !_enrichment.providersCoolingDown) {
+        countBefore = _fullTrackAttemptCount[song.id] ?? 0;
+        final wasExhausted = countBefore >= 3;
+        _fullTrackAttemptCount[song.id] = countBefore + 1;
+        countedAttempt = true;
         if (!wasExhausted) _markLocatingExhausted(song.id);
       }
     }
     song.isEnrichingLyrics = true;
     final enrichStart = DateTime.now();
     try {
+      // A local path that no longer exists (e.g. cleared downloads folder) is
+      // silent audio, not a playable source: clear it so enrichment attaches
+      // a real stream/cache file instead of keeping the dead path.
+      if (song.audioUrl.isNotEmpty &&
+          _isLocalAudioPath(song.audioUrl) &&
+          !File(song.audioUrl).existsSync()) {
+        song.audioUrl = '';
+        song.isPreview = false;
+      }
+      // Validate a known YouTube source before trusting cached audio: an old
+      // non-original match (live/slowed/cover) may still sit in the cache, and
+      // cache-first playback kept replaying it even after matching improved.
+      final savedDbSong = await LocalDatabase.instance.getImportedSong(song.id);
+      var rejectedYouTubeId = false;
+      if (online) {
+        final dbYtId = (savedDbSong?['youtube_video_id'] as String? ?? '')
+            .trim();
+        final storedYtId = song.youtubeVideoId.isNotEmpty
+            ? song.youtubeVideoId
+            : dbYtId;
+        if (storedYtId.isNotEmpty) {
+          try {
+            final ytEnrichment = await _enrichment
+                .fetchYouTubeStreamById(
+                  storedYtId,
+                  preferredBitrateKbps: qualityKbps,
+                  title: song.title,
+                  artist: song.artist,
+                  duration: song.duration,
+                )
+                .timeout(const Duration(seconds: 8));
+            if (ytEnrichment.hasAudio) {
+              final changed = _applyEnrichment(song, ytEnrichment);
+              song.isEnrichingLyrics = false;
+              if (changed) notifyListeners();
+              return;
+            }
+            rejectedYouTubeId = true;
+            // Only a resolved-but-wrong video is discarded. A failed lookup
+            // (bot check, 403, timeout) used to purge the stored URL and the
+            // downloaded file, wiping every download source in the library.
+            if (ytEnrichment.rejectedSource) {
+              await _purgeCachedAudioForSong(song, clearYouTubeId: true);
+            }
+          } catch (_) {}
+        }
+      }
+
       // Fast check: if a valid offline full-track audio file already exists on device,
       // attach it immediately with 0ms network latency.
       final cached = await _findCachedAudioFile(song.id);
@@ -4442,51 +4655,14 @@ class MusicPlayerController extends ChangeNotifier {
         return;
       }
 
-      // If we already have a known youtubeVideoId, resolve its live stream immediately:
-      if (song.youtubeVideoId.isNotEmpty) {
-        try {
-          final ytEnrichment = await _enrichment
-              .fetchYouTubeStreamById(
-                song.youtubeVideoId,
-                preferredBitrateKbps: qualityKbps,
-              )
-              .timeout(const Duration(seconds: 8));
-          if (ytEnrichment.hasAudio) {
-            final changed = _applyEnrichment(song, ytEnrichment);
-            song.isEnrichingLyrics = false;
-            if (changed) notifyListeners();
-            return;
-          }
-        } catch (_) {}
-      }
-
       // Check if this song was already located as a full track in the local database:
-      final savedDbSong = await LocalDatabase.instance.getImportedSong(song.id);
       if (savedDbSong != null) {
-        final dbYtId = (savedDbSong['youtube_video_id'] as String? ?? '')
-            .trim();
-        if (dbYtId.isNotEmpty && song.youtubeVideoId.isEmpty) {
-          song.youtubeVideoId = dbYtId;
-          try {
-            final ytEnrichment = await _enrichment
-                .fetchYouTubeStreamById(
-                  dbYtId,
-                  preferredBitrateKbps: qualityKbps,
-                )
-                .timeout(const Duration(seconds: 8));
-            if (ytEnrichment.hasAudio) {
-              final changed = _applyEnrichment(song, ytEnrichment);
-              song.isEnrichingLyrics = false;
-              if (changed) notifyListeners();
-              return;
-            }
-          } catch (_) {}
-        }
-
         final dbAudio = (savedDbSong['audio_url'] as String? ?? '').trim();
         final dbPreview = (savedDbSong['is_preview'] as int? ?? 0) == 1;
         if (!dbPreview &&
             dbAudio.isNotEmpty &&
+            !(rejectedYouTubeId && online) &&
+            (!_isLocalAudioPath(dbAudio) || File(dbAudio).existsSync()) &&
             !_unavailableIds.contains(song.id) &&
             !_isGoogleVideoExpired(dbAudio) &&
             !dbAudio.contains('apple.com') &&
@@ -4550,11 +4726,13 @@ class MusicPlayerController extends ChangeNotifier {
         _enforceSessionCaps();
       }
       _applyEnrichment(song, enrichment);
-      // SoundCloud's only full-length stream is an HLS playlist; turn it into
-      // a real file in the background so a slow multi-megabyte download never
-      // holds an enrichment worker (or the rest of the playlist) hostage.
-      if (enrichment.isHlsAudio) {
-        unawaited(_materializeHlsAudio(song));
+      // This attempt itself hit the rate-limit (e.g. YouTube bot check):
+      // undo its failure count so the row stays LOCATING and retries later.
+      if (countedAttempt &&
+          !enrichment.hasAudio &&
+          _enrichment.providersCoolingDown) {
+        _fullTrackAttemptCount[song.id] = countBefore;
+        if (countBefore < 3) _clearLocatingExhausted(song.id);
       }
       song.isEnrichingLyrics = false;
       // Bump even when nothing resolved: the attempt count drives the
@@ -4572,11 +4750,13 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// SoundCloud serves full-length tracks only as fragmented-MP4 HLS, whose
-  /// playlist URL expires and cannot be played or stored directly. Downloading
-  /// its init segment plus media segments produces one normal `.m4a` file, so
-  /// the track becomes streamable and available offline in a single step.
-  final Set<String> _materializingHlsIds = <String>{};
+  /// SoundCloud and YouTube serve many full-length tracks only as fragmented-MP4
+  /// HLS. Their playlist URL expires and cannot be played or stored directly;
+  /// downloading the init segment plus media segments produces one normal
+  /// `.m4a` file, so the track becomes streamable and available offline in a
+  /// single step.
+  final Map<String, ({bool persistent, Future<bool> future})>
+  _materializingHls = <String, ({bool persistent, Future<bool> future})>{};
 
   /// Background enrichment resolves many HLS tracks at once. Letting every
   /// one download concurrently saturates a mobile connection and makes whole
@@ -4606,19 +4786,45 @@ class MusicPlayerController extends ChangeNotifier {
     bool persistent = false,
   }) async {
     final playlistUrl = song.audioUrl;
-    if (!SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(playlistUrl)) {
+    if (!SoundCloudHlsDownloader.isHlsPlaylistUrl(playlistUrl)) {
       return false;
     }
-    if (!_materializingHlsIds.add(song.id)) return false;
-    var ok = false;
-    try {
-      ok = await _withHlsMaterialisationSlot(
-        () => _downloadHlsToFile(song, playlistUrl, persistent: persistent),
-      );
-    } finally {
-      _materializingHlsIds.remove(song.id);
+    final inFlight = _materializingHls[song.id];
+    if (inFlight != null) {
+      final ok = await inFlight.future;
+      if (ok) {
+        if (!persistent || inFlight.persistent) return true;
+        return _promoteCachedAudioToPersistent(
+          song,
+          source: _isLocalAudioPath(song.audioUrl) ? File(song.audioUrl) : null,
+        );
+      }
+      if (!persistent) return false;
     }
 
+    final future = _runHlsMaterialisation(
+      song,
+      playlistUrl,
+      persistent: persistent,
+    );
+    _materializingHls[song.id] = (persistent: persistent, future: future);
+    try {
+      return await future;
+    } finally {
+      if (identical(_materializingHls[song.id]?.future, future)) {
+        _materializingHls.remove(song.id);
+      }
+    }
+  }
+
+  Future<bool> _runHlsMaterialisation(
+    Song song,
+    String playlistUrl, {
+    required bool persistent,
+  }) async {
+    final ok = await _withHlsMaterialisationSlot(
+      () => _downloadHlsToFile(song, playlistUrl, persistent: persistent),
+    );
     if (ok) {
       _hlsMaterialiseFailures.remove(song.id);
       return true;
@@ -4632,11 +4838,11 @@ class MusicPlayerController extends ChangeNotifier {
     final failures = (_hlsMaterialiseFailures[song.id] ?? 0) + 1;
     _hlsMaterialiseFailures[song.id] = failures;
     if (failures <= 2 &&
-        SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)) {
+        SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
       Timer(Duration(seconds: 60 * failures), () {
         if (!_disposed &&
             song.audioUrl == playlistUrl &&
-            !_materializingHlsIds.contains(song.id)) {
+            !_materializingHls.containsKey(song.id)) {
           unawaited(_materializeHlsAudio(song, persistent: persistent));
         }
       });
@@ -4695,7 +4901,7 @@ class MusicPlayerController extends ChangeNotifier {
       _locatingStatusVersion++;
       notifyListeners();
       debugPrint(
-        '[MusicPlayerController] Materialised SoundCloud HLS ${song.title} '
+        '[MusicPlayerController] Materialised HLS audio ${song.title} '
         '($bytes bytes) to: ${targetFile.path}',
       );
 
@@ -4749,12 +4955,13 @@ class MusicPlayerController extends ChangeNotifier {
 
     final isImported = _isDownloadableCatalogId(song.id);
     final isFallbackAudio = _offlineFallbackIds.contains(song.id);
-    // A SoundCloud HLS playlist is not directly playable, but it is a real
+    var attachedHls = false;
+    // An HLS playlist is not directly playable, but it is a real
     // full-length stream: attach it so the row leaves LOCATING, then
     // [_materializeHlsAudio] turns it into a normal file.
     final isM3u8 =
         !enrichment.isHlsAudio &&
-        (enrichment.previewUrl?.toLowerCase().contains('.m3u8') ?? false);
+        (enrichment.previewUrl ?? '').toLowerCase().contains('.m3u8');
     // Offline-first: a downloaded full file already on disk must never be
     // replaced by a remote stream. Doing so threw away the only source that
     // works without a connection and queued a hot-swap reload on every
@@ -4794,6 +5001,7 @@ class MusicPlayerController extends ChangeNotifier {
       song.audioUrl = enrichment.previewUrl!;
       song.isPreview = !enrichment.isFullTrack;
       song.isYouTubeAudio = enrichment.isFullTrack && enrichment.isYouTube;
+      attachedHls = enrichment.isHlsAudio;
       if (enrichment.youtubeVideoId != null &&
           enrichment.youtubeVideoId!.isNotEmpty) {
         song.youtubeVideoId = enrichment.youtubeVideoId!;
@@ -4921,11 +5129,11 @@ class MusicPlayerController extends ChangeNotifier {
         // YouTube-backed track return to LOCATING after a restart even when
         // the URL was still valid. Expiry is checked on load/playback, and
         // `_isGoogleVideoExpired` forces a refresh only when needed.
-        // SoundCloud HLS playlists do expire, so they are never persisted:
-        // `_materializeHlsAudio` writes the downloaded file path instead.
+        // HLS playlists expire, so they are never persisted:
+        // [_materializeHlsAudio] writes the downloaded file path instead.
         final dbAudioUrl =
             song.audioUrl.toLowerCase().contains('.m3u8') ||
-                SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)
+                SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)
             ? ''
             : song.audioUrl;
         unawaited(
@@ -4951,6 +5159,12 @@ class MusicPlayerController extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // An attached HLS playlist is turned into a real file in the background
+    // so a slow multi-megabyte download never holds an enrichment worker (or
+    // the rest of the playlist) hostage.
+    if (changed && attachedHls) {
+      unawaited(_materializeHlsAudio(song));
+    }
     if (changed) {
       _locatingStatusVersion++;
     }
@@ -5450,9 +5664,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// an HLS playlist, a local path, or a known preview URL.
   bool _needsFreshDownloadUrl(Song song, String url) {
     if (url.isEmpty) return true;
-    // A SoundCloud HLS playlist is a usable full-length source: it gets
+    // A supported HLS playlist is a usable full-length source: it gets
     // materialised into a file instead of being re-resolved.
-    if (SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(url)) return false;
+    if (SoundCloudHlsDownloader.isHlsPlaylistUrl(url)) return false;
     final lower = url.toLowerCase();
     if (lower.contains('.m3u8')) return true;
     if (_isGoogleVideoExpired(url)) return true;
@@ -5461,6 +5675,45 @@ class MusicPlayerController extends ChangeNotifier {
     // googlevideo URL: try to resolve the full track first.
     if (song.isPreview) return true;
     return false;
+  }
+
+  /// Deletes every cached copy of [song]'s audio so a stale or wrong recording
+  /// cannot be replayed, and clears its stored audio source in memory/DB.
+  Future<void> _purgeCachedAudioForSong(
+    Song song, {
+    bool clearYouTubeId = false,
+  }) async {
+    var purged = song.audioUrl.isNotEmpty && _isLocalAudioPath(song.audioUrl);
+    for (final dir in await _offlineCandidateDirs()) {
+      try {
+        if (!await dir.exists()) continue;
+        for (final ext in _audioExtensions) {
+          final f = File(p.join(dir.path, '${song.id}$ext'));
+          if (await f.exists()) {
+            await f.delete();
+            purged = true;
+          }
+        }
+      } catch (_) {}
+    }
+    if (!purged && !clearYouTubeId) return;
+    _invalidateOfflineLookup(song.id);
+    song.audioUrl = '';
+    song.isPreview = false;
+    song.isYouTubeAudio = false;
+    if (clearYouTubeId) song.youtubeVideoId = '';
+    try {
+      await LocalDatabase.instance.updateImportedSong(
+        id: song.id,
+        audioUrl: '',
+        isPreview: false,
+        isYouTubeAudio: false,
+        youtubeVideoId: clearYouTubeId ? '' : null,
+        durationMs: song.duration.inMilliseconds,
+        imageUrl: song.imageUrl,
+        lyrics: song.lyrics,
+      );
+    } catch (_) {}
   }
 
   Future<File?> _findCachedAudioFile(String songId) async {
@@ -5773,7 +6026,8 @@ class MusicPlayerController extends ChangeNotifier {
         url.isEmpty ||
         song.isPreview ||
         (url.contains('googlevideo.com') && !hasUsableGoogleVideo) ||
-        url.toLowerCase().contains('.m3u8');
+        (url.toLowerCase().contains('.m3u8') &&
+            !SoundCloudHlsDownloader.isHlsPlaylistUrl(url));
   }
 
   /// Records what the player is actually holding. Used by the hot-swap guard:
@@ -6160,7 +6414,7 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
-    if (SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)) {
+    if (SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
       if (await _materializeHlsAudio(song)) return;
     }
 
@@ -6189,10 +6443,15 @@ class MusicPlayerController extends ChangeNotifier {
           );
           if (enrichment.hasAudio &&
               enrichment.previewUrl != null &&
-              !enrichment.previewUrl!.toLowerCase().contains('.m3u8') &&
               enrichment.previewUrl!.startsWith('http')) {
-            urlToDownload = enrichment.previewUrl!;
-            _applyEnrichment(song, enrichment);
+            if (enrichment.isHlsAudio) {
+              _applyEnrichment(song, enrichment);
+              if (await _materializeHlsAudio(song)) return;
+              urlToDownload = song.audioUrl;
+            } else if (!enrichment.previewUrl!.toLowerCase().contains('.m3u8')) {
+              urlToDownload = enrichment.previewUrl!;
+              _applyEnrichment(song, enrichment);
+            }
           }
         } catch (_) {}
       }
@@ -6230,6 +6489,11 @@ class MusicPlayerController extends ChangeNotifier {
           // second request (throttled binding). Resolve a fresh stream once so
           // Playback caching does not silently stay at 0 MB.
           final fresh = await _freshCacheUrl(song);
+          if (!kIsWeb &&
+              _isLocalAudioPath(song.audioUrl) &&
+              File(song.audioUrl).existsSync()) {
+            break;
+          }
           if (fresh != null && fresh != downloadUrl) {
             _logDiag(
               'cache retry with a freshly resolved stream '
@@ -6564,6 +6828,10 @@ class MusicPlayerController extends ChangeNotifier {
           !url.toLowerCase().contains('.m3u8')) {
         return url;
       }
+      if (enrichment.isHlsAudio) {
+        _applyEnrichment(song, enrichment);
+        await _materializeHlsAudio(song);
+      }
     } catch (_) {}
     return null;
   }
@@ -6589,7 +6857,7 @@ class MusicPlayerController extends ChangeNotifier {
       try {
         final dbAudioUrl =
             song.audioUrl.toLowerCase().contains('.m3u8') ||
-                SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)
+                SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)
             ? ''
             : song.audioUrl;
         unawaited(
@@ -6606,6 +6874,67 @@ class MusicPlayerController extends ChangeNotifier {
               .catchError((_) {}),
         );
       } catch (_) {}
+    }
+  }
+
+  /// Copies a complete temporary playback-cache file into the permanent
+  /// downloads directory and records it as the song's offline source.
+  Future<bool> _promoteCachedAudioToPersistent(
+    Song song, {
+    File? source,
+  }) async {
+    if (kIsWeb) return false;
+    final cached = source ?? await _findCachedAudioFile(song.id);
+    if (cached == null || !cached.existsSync() || cached.lengthSync() < 1024) {
+      return false;
+    }
+    try {
+      final persistentDir = await _getPersistentOfflineDirectory();
+      final targetFile = _isPersistentDownloadPath(cached.path)
+          ? cached
+          : File(
+              p.join(persistentDir.path, '${song.id}${p.extension(cached.path)}'),
+            );
+      if (!identical(targetFile, cached) &&
+          (!targetFile.existsSync() || targetFile.lengthSync() < 1024)) {
+        await cached.copy(targetFile.path);
+      }
+      _invalidateOfflineLookup(song.id);
+      _downloadedSongIds.add(song.id);
+      song.audioUrl = targetFile.path;
+      song.isPreview = false;
+      song.isYouTubeAudio = false;
+      _syncSongPathToQueueAndDb(song);
+      LocalDatabase.notifyAudioCacheChanged();
+      final db = LocalDatabase.instance;
+      await db.ensureImportedSong(
+        id: song.id,
+        title: song.title,
+        artist: song.artist,
+        album: song.album,
+        durationMs: song.duration.inMilliseconds,
+        imageUrl: song.imageUrl,
+        lyrics: song.lyrics,
+        genre: song.genre,
+        isPreview: false,
+        isYouTubeAudio: false,
+        youtubeVideoId: song.youtubeVideoId,
+        isExplicit: song.isExplicit,
+      );
+      await db.updateImportedSong(
+        id: song.id,
+        audioUrl: targetFile.path,
+        isPreview: false,
+        isYouTubeAudio: false,
+        durationMs: song.duration.inMilliseconds,
+        imageUrl: song.imageUrl,
+        lyrics: song.lyrics,
+      );
+      _locatingStatusVersion++;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -6633,39 +6962,10 @@ class MusicPlayerController extends ChangeNotifier {
     if (cached != null && cached.existsSync()) {
       if (await _isCompleteOfflineFile(song.id, cached)) {
         // If file is only in temporary streaming cache, promote it to persistent offline downloads
-        if (cached.path.contains('streaming_cache')) {
-          try {
-            final persistentDir = await _getPersistentOfflineDirectory();
-            final ext = p.extension(cached.path);
-            final targetFile = File(
-              p.join(persistentDir.path, '${song.id}$ext'),
-            );
-            if (!targetFile.existsSync() || targetFile.lengthSync() < 1024) {
-              await cached.copy(targetFile.path);
-            }
-            _invalidateOfflineLookup(song.id);
-            _downloadedSongIds.add(song.id);
-            song.audioUrl = targetFile.path;
-            song.isPreview = false;
-            song.isYouTubeAudio = false;
-            _syncSongPathToQueueAndDb(song);
-            LocalDatabase.notifyAudioCacheChanged();
-            unawaited(
-              LocalDatabase.instance.updateImportedSong(
-                id: song.id,
-                audioUrl: targetFile.path,
-                isPreview: false,
-                isYouTubeAudio: false,
-                durationMs: song.duration.inMilliseconds,
-                imageUrl: song.imageUrl,
-                lyrics: song.lyrics,
-              ),
-            );
-            notifyListeners();
-            return true;
-          } catch (_) {}
+        if (!_isPersistentDownloadPath(cached.path) &&
+            await _promoteCachedAudioToPersistent(song, source: cached)) {
+          return true;
         }
-
         _downloadedSongIds.add(song.id);
         if (song.audioUrl != cached.path) {
           song.audioUrl = cached.path;
@@ -6705,9 +7005,9 @@ class MusicPlayerController extends ChangeNotifier {
       return false;
     }
 
-    // A SoundCloud HLS playlist is a full-length stream that has to be
-    // materialised before it can be stored.
-    if (SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)) {
+    // An HLS playlist is a full-length stream that has to be materialised
+    // before it can be stored (as a file, with or without persistence).
+    if (SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
       if (await _materializeHlsAudio(song, persistent: true)) return true;
     }
 
@@ -6733,6 +7033,20 @@ class MusicPlayerController extends ChangeNotifier {
         } catch (_) {}
         urlToDownload = song.audioUrl;
         previewOnly = song.isPreview;
+        if (SoundCloudHlsDownloader.isHlsPlaylistUrl(urlToDownload)) {
+          if (await _materializeHlsAudio(song, persistent: true)) return true;
+          urlToDownload = song.audioUrl;
+          previewOnly = song.isPreview;
+        }
+        if (!kIsWeb &&
+            _isLocalAudioPath(urlToDownload) &&
+            File(urlToDownload).existsSync() &&
+            await _promoteCachedAudioToPersistent(
+              song,
+              source: File(urlToDownload),
+            )) {
+          return true;
+        }
       }
 
       // Preview fallback is opt-in only. Catalog downloads stay full-track so
@@ -6775,137 +7089,154 @@ class MusicPlayerController extends ChangeNotifier {
           urlToDownload.toLowerCase().contains('.m3u8') ||
           (!urlToDownload.startsWith('http://') &&
               !urlToDownload.startsWith('https://'))) {
+        _logDiag('downloadSong skipped: no playable stream URL', song: song);
         return false;
       }
 
-      final isGoogleVideo = urlToDownload.contains('googlevideo.com');
-      final userAgent = isGoogleVideo
-          ? TrackEnrichmentService.ytAndroidUserAgent
-          : TrackEnrichmentService.browserUserAgent;
-
-      final uri = Uri.parse(urlToDownload);
+      var downloadUrl = urlToDownload;
       final tempFile = File(p.join(offlineDir.path, '${song.id}.tmp'));
+      // Googlevideo URLs are bound to the IP that resolved them (mobile vs
+      // Wi-Fi). A 403/429 on a still-unexpired URL means re-resolve once.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final isGoogleVideo = downloadUrl.contains('googlevideo.com');
+        final userAgent = isGoogleVideo
+            ? TrackEnrichmentService.ytAndroidUserAgent
+            : TrackEnrichmentService.browserUserAgent;
 
-      final request = http.Request('GET', uri);
-      request.headers['User-Agent'] = userAgent;
-      request.headers['Accept'] = '*/*';
-      if (!isGoogleVideo) {
-        request.headers['Range'] = 'bytes=0-';
-      }
+        final uri = Uri.parse(downloadUrl);
+        final request = http.Request('GET', uri);
+        request.headers['User-Agent'] = userAgent;
+        request.headers['Accept'] = '*/*';
+        if (!isGoogleVideo) {
+          request.headers['Range'] = 'bytes=0-';
+        }
 
-      final client = http.Client();
-      try {
-        final streamedResponse = await client
-            .send(request)
-            .timeout(const Duration(seconds: 50));
-        if (streamedResponse.statusCode == 200 ||
-            streamedResponse.statusCode == 206) {
-          final sink = tempFile.openWrite();
-          await streamedResponse.stream.pipe(sink);
-          await sink.flush();
-          await sink.close();
-
-          final downloadedBytes = await tempFile.length();
-          if (downloadedBytes >= _minimumAudioFileBytes) {
-            final ext = _audioExtensionForUrl(
-              urlToDownload,
-              contentType: streamedResponse.headers['content-type'],
-            );
-            final targetFile = File(p.join(offlineDir.path, '${song.id}$ext'));
-            if (await targetFile.exists()) {
-              try {
-                await targetFile.delete();
-              } catch (_) {}
-            }
+        final client = http.Client();
+        try {
+          final streamedResponse = await client
+              .send(request)
+              .timeout(const Duration(seconds: 50));
+          if (streamedResponse.statusCode == 200 ||
+              streamedResponse.statusCode == 206) {
+            final sink = tempFile.openWrite();
             try {
-              await tempFile.rename(targetFile.path);
+              await streamedResponse.stream
+                  .timeout(const Duration(seconds: 30))
+                  .pipe(sink);
+              await sink.flush();
+              await sink.close();
             } catch (_) {
-              await tempFile.copy(targetFile.path);
               try {
-                await tempFile.delete();
+                await sink.close();
               } catch (_) {}
-            }
-            _invalidateOfflineLookup(song.id);
-            _downloadedSongIds.add(song.id);
-            LocalDatabase.notifyAudioCacheChanged();
-
-            song.audioUrl = targetFile.path;
-            song.isPreview = previewOnly;
-            song.isYouTubeAudio = false;
-            _syncSongPathToQueueAndDb(song);
-            _locatingStatusVersion++;
-            notifyListeners();
-            debugPrint(
-              '[MusicPlayerController] Successfully downloaded ${song.title} ($downloadedBytes bytes) to: ${targetFile.path}',
-            );
-
-            // Persist to local SQLite before reporting success. Radio and
-            // discovery tracks may not have a row yet, so insert first and
-            // then point that row at the downloaded file.
-            try {
-              final db = LocalDatabase.instance;
-              await db.ensureImportedSong(
-                id: song.id,
-                title: song.title,
-                artist: song.artist,
-                album: song.album,
-                durationMs: song.duration.inMilliseconds,
-                imageUrl: song.imageUrl,
-                lyrics: song.lyrics,
-                genre: song.genre,
-                isPreview: song.isPreview,
-                isYouTubeAudio: false,
-                youtubeVideoId: song.youtubeVideoId,
-                isExplicit: song.isExplicit,
-              );
-              await db.updateImportedSong(
-                id: song.id,
-                audioUrl: targetFile.path,
-                isPreview: song.isPreview,
-                isYouTubeAudio: false,
-                youtubeVideoId: song.youtubeVideoId.isNotEmpty
-                    ? song.youtubeVideoId
-                    : null,
-                durationMs: song.duration.inMilliseconds,
-                imageUrl: song.imageUrl,
-                lyrics: song.lyrics,
-              );
-            } catch (e) {
-              debugPrint('[MusicPlayerController] persist download error: $e');
+              rethrow;
             }
 
-            // Also cache artwork locally if available
-            if (song.imageUrl.startsWith('http')) {
+            final downloadedBytes = await tempFile.length();
+            if (downloadedBytes >= _minimumAudioFileBytes) {
+              final ext = _audioExtensionForUrl(
+                downloadUrl,
+                contentType: streamedResponse.headers['content-type'],
+              );
+              final targetFile = File(
+                p.join(offlineDir.path, '${song.id}$ext'),
+              );
+              if (await targetFile.exists()) {
+                try {
+                  await targetFile.delete();
+                } catch (_) {}
+              }
               try {
-                final artTarget = File(
-                  p.join(offlineDir.path, '${song.id}.jpg'),
+                await tempFile.rename(targetFile.path);
+              } catch (_) {
+                await tempFile.copy(targetFile.path);
+                try {
+                  await tempFile.delete();
+                } catch (_) {}
+              }
+              _invalidateOfflineLookup(song.id);
+              _downloadedSongIds.add(song.id);
+              LocalDatabase.notifyAudioCacheChanged();
+
+              song.audioUrl = targetFile.path;
+              song.isPreview = previewOnly;
+              song.isYouTubeAudio = false;
+              _syncSongPathToQueueAndDb(song);
+              _locatingStatusVersion++;
+              notifyListeners();
+              debugPrint(
+                '[MusicPlayerController] Successfully downloaded ${song.title} ($downloadedBytes bytes) to: ${targetFile.path}',
+              );
+
+              // Persist to local SQLite before reporting success. Radio and
+              // discovery tracks may not have a row yet, so insert first and
+              // then point that row at the downloaded file.
+              try {
+                final db = LocalDatabase.instance;
+                await db.ensureImportedSong(
+                  id: song.id,
+                  title: song.title,
+                  artist: song.artist,
+                  album: song.album,
+                  durationMs: song.duration.inMilliseconds,
+                  imageUrl: song.imageUrl,
+                  lyrics: song.lyrics,
+                  genre: song.genre,
+                  isPreview: song.isPreview,
+                  isYouTubeAudio: false,
+                  youtubeVideoId: song.youtubeVideoId,
+                  isExplicit: song.isExplicit,
                 );
-                if (!artTarget.existsSync()) {
-                  final artResp = await http
-                      .get(Uri.parse(song.imageUrl))
-                      .timeout(const Duration(seconds: 15));
-                  if (artResp.statusCode == 200 &&
-                      artResp.bodyBytes.isNotEmpty) {
-                    await artTarget.writeAsBytes(
-                      artResp.bodyBytes,
-                      flush: true,
-                    );
-                    _invalidateOfflineLookup(song.id, artwork: true);
-                    LocalDatabase.notifyAudioCacheChanged();
+                await db.updateImportedSong(
+                  id: song.id,
+                  audioUrl: targetFile.path,
+                  isPreview: song.isPreview,
+                  isYouTubeAudio: false,
+                  youtubeVideoId: song.youtubeVideoId.isNotEmpty
+                      ? song.youtubeVideoId
+                      : null,
+                  durationMs: song.duration.inMilliseconds,
+                  imageUrl: song.imageUrl,
+                  lyrics: song.lyrics,
+                );
+              } catch (e) {
+                debugPrint('[MusicPlayerController] persist download error: $e');
+              }
+
+              // Also cache artwork locally if available
+              if (song.imageUrl.startsWith('http')) {
+                try {
+                  final artTarget = File(
+                    p.join(offlineDir.path, '${song.id}.jpg'),
+                  );
+                  if (!artTarget.existsSync()) {
+                    final artResp = await http
+                        .get(Uri.parse(song.imageUrl))
+                        .timeout(const Duration(seconds: 15));
+                    if (artResp.statusCode == 200 &&
+                        artResp.bodyBytes.isNotEmpty) {
+                      await artTarget.writeAsBytes(
+                        artResp.bodyBytes,
+                        flush: true,
+                      );
+                      _invalidateOfflineLookup(song.id, artwork: true);
+                      LocalDatabase.notifyAudioCacheChanged();
+                    }
                   }
-                }
-              } catch (_) {}
+                } catch (_) {}
+              }
+              return true;
             }
-            return true;
-          } else {
-            if (await tempFile.exists()) {
-              try {
-                await tempFile.delete();
-              } catch (_) {}
-            }
+            try {
+              await tempFile.delete();
+            } catch (_) {}
             return false;
           }
-        } else {
+
+          debugPrint(
+            '[MusicPlayerController] Download HTTP ${streamedResponse.statusCode} '
+            'for ${song.title} (attempt ${attempt + 1})',
+          );
           if (await tempFile.exists()) {
             try {
               await tempFile.delete();
@@ -6913,14 +7244,29 @@ class MusicPlayerController extends ChangeNotifier {
           }
           if ((streamedResponse.statusCode == 429 ||
                   streamedResponse.statusCode == 403) &&
+              isGoogleVideo &&
+              attempt == 0) {
+            final fresh = await _freshCacheUrl(song);
+            if (fresh != null && fresh != downloadUrl) {
+              debugPrint(
+                '[MusicPlayerController] Retrying download for ${song.title} '
+                'with fresh URL',
+              );
+              downloadUrl = fresh;
+              continue;
+            }
+          }
+          if ((streamedResponse.statusCode == 429 ||
+                  streamedResponse.statusCode == 403) &&
               isGoogleVideo) {
             _enrichment.noteGooglevideoThrottle();
           }
           return false;
+        } finally {
+          client.close();
         }
-      } finally {
-        client.close();
       }
+      return false;
     } catch (e) {
       debugPrint(
         '[MusicPlayerController] Download error for ${song.title}: $e',
@@ -7573,10 +7919,7 @@ class MusicPlayerController extends ChangeNotifier {
 
       MusicPlaylist target;
       if (playlist != null) {
-        target =
-            playlistById(playlist.id) ??
-            _playlistByTitle(playlist.title) ??
-            playlist;
+        target = playlistById(playlist.id) ?? playlist;
         if (_deletedPlaylistIds.contains(target.id) ||
             _deletedPlaylistIds.contains(_normalizeKey(target.title)) ||
             await LocalDatabase.instance.isPlaylistDeleted(
@@ -7630,6 +7973,11 @@ class MusicPlayerController extends ChangeNotifier {
         }
       }
 
+      final existingSongs = <Song>[];
+      for (final id in target.songIds) {
+        final found = _allSongs.where((s) => s.id == id).firstOrNull;
+        if (found != null) existingSongs.add(found);
+      }
       final seen = <String>{};
       var addedSong = false;
       for (final song in songs) {
@@ -7638,9 +7986,10 @@ class MusicPlayerController extends ChangeNotifier {
           _allSongs.add(song);
           addedSong = true;
         }
-        if (!target.songIds.contains(song.id)) {
-          target.songIds.add(song.id);
-        }
+        if (target.songIds.contains(song.id)) continue;
+        if (existingSongs.any((s) => isSameSong(s, song))) continue;
+        existingSongs.add(song);
+        target.songIds.add(song.id);
       }
       if (addedSong) _markSongsChanged();
 
@@ -8821,9 +9170,11 @@ class MusicPlayerController extends ChangeNotifier {
     MediaItem mediaItem, {
     bool forceAsset = false,
   }) async {
-    // Materialise a SoundCloud HLS playlist before ExoPlayer sees it: the
-    // playlist URL is not a directly playable source and it expires.
-    if (SoundCloudHlsDownloader.isSoundCloudPlaylistUrl(song.audioUrl)) {
+    // Materialise an HLS playlist before ExoPlayer sees it: the playlist URL
+    // is not a directly playable source and it expires.
+    var triedHlsMaterialisation = false;
+    if (SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
+      triedHlsMaterialisation = true;
       final materialised = await _materializeHlsAudio(song);
       if (materialised) {
         final file = File(song.audioUrl);
@@ -8834,7 +9185,8 @@ class MusicPlayerController extends ChangeNotifier {
     }
 
     // Drop unplayable .m3u8 or expired googlevideo streams so ExoPlayer is never sent unplayable sources
-    if (song.audioUrl.toLowerCase().contains('.m3u8') ||
+    if ((song.audioUrl.toLowerCase().contains('.m3u8') &&
+            !SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) ||
         (song.audioUrl.contains('googlevideo.com') &&
             _isGoogleVideoExpired(song.audioUrl))) {
       song.audioUrl = '';
@@ -9021,6 +9373,21 @@ class MusicPlayerController extends ChangeNotifier {
           } else {
             unawaited(_ensureEnrichment(song, fastImport: true));
           }
+        }
+        if (!triedHlsMaterialisation &&
+            SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
+          final materialised = await _materializeHlsAudio(song);
+          if (materialised) {
+            final file = File(song.audioUrl);
+            if (file.existsSync()) {
+              return AudioSource.file(file.path, tag: mediaItem);
+            }
+          }
+        }
+        if (!kIsWeb &&
+            _isLocalAudioPath(song.audioUrl) &&
+            File(song.audioUrl).existsSync()) {
+          return AudioSource.file(song.audioUrl, tag: mediaItem);
         }
         if (song.audioUrl.isNotEmpty &&
             !song.audioUrl.toLowerCase().contains('.m3u8')) {
@@ -9289,7 +9656,8 @@ class MusicPlayerController extends ChangeNotifier {
           !song.audioUrl.startsWith('https://') &&
           !song.audioUrl.startsWith('assets/') &&
           !song.audioUrl.startsWith('asset:/');
-      if (song.audioUrl.toLowerCase().contains('.m3u8') ||
+      if ((song.audioUrl.toLowerCase().contains('.m3u8') &&
+              !SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) ||
           (song.audioUrl.contains('googlevideo.com') &&
               _isGoogleVideoExpired(song.audioUrl))) {
         song.audioUrl = '';
@@ -9396,21 +9764,26 @@ class MusicPlayerController extends ChangeNotifier {
               failedVideoId: failedVideoId,
             ).timeout(const Duration(seconds: 12), onTimeout: () {});
             if (sessionId != _playSessionId || _disposed) return;
-            final retryUrl = song.audioUrl;
+            var retryUrl = song.audioUrl;
+            if (SoundCloudHlsDownloader.isHlsPlaylistUrl(retryUrl)) {
+              if (await _materializeHlsAudio(song)) retryUrl = song.audioUrl;
+            }
             // Retry whatever the resolve produced.
             if (retryUrl.isNotEmpty &&
                 !retryUrl.toLowerCase().contains('.m3u8') &&
                 retryUrl != failedUrl) {
               final isGv = retryUrl.contains('googlevideo.com');
-              final retrySource = AudioSource.uri(
-                Uri.parse(retryUrl),
-                headers: {
-                  'User-Agent': isGv
-                      ? TrackEnrichmentService.ytAndroidUserAgent
-                      : TrackEnrichmentService.browserUserAgent,
-                },
-                tag: mediaItem,
-              );
+              final retrySource = _isLocalAudioPath(retryUrl)
+                  ? AudioSource.file(retryUrl, tag: mediaItem)
+                  : AudioSource.uri(
+                      Uri.parse(retryUrl),
+                      headers: {
+                        'User-Agent': isGv
+                            ? TrackEnrichmentService.ytAndroidUserAgent
+                            : TrackEnrichmentService.browserUserAgent,
+                      },
+                      tag: mediaItem,
+                    );
               await _audioPlayer
                   .setAudioSource(retrySource)
                   .timeout(const Duration(seconds: 8));
@@ -9763,6 +10136,9 @@ class MusicPlayerController extends ChangeNotifier {
             failedVideoId: failedVideoId,
           );
         } catch (_) {}
+        if (SoundCloudHlsDownloader.isHlsPlaylistUrl(song.audioUrl)) {
+          await _materializeHlsAudio(song);
+        }
         if (song.audioUrl.isNotEmpty &&
             !song.audioUrl.toLowerCase().contains('.m3u8')) {
           if (song.id == currentSong?.id) {
@@ -10424,6 +10800,7 @@ class MusicPlayerController extends ChangeNotifier {
     _stallWatchdog?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();
+    unawaited(CloudPlaylistSyncService.instance.stopWatching());
     _lifecycleListener?.dispose();
     unawaited(_savePlaybackState());
     _playerStateSub?.cancel();

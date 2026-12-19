@@ -40,10 +40,7 @@
   "C_Cpp_Runner.compilerArgs": [],
   "C_Cpp_Runner.linkerArgs": [],
   "C_Cpp_Runner.includePaths": [],
-  "C_Cpp_Runner.includeSearch": [
-    "*",
-    "**/*"
-  ],
+  "C_Cpp_Runner.includeSearch": ["*", "**/*"],
   "C_Cpp_Runner.excludeSearch": [
     "**/build",
     "**/build/**",
@@ -70,5 +67,7 @@
     "--dart-define=FIREBASE_WEB_STORAGE_BUCKET=pulse-music-d8d01.firebasestorage.app",
     "--dart-define=FIREBASE_WEB_MEASUREMENT_ID=G-G4F78V36RQ"
   ],
-  "chat.permissions.default": "autopilot"
+  "chat.permissions.default": "autopilot",
+  "editor.experimentalGpuAcceleration": "off",
+  "terminal.integrated.gpuAcceleration": "on"
 }

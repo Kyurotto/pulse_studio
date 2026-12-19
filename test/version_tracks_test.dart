@@ -68,6 +68,20 @@ void main() {
       );
     });
 
+    test('a plain request rejects live/remix/acoustic/demo uploads', () {
+      for (final tag in ['live', 'remix', 'acoustic', 'demo']) {
+        expect(
+          TrackEnrichmentService.versionCompatible('yellow', 'yellow $tag'),
+          isFalse,
+          reason: tag,
+        );
+      }
+      expect(
+        TrackEnrichmentService.versionCompatible('yellow live', 'yellow live'),
+        isTrue,
+      );
+    });
+
     test('importing both versions keeps both songs in the playlist', () {
       final controller = MusicPlayerController();
       controller.importSpotifyTracks(
