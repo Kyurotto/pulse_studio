@@ -73,6 +73,14 @@ dependencies:
 
   material_ui: any
   palette_generator: ^0.3.3+7
+  # Free/total disk space for the Settings storage breakdown. The plugin only
+  # covers Android/iOS, so Windows is read through GetDiskFreeSpaceExW via
+  # `ffi` (already a transitive dependency).
+  disk_space_plus: ^0.2.8
+  ffi: ^2.2.0
+  # Pure-Dart tag/cover-art reader for music files dropped into the local
+  # inbox folder (MP3/FLAC/M4A/OGG/...); works on Windows/Android/iOS.
+  audio_metadata_reader: ^1.8.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

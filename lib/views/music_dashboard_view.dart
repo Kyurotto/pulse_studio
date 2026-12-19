@@ -278,8 +278,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       // too. Previously they completed after the rebuild, so those carousels
       // kept rendering fallback stations with zero songs ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â and Download All
       // silently did nothing until the next rebuild.
-      final trendingFuture = _radioService
-          .fetchTrendingRadios();
+      final trendingFuture = _radioService.fetchTrendingRadios();
       final opmFuture = _radioService.fetchOpmRadios();
       final globalFuture = _radioService.fetchGlobalRadios();
 
@@ -437,6 +436,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
             _pageScrollController.jumpTo(0);
           }
         });
+      }
+      if (_selectedPlaylistId == MusicPlayerController.localFilesPlaylistId &&
+          !_controller.localMusicFolderEnabled) {
+        _selectedPlaylistId = null;
       }
       setState(() {});
     }
@@ -646,7 +649,13 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   /// and immediately fast-locates their tracks.
   Future<void> _handleRefresh() async {
     await Future.wait([
-      _controller.loadSavedPlaylists(),
+      _controller.loadSavedPlaylists().then((_) async {
+        try {
+          if (await _controller.isLocalMusicFolderEnabled()) {
+            await _controller.scanLocalMusicFolder();
+          }
+        } catch (_) {}
+      }),
       _refreshRadioDashboard(),
     ]);
     _controller.kickBackfill();
@@ -859,11 +868,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
           backgroundColor: AppTheme.pageBackgroundOf(context),
           drawer: Drawer(
             backgroundColor: AppTheme.glassOf(
-        context,
-        AppTheme.isDark(context)
-            ? const Color(0xFF121212)
-            : AppTheme.lightSurface,
-      ),
+              context,
+              AppTheme.isDark(context)
+                  ? const Color(0xFF121212)
+                  : AppTheme.lightSurface,
+            ),
             child: SafeArea(
               child: SidebarNav(
                 controller: _controller,
@@ -959,8 +968,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                             : RefreshIndicator(
                                 onRefresh: _handleRefresh,
                                 color: AppTheme.primaryOf(context),
-                                backgroundColor:
-                                    AppTheme.cardSurfaceOf(context),
+                                backgroundColor: AppTheme.cardSurfaceOf(
+                                  context,
+                                ),
                                 notificationPredicate: (notification) {
                                   // Only the page's own vertical scroll counts. Horizontal
                                   // discovery carousels (depth > 0, pixels == 0) used to flip
@@ -1104,7 +1114,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     icon: Icons.library_music_rounded,
                     label: 'Library\u200B',
                     isSelected: currentIdx == 2,
-                    badge: !_isGuestMode && _controller.libraryPlaylists.isNotEmpty
+                    badge:
+                        !_isGuestMode && _controller.libraryPlaylists.isNotEmpty
                         ? '${_controller.libraryPlaylists.length}'
                         : null,
                     onTap: () async {
@@ -1267,10 +1278,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
             }
           }
         },
-        style: TextStyle(
-          fontSize: 14,
-          color: AppTheme.textPrimaryOf(context),
-        ),
+        style: TextStyle(fontSize: 14, color: AppTheme.textPrimaryOf(context)),
         decoration: InputDecoration(
           isDense: true,
           hintText: 'Search songs, artists, albums...',
@@ -1360,7 +1368,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
             Expanded(child: searchBar),
           const SizedBox(width: 6),
           ValueListenableBuilder<Uint8List?>(
-            valueListenable: CustomBackgroundService.instance.imageBytesNotifier,
+            valueListenable:
+                CustomBackgroundService.instance.imageBytesNotifier,
             builder: (context, bgBytes, _) {
               final hasBg = bgBytes != null;
               if (!hasBg) {
@@ -1377,9 +1386,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     if (!applied && context.mounted) {
                       final error = CustomBackgroundService.instance.lastError;
                       if (error != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(error)),
-                        );
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(error)));
                       }
                     }
                   },
@@ -1399,9 +1408,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     if (!applied && context.mounted) {
                       final error = CustomBackgroundService.instance.lastError;
                       if (error != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(error)),
-                        );
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(error)));
                       }
                     }
                   } else if (value == 'clear') {
@@ -1738,7 +1747,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     final songs = RadioDiscoveryService.dedupeSongs(station.songs);
     if (songs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This station has no playable tracks yet.')),
+        const SnackBar(
+          content: Text('This station has no playable tracks yet.'),
+        ),
       );
       return;
     }
@@ -3795,14 +3806,19 @@ class _GeneratedBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'Generated station ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â not an official Spotify station',
+      message:
+          'Generated station ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â not an official Spotify station',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: (darkText ? Colors.white : Colors.black).withValues(alpha: 0.45),
+          color: (darkText ? Colors.white : Colors.black).withValues(
+            alpha: 0.45,
+          ),
           borderRadius: BorderRadius.circular(6),
           border: Border.all(
-            color: (darkText ? Colors.black : Colors.white).withValues(alpha: 0.3),
+            color: (darkText ? Colors.black : Colors.white).withValues(
+              alpha: 0.3,
+            ),
           ),
         ),
         child: Text(

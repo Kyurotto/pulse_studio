@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/track_enrichment_service.dart';
+import 'package:path/path.dart' as p;
 
 Song _importedSong({String id = 'spotify-autoplay-regression'}) {
   return Song(
@@ -53,6 +56,43 @@ void main() {
           controller.isPlaying,
           isFalse,
           reason: 'Background enrichment must not start playback on its own',
+        );
+      },
+    );
+
+    test(
+      'background enrichment before play does not write into playback cache',
+      () async {
+        final controller = MusicPlayerController();
+        addTearDown(controller.dispose);
+
+        final song = _importedSong(id: 'spotify-no-cache-before-play');
+        controller.addSong(song);
+        final cacheFile = File(
+          p.join(
+            Directory.systemTemp.path,
+            'pulse_streaming_cache',
+            '${song.id}.metadata.json',
+          ),
+        );
+        if (cacheFile.existsSync()) cacheFile.deleteSync();
+        addTearDown(() {
+          if (cacheFile.existsSync()) cacheFile.deleteSync();
+        });
+
+        controller.applyEnrichmentForTesting(
+          song,
+          const TrackEnrichment(
+            previewUrl: 'https://example.com/resolved-full-track.m4a',
+            isFullTrack: true,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        expect(
+          cacheFile.existsSync(),
+          isFalse,
+          reason: 'Playback cache must stay empty until the user plays music',
         );
       },
     );

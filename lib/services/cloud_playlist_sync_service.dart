@@ -17,8 +17,7 @@ import '../auth/auth_service.dart';
 class CloudPlaylistSyncService {
   CloudPlaylistSyncService._();
 
-  static final CloudPlaylistSyncService instance =
-      CloudPlaylistSyncService._();
+  static final CloudPlaylistSyncService instance = CloudPlaylistSyncService._();
 
   bool get _available {
     try {
@@ -58,9 +57,9 @@ class CloudPlaylistSyncService {
       // Google refresh token (the SDK persists nothing itself), so wait for
       // that attempt instead of silently treating the account as local-only.
       try {
-        await AuthService.instance
-            .ensureDesktopSession()
-            .timeout(const Duration(seconds: 8));
+        await AuthService.instance.ensureDesktopSession().timeout(
+          const Duration(seconds: 8),
+        );
       } catch (_) {}
       user = auth.currentUser;
     }
@@ -91,6 +90,8 @@ class CloudPlaylistSyncService {
       final remoteUpdated = <String, int>{};
 
       for (final doc in snapshot.docs) {
+        // Local files point at device-only paths; keep them off Firestore.
+        if (doc.id == 'local-files') continue;
         final data = doc.data();
         remoteIds.add(doc.id);
         remoteUpdated[doc.id] = _millis(data['updated_at']);
@@ -122,6 +123,8 @@ class CloudPlaylistSyncService {
         for (final meta in metas) {
           final id = meta['id'] as String?;
           if (id == null || id.isEmpty) continue;
+          // Local files point at device-only paths; keep them off Firestore.
+          if (id == 'local-files') continue;
           if ((meta['is_deleted'] as int? ?? 0) == 1) continue;
           final localUpdated = meta['updated_at'] as int? ?? 0;
           final missing = !remoteIds.contains(id);

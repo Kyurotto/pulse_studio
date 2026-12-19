@@ -24,6 +24,7 @@ import '../services/audio_capabilities.dart';
 import '../services/audio_equalizer_service.dart';
 import '../services/app_volume_service.dart';
 import '../services/cloud_playlist_sync_service.dart';
+import '../services/local_files_import_service.dart';
 import '../services/media_kit_playback_engine.dart';
 import '../services/playback_engine.dart';
 import '../services/playlist_persistence_service.dart';
@@ -1273,14 +1274,27 @@ class MusicPlayerController extends ChangeNotifier {
     _startImportRetryLoop();
     _startConnectivityWatcher();
     // Load previously imported playlists for the active user
-    unawaited(
-      loadSavedPlaylists().then((_) => _restorePlaybackState()).catchError((e) {
+    unawaited(() async {
+      try {
+        await _syncLocalMusicFolderEnabled();
+        await loadSavedPlaylists();
+        await _restorePlaybackState();
+        if (!kIsWeb &&
+            !Platform.environment.containsKey('FLUTTER_TEST') &&
+            _localMusicFolderEnabled) {
+          try {
+            await scanLocalMusicFolder();
+          } catch (e) {
+            debugPrint('[MusicPlayerController] Local music scan skipped: $e');
+          }
+        }
+      } catch (e) {
         debugPrint(
           '[MusicPlayerController] Initial loadSavedPlaylists skipped: $e',
         );
-        return _restorePlaybackState();
-      }),
-    );
+        await _restorePlaybackState();
+      }
+    }());
     _initPlaybackLifecycleListener();
     // Pre-extract offline audio assets so they are ready on disk immediately
     unawaited(
@@ -1627,9 +1641,15 @@ class MusicPlayerController extends ChangeNotifier {
   static bool isExploreRadioPlaylist(String id) =>
       LocalDatabase.isExploreRadioPlaylistId(id);
 
-  /// Returns only user library playlists, strictly excluding Explore radio stations.
-  List<MusicPlaylist> get libraryPlaylists =>
-      _playlists.where((p) => !isExploreRadioPlaylist(p.id)).toList();
+  /// Returns only user library playlists, strictly excluding Explore radio
+  /// stations and the Local Files playlist while local music is disabled.
+  List<MusicPlaylist> get libraryPlaylists => _playlists
+      .where(
+        (p) =>
+            !isExploreRadioPlaylist(p.id) &&
+            (_localMusicFolderEnabled || p.id != localFilesPlaylistId),
+      )
+      .toList();
 
   /// Returns active Explore radio playlists (which stay solely in Explore).
   List<MusicPlaylist> get exploreRadioPlaylists =>
@@ -2243,7 +2263,155 @@ class MusicPlayerController extends ChangeNotifier {
     );
   }
 
+  /// Playlist id for songs imported from the fixed local `Music` folder.
+  static const String localFilesPlaylistId = 'local-files';
+
+  /// Setting key for the Data-saving and offline toggle that enables scanning
+  /// the fixed local `Music` folder. Enabled by default.
+  static const String localMusicFolderSettingKey = 'local_music_folder_enabled';
+
+  /// Whether the Local Files playlist is shown in the library and the fixed
+  /// Music folder is scanned for new audio files.
+  bool get localMusicFolderEnabled => _localMusicFolderEnabled;
+
+  int _localMusicFolderSettingRevision = 0;
+
+  Future<bool> _readLocalMusicFolderEnabled() async {
+    try {
+      final value = await LocalDatabase.instance.getSetting(
+        localMusicFolderSettingKey,
+      );
+      return value != 'false';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> isLocalMusicFolderEnabled() => _readLocalMusicFolderEnabled();
+
+  Future<void> _syncLocalMusicFolderEnabled() async {
+    final revision = _localMusicFolderSettingRevision;
+    final enabled = await _readLocalMusicFolderEnabled();
+    if (_disposed || revision != _localMusicFolderSettingRevision) return;
+    _localMusicFolderEnabled = enabled;
+  }
+
+  Future<void> setLocalMusicFolderEnabled(bool enabled) async {
+    _localMusicFolderSettingRevision++;
+    _localMusicFolderEnabled = enabled;
+    try {
+      await LocalDatabase.instance.saveSetting(
+        localMusicFolderSettingKey,
+        enabled.toString(),
+      );
+    } catch (e) {
+      debugPrint(
+        '[MusicPlayerController] Local music setting save skipped: $e',
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Scans the fixed local music folder, copies any new audio files into the
+  /// app's persistent downloads and merges them into the "Local Files"
+  /// playlist. Returns how many files were imported and how many total files
+  /// were found, plus the scanned folder path for user feedback.
+  Future<({int importedCount, String folderPath})> scanLocalMusicFolder({
+    @visibleForTesting LocalFilesScanResult? scanResult,
+  }) async {
+    if (kIsWeb) return (importedCount: 0, folderPath: '');
+    final result = scanResult ?? await LocalFilesImportService.instance.scan();
+    final tracks = result.importedTracks;
+
+    final existingPlaylist = _playlists
+        .where((p) => p.id == localFilesPlaylistId)
+        .firstOrNull;
+    final playlist =
+        existingPlaylist ??
+        MusicPlaylist(
+          id: localFilesPlaylistId,
+          title: 'Local Files',
+          subtitle: 'Music from your local folder',
+          gradient: _gradientFor('Local Files').colors,
+        );
+    if (existingPlaylist == null) {
+      _playlists.add(playlist);
+    }
+    if (tracks.isEmpty) {
+      if (existingPlaylist == null) notifyListeners();
+      return (importedCount: 0, folderPath: result.folderPath);
+    }
+
+    for (final track in tracks) {
+      final existing = _allSongs.where((s) => s.id == track.id).firstOrNull;
+      final Song song;
+      if (existing == null) {
+        song = Song(
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          duration: track.duration,
+          genre: track.genre,
+          imageUrl: track.imagePath,
+          gradientColors: _gradientFor('${track.title}${track.artist}').colors,
+          plays: '',
+          lyrics: const [],
+          audioUrl: track.audioPath,
+          isPreview: false,
+          isYouTubeAudio: false,
+        );
+        _allSongs.add(song);
+        if (!_queue.any((s) => s.id == song.id)) {
+          _queue.add(song);
+        }
+      } else {
+        existing.audioUrl = track.audioPath;
+        existing.isPreview = false;
+        existing.isYouTubeAudio = false;
+        if (track.imagePath.isNotEmpty) {
+          existing.imageUrl = track.imagePath;
+        }
+        song = existing;
+      }
+      if (!playlist.songIds.contains(song.id)) {
+        playlist.songIds.add(song.id);
+      }
+      _downloadedSongIds.add(song.id);
+      _invalidateOfflineLookup(song.id);
+      _invalidateOfflineLookup(song.id, artwork: true);
+    }
+
+    _markSongsChanged();
+    notifyListeners();
+
+    final rawId = AuthService.instance.currentUserId;
+    final effectiveUserId = rawId.isEmpty ? 'default_user' : rawId;
+    final playlistSongs = _allSongs
+        .where((s) => playlist.songIds.contains(s.id))
+        .map(_songToImportedMap)
+        .toList();
+    try {
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: playlist.id,
+        userId: effectiveUserId,
+        title: playlist.title,
+        subtitle: playlist.subtitle,
+        imageUrl: playlist.imageUrl,
+        gradientColors: playlist.gradient.map((c) => c.toARGB32()).toList(),
+        songs: playlistSongs,
+      );
+    } catch (e) {
+      debugPrint(
+        '[MusicPlayerController] Local Files playlist save skipped: $e',
+      );
+    }
+    LocalDatabase.notifyAudioCacheChanged();
+    return (importedCount: tracks.length, folderPath: result.folderPath);
+  }
+
   String? _loadedUserId;
+  bool _localMusicFolderEnabled = true;
   String? get loadedUserId => _loadedUserId;
 
   /// Restores all saved imported playlists and songs for [userId] (or the current user).
@@ -5098,7 +5266,9 @@ class MusicPlayerController extends ChangeNotifier {
           );
         }
       }
-      if (currentSong?.id == song.id) {
+      // Cache playback extras only once this song is actually loaded/playing;
+      // background enrichment of the startup queue cursor must not fill it.
+      if (isLoadedCurrentSong) {
         unawaited(_cacheAudioOffline(song));
       }
     }
@@ -6448,7 +6618,9 @@ class MusicPlayerController extends ChangeNotifier {
               _applyEnrichment(song, enrichment);
               if (await _materializeHlsAudio(song)) return;
               urlToDownload = song.audioUrl;
-            } else if (!enrichment.previewUrl!.toLowerCase().contains('.m3u8')) {
+            } else if (!enrichment.previewUrl!.toLowerCase().contains(
+              '.m3u8',
+            )) {
               urlToDownload = enrichment.previewUrl!;
               _applyEnrichment(song, enrichment);
             }
@@ -6893,7 +7065,10 @@ class MusicPlayerController extends ChangeNotifier {
       final targetFile = _isPersistentDownloadPath(cached.path)
           ? cached
           : File(
-              p.join(persistentDir.path, '${song.id}${p.extension(cached.path)}'),
+              p.join(
+                persistentDir.path,
+                '${song.id}${p.extension(cached.path)}',
+              ),
             );
       if (!identical(targetFile, cached) &&
           (!targetFile.existsSync() || targetFile.lengthSync() < 1024)) {
@@ -7200,7 +7375,9 @@ class MusicPlayerController extends ChangeNotifier {
                   lyrics: song.lyrics,
                 );
               } catch (e) {
-                debugPrint('[MusicPlayerController] persist download error: $e');
+                debugPrint(
+                  '[MusicPlayerController] persist download error: $e',
+                );
               }
 
               // Also cache artwork locally if available
@@ -9169,6 +9346,7 @@ class MusicPlayerController extends ChangeNotifier {
     Song song,
     MediaItem mediaItem, {
     bool forceAsset = false,
+    bool cachePlayback = true,
   }) async {
     // Materialise an HLS playlist before ExoPlayer sees it: the playlist URL
     // is not a directly playable source and it expires.
@@ -9389,7 +9567,8 @@ class MusicPlayerController extends ChangeNotifier {
             File(song.audioUrl).existsSync()) {
           return AudioSource.file(song.audioUrl, tag: mediaItem);
         }
-        if (song.audioUrl.isNotEmpty &&
+        if (cachePlayback &&
+            song.audioUrl.isNotEmpty &&
             !song.audioUrl.toLowerCase().contains('.m3u8')) {
           unawaited(_cacheAudioOffline(song));
         }
@@ -9984,6 +10163,7 @@ class MusicPlayerController extends ChangeNotifier {
         needsFullTrack(nextSong) ||
         isLocatingStatus(nextSong) ||
         _abandonedRemoteIds.contains(nextSong.id) ||
+        SoundCloudHlsDownloader.isHlsPlaylistUrl(nextSong.audioUrl) ||
         nextSong.audioUrl.isEmpty) {
       _audioPlayer.cancelPreload();
       return;
@@ -10026,7 +10206,11 @@ class MusicPlayerController extends ChangeNotifier {
         artist: song.artist,
         album: song.album,
       );
-      final source = await _resolveAudioSource(song, mediaItem);
+      final source = await _resolveAudioSource(
+        song,
+        mediaItem,
+        cachePlayback: false,
+      );
       if (_disposed || currentSong?.id != currentId || !_queue.contains(song)) {
         return;
       }
@@ -10080,6 +10264,11 @@ class MusicPlayerController extends ChangeNotifier {
     _playbackTimer?.cancel();
     _startTimer();
     _startListeningHistory(song);
+    if (song.audioUrl.isNotEmpty &&
+        !song.audioUrl.startsWith('assets/') &&
+        !song.audioUrl.startsWith('asset:/')) {
+      unawaited(_cacheAudioOffline(song));
+    }
     notifyListeners();
     _preloadNextQueueSong();
   }
