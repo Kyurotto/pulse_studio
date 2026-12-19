@@ -827,9 +827,12 @@ class _PlayerAudioHandler extends BaseAudioHandler
                     AudioProcessingState.completed,
               }[_justAudioEvent.processingState] ??
               AudioProcessingState.idle,
+      // Completed still counts as playing: the app advances to the next
+      // queue item right after. Reporting "paused" at completion made
+      // audio_service drop its foreground service and wake lock, so with
+      // the screen off Android could freeze the app before it advanced.
       playing: _playing &&
-          !{ProcessingStateMessage.idle, ProcessingStateMessage.completed}
-              .contains(_justAudioEvent.processingState),
+          _justAudioEvent.processingState != ProcessingStateMessage.idle,
       updatePosition: currentPosition,
       bufferedPosition: _justAudioEvent.bufferedPosition,
       speed: _speed,

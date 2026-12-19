@@ -44,6 +44,12 @@ class TrackEnrichment {
   final bool isHlsAudio;
   final List<String> lyrics;
 
+  /// True when a known video id resolved to a different track (cover/live/
+  /// slowed) and its cached audio must be discarded. A lookup that simply
+  /// failed (throttle, 403, timeout) leaves this false so the stored source
+  /// survives.
+  final bool rejectedSource;
+
   const TrackEnrichment({
     this.previewUrl,
     this.artworkUrl,
@@ -53,6 +59,7 @@ class TrackEnrichment {
     this.youtubeVideoId,
     this.isHlsAudio = false,
     this.lyrics = const [],
+    this.rejectedSource = false,
   });
 
   bool get hasAudio => previewUrl != null && previewUrl!.isNotEmpty;
@@ -75,10 +82,16 @@ class TrackEnrichmentService {
   Future<TrackEnrichment> fetchYouTubeStreamById(
     String videoId, {
     int? preferredBitrateKbps,
+    String? title,
+    String? artist,
+    Duration? duration,
   }) async {
     final res = await fetchYouTubeStreamByVideoId(
       videoId,
       preferredBitrateKbps: preferredBitrateKbps,
+      title: title,
+      artist: artist,
+      duration: duration,
     );
     return res ?? const TrackEnrichment();
   }
@@ -262,6 +275,7 @@ class TrackEnrichmentService {
             _fetchSaavnFullAudio(
               title: title,
               artist: artist,
+              duration: duration,
               preferredBitrateKbps: preferredBitrateKbps,
             ).timeout(const Duration(seconds: 4), onTimeout: () => null),
             _fetchArchiveOrgFullAudio(
@@ -278,8 +292,7 @@ class TrackEnrichmentService {
                     // SoundCloud full tracks are fragmented-MP4 playlists that
                     // the controller materialises into a file, so they are a
                     // valid hit even though the URL looks like an m3u8.
-                    (h.isHls ||
-                        !h.previewUrl.toLowerCase().contains('.m3u8')),
+                    (h.isHls || !h.previewUrl.toLowerCase().contains('.m3u8')),
               )
               .toList();
           if (validHits.isNotEmpty) {
@@ -314,6 +327,7 @@ class TrackEnrichmentService {
         final full = await _fetchSaavnFullAudio(
           title: title,
           artist: artist,
+          duration: duration,
           preferredBitrateKbps: preferredBitrateKbps,
         );
         _stageLog(
@@ -393,11 +407,32 @@ class TrackEnrichmentService {
     }
   }
 
-  static const _saavnHosts = ['saavn.sumit.co', 'saavn.dev'];
+  // saavn.dev is dead (NXDOMAIN); only the working mirror remains.
+  static const _saavnHosts = ['saavn.sumit.co'];
+
+  /// Saavn answers 429 when rate-limited; retrying every query for every
+  /// track burned ~18s per song before falling through to YouTube.
+  DateTime? _saavnCoolDownUntil;
+
+  bool get _saavnCoolingDown {
+    final until = _saavnCoolDownUntil;
+    return until != null && DateTime.now().isBefore(until);
+  }
+
+  /// True while a provider is temporarily rate-limiting us (429/bot check).
+  /// Callers use this to avoid counting a blocked lookup as a track failure.
+  bool get providersCoolingDown =>
+      youtubeCoolingDown || _saavnCoolingDown;
+
+  void _noteSaavnBlocked() {
+    _saavnCoolDownUntil = DateTime.now().add(const Duration(minutes: 2));
+    debugPrint('[Enrich] saavn-cooling set for 2m');
+  }
 
   Future<_PreviewHit?> _fetchSaavnFullAudio({
     required String title,
     required String artist,
+    Duration? duration,
     int? preferredBitrateKbps,
   }) async {
     final cleanTitle = _cleanQuery(title);
@@ -413,14 +448,18 @@ class TrackEnrichmentService {
       cleanTitle,
     ];
 
+    if (_saavnCoolingDown) return null;
     for (final host in _saavnHosts) {
+      if (_saavnCoolingDown) return null;
       for (final query in queries) {
+        if (_saavnCoolingDown) return null;
         try {
           final hit = await _fetchSaavnQuery(
             host: host,
             query: query,
             title: title,
             artist: artist,
+            duration: duration,
             preferredBitrateKbps: preferredBitrateKbps,
           );
           if (hit != null) return hit;
@@ -437,6 +476,7 @@ class TrackEnrichmentService {
     required String query,
     required String title,
     required String artist,
+    Duration? duration,
     int? preferredBitrateKbps,
   }) async {
     final uri = Uri.https(host, '/api/search/songs', {
@@ -455,6 +495,9 @@ class TrackEnrichmentService {
     }
     if (response.statusCode != 200) {
       debugPrint('[Enrich] saavn-query $host status ${response.statusCode}');
+      if (response.statusCode == 429 || response.statusCode == 403) {
+        _noteSaavnBlocked();
+      }
       return null;
     }
 
@@ -472,6 +515,11 @@ class TrackEnrichmentService {
 
     final wantTitle = _normalize(title);
     final wantArtist = _normalize(artist);
+    final wantBase = _normalize(_stripVersionQualifiers(_stripFeatured(title)));
+    final wantArtistTokens = _artistTokens(title, artist);
+    final softwareInstrumental = _markerPatterns['instrumental']!.hasMatch(
+      '$title $artist'.toLowerCase(),
+    );
 
     var bestScore = -1;
     _PreviewHit? best;
@@ -484,40 +532,68 @@ class TrackEnrichmentService {
       );
       if (url.isEmpty) continue;
 
-      final hitTitle = _normalize(
-        _saavnFirstName(item['name']) ??
-            item['title']?.toString() ??
-            item['song']?.toString() ??
-            '',
-      );
+      final rawName =
+          _saavnFirstName(item['name']) ??
+          item['title']?.toString() ??
+          item['song']?.toString() ??
+          '';
+      final hitTitle = _normalize(rawName);
       if (hitTitle.isEmpty || wantTitle.isEmpty) continue;
+      final hitBase = _normalize(
+        _stripVersionQualifiers(_stripFeatured(rawName)),
+      );
       final titleOverlaps =
-          hitTitle == wantTitle ||
-          hitTitle.contains(wantTitle) ||
-          wantTitle.contains(hitTitle);
+          hitBase == wantBase ||
+          hitBase.contains(wantBase) ||
+          wantBase.contains(hitBase);
       if (!titleOverlaps) continue;
       if (!versionCompatible(wantTitle, hitTitle)) continue;
 
-      final hitArtist = _normalize(_saavnArtistNames(item));
+      // Saavn's catalog mixes in AI/instrumental/karaoke remakes whose
+      // metadata still lists the original artist/songwriters under `all`.
+      // Require the primary artist and a vocal studio-length match.
+      final language = _normalize(item['language']?.toString() ?? '');
+      final isInstrumentalOrKaraoke =
+          language.contains('instrumental') || language.contains('karaoke');
+      if (isInstrumentalOrKaraoke && !softwareInstrumental) continue;
+      if (!_durationMatches(
+        _saavnDuration(item['duration'])?.inSeconds ?? 0,
+        duration,
+      )) {
+        continue;
+      }
+
+      final primaryArtistText = _saavnPrimaryArtistNames(item);
+      final hitArtist = _normalize(primaryArtistText);
       if (wantArtist.isNotEmpty) {
         final artistOverlaps =
             hitArtist.isNotEmpty &&
             (hitArtist == wantArtist ||
-                hitArtist.contains(wantArtist) ||
-                wantArtist.contains(hitArtist));
+                _looseContains(hitArtist, wantArtist) ||
+                (hitArtist.length >= 3 &&
+                    _looseContains(wantArtist, hitArtist)) ||
+                wantArtistTokens.any((tok) => _looseContains(hitArtist, tok)));
         if (!artistOverlaps) continue;
       }
 
       // Saavn serves many "Piano Version"/karaoke uploads: skip them unless
-      // the wanted title asks for one.
+      // the wanted title asks for one. AI/instrumental remakes often only
+      // reveal themselves in the label or artwork filename.
+      final album = item['album'];
+      final albumName = album is Map
+          ? (album['name']?.toString() ?? '')
+          : (album?.toString() ?? '');
+      final label = item['label']?.toString() ?? '';
+      final imageText = _saavnBestImage(item['image']) ?? '';
       if (isNonStudioVariant(
-        '${_saavnFirstName(item['name']) ?? item['title']?.toString() ?? item['song']?.toString() ?? ''} ${_saavnArtistNames(item)}',
+        '$rawName $primaryArtistText $albumName $label $imageText '
+        '${item['subtitle'] ?? ''} ${item['genre'] ?? ''}',
         '$title $artist',
       )) {
         continue;
       }
 
-      var score = hitTitle == wantTitle ? 4 : 2;
+      var score = hitBase == wantBase ? 4 : 2;
       if (wantArtist.isNotEmpty) score += 3;
       if (score > bestScore) {
         bestScore = score;
@@ -531,6 +607,43 @@ class TrackEnrichmentService {
     }
 
     return best;
+  }
+
+  /// Only the credited primary performers. Saavn puts songwriters, composers
+  /// and the original act under `artists.all` even for instrumental remakes.
+  static String _saavnPrimaryArtistNames(Map<String, dynamic> item) {
+    final names = <String>[];
+    void addName(Object? v) {
+      if (v is String && v.trim().isNotEmpty) {
+        names.add(v.trim());
+      } else if (v is Map) {
+        final n = v['name']?.toString();
+        if (n != null && n.trim().isNotEmpty) names.add(n.trim());
+      }
+    }
+
+    final artists = item['artists'];
+    if (artists is Map && artists['primary'] is List) {
+      for (final a in artists['primary'] as List) {
+        addName(a);
+      }
+      if (names.isNotEmpty) return names.join(', ');
+    }
+    for (final key in ['primary_artists', 'singers', 'artist', 'subtitle']) {
+      final v = item[key];
+      if (v is String) {
+        for (final part in v.split(RegExp(r'[,/&]+'))) {
+          addName(part);
+        }
+      } else if (v is List) {
+        for (final a in v) {
+          addName(a);
+        }
+      } else {
+        addName(v);
+      }
+    }
+    return names.join(', ');
   }
 
   static List<dynamic> _saavnResults(Object? decoded) {
@@ -676,6 +789,15 @@ class TrackEnrichmentService {
 
   static const _ytKey = 'AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8';
   static const _ytClientVersion = '20.10.38';
+  static const _ytVisionOsClientVersion = '1.02';
+  static const _ytVisionOsUserAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 '
+      '(KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+
+  /// Caller identity issued by the ANDROID player request. The VISIONOS
+  /// client only answers with a full-length HLS manifest when it is sent
+  /// alongside the matching client headers.
+  String? _ytVisitorData;
 
   /// Set when YouTube answers the player endpoint with a bot check, 429 or
   /// 503. Continuing to hammer it for every track in a playlist turns a short
@@ -687,6 +809,12 @@ class TrackEnrichmentService {
     final until = _ytPlayerCoolDownUntil;
     return until != null && DateTime.now().isBefore(until);
   }
+
+  /// Android player cooldown stops ANDROID requests after a bot check, but
+  /// VISIONOS can still serve full HLS once a visitorData has been issued.
+  bool get _canQueryYouTubePlayer =>
+      !youtubeCoolingDown ||
+      (_ytVisitorData != null && _ytVisitorData!.isNotEmpty);
 
   void _noteYouTubeBlocked() {
     _ytPlayerCoolDownUntil = DateTime.now().add(const Duration(minutes: 2));
@@ -724,6 +852,15 @@ class TrackEnrichmentService {
     'nightcore',
     'synthesia',
     'tutorial',
+    'carnival cruise',
+    'soundcheck',
+    'concert',
+    'festival',
+    'session',
+    'live from',
+    'live at',
+    'today show',
+    'walmart',
   ];
 
   /// Markers skipped unconditionally, even when the wanted title has them.
@@ -791,6 +928,8 @@ class TrackEnrichmentService {
   /// - A candidate tagged with a language the request does not ask for is
   ///   rejected, so a plain "Perfect" never plays "Perfect (Tagalog Version)"
   ///   and a Tagalog request never gets the English version.
+  /// - A live/remix/acoustic/demo upload is a different recording, so it is
+  ///   rejected unless the request itself asks for that version.
   static bool versionCompatible(String wantText, String hitText) {
     final want = versionTags(wantText);
     final hit = versionTags(hitText);
@@ -803,14 +942,10 @@ class TrackEnrichmentService {
         return false;
       }
     }
-    final wantOther = want.difference(langs);
-    final hitOther = hit.difference(langs);
-    if (wantOther.isNotEmpty &&
-        hitOther.isNotEmpty &&
-        wantOther.intersection(hitOther).isEmpty) {
-      return false;
-    }
-    return true;
+    final unrequested = hit
+        .difference(langs)
+        .difference(want.difference(langs));
+    return unrequested.isEmpty;
   }
 
   /// Search words that keep the version in a query ("tagalog version"), since
@@ -922,18 +1057,45 @@ class TrackEnrichmentService {
   Future<TrackEnrichment?> fetchYouTubeStreamByVideoId(
     String videoId, {
     int? preferredBitrateKbps,
+    String? title,
+    String? artist,
+    Duration? duration,
   }) async {
     final vid = videoId.trim();
     if (vid.isEmpty) return null;
-    if (youtubeCoolingDown) return null;
+    if (!_canQueryYouTubePlayer) return null;
     try {
       final stream = await _ytAudioStream(
         vid,
         preferredKbps: preferredBitrateKbps,
       );
       if (stream == null || stream.url.isEmpty) return null;
+      if (title != null &&
+          artist != null &&
+          stream.title.isNotEmpty &&
+          !_isOriginalYouTubeMatch(
+            title: title,
+            artist: artist,
+            hitTitle: stream.title,
+            hitAuthor: stream.author,
+          )) {
+        debugPrint(
+          '[Enrich] yt-id $vid rejected title="${stream.title}" '
+          'author="${stream.author}"',
+        );
+        return const TrackEnrichment(rejectedSource: true);
+      }
+      if (!_durationMatches(stream.lengthSeconds, duration)) {
+        debugPrint(
+          '[Enrich] yt-id $vid rejected duration=${stream.lengthSeconds}s '
+          'expected=${duration?.inSeconds}s',
+        );
+        return const TrackEnrichment(rejectedSource: true);
+      }
 
-      if (!stream.isProgressive && stream.url.contains('googlevideo.com')) {
+      if (!stream.isProgressive &&
+          !stream.isHls &&
+          stream.url.contains('googlevideo.com')) {
         final bytes = await _probeAudioUrl(stream.url);
         if (bytes == null) return null;
       }
@@ -947,6 +1109,7 @@ class TrackEnrichmentService {
         isFullTrack: true,
         isYouTube: true,
         youtubeVideoId: vid,
+        isHlsAudio: stream.isHls,
       );
     } catch (_) {
       return null;
@@ -960,7 +1123,7 @@ class TrackEnrichmentService {
     bool fastSearch = false,
     int? preferredBitrateKbps,
   }) async {
-    if (youtubeCoolingDown) return null;
+    if (!_canQueryYouTubePlayer) return null;
     final cleanTitle = _cleanQuery(title);
     final cleanArtist = _cleanQuery(artist);
     if (cleanTitle.isEmpty) return null;
@@ -1043,26 +1206,7 @@ class TrackEnrichmentService {
     // Smart multi-artist matching tokens. Featured artists in the catalog
     // title count too: "Araw-Araw Love (feat. Flow G)" is often uploaded
     // under Flow G even when the artist field says "Luz".
-    final artistTokens =
-        <String>[
-              ...artist.split(
-                RegExp(r'[,&/]|\bfeat\.?|\bft\.?', caseSensitive: false),
-              ),
-              ..._featuredArtists(title),
-            ]
-            .map(
-              (a) => _normalize(
-                a.replaceAll(
-                  RegExp(
-                    r'(records|music|topic|official)',
-                    caseSensitive: false,
-                  ),
-                  '',
-                ),
-              ),
-            )
-            .where((a) => a.length >= 2)
-            .toList();
+    final artistTokens = _artistTokens(title, artist);
 
     final scored = <({_YouTubeCandidate c, int score})>[];
     var rejTitle = 0;
@@ -1085,7 +1229,10 @@ class TrackEnrichmentService {
         hitTitle: c.title,
         hitChannel: c.channel,
       );
-      if (!titleMatch.matches) {
+      // Extra unrelated words in the title ("VENOM 3 THE LAST DANCE by Maroon
+      // 5 Memories") point at a fan edit/remix, not the original upload; let
+      // the next query (usually the bare title) find the exact song row.
+      if (!titleMatch.exact) {
         rejTitle++;
         continue;
       }
@@ -1101,34 +1248,37 @@ class TrackEnrichmentService {
       }
 
       final hitChannel = _normalize(c.channel);
-      if (wantArtist.isNotEmpty) {
-        final channelOverlaps = _looseContains(hitChannel, wantArtist);
-        final titleHasArtist = _looseContains(hitTitle, wantArtist);
-
-        final cleanChannel = hitChannel.replaceAll('topic', '');
-        final channelMatchesAny = artistTokens.any(
-          (tok) =>
-              _looseContains(cleanChannel, tok) ||
-              (cleanChannel.length >= 3 && _looseContains(tok, cleanChannel)),
-        );
-        final titleMatchesAny = artistTokens.any(
-          (tok) => _looseContains(hitTitle, tok),
-        );
-
-        final artistMatches =
-            channelOverlaps ||
-            titleHasArtist ||
-            channelMatchesAny ||
-            titleMatchesAny;
-
-        if (!artistMatches) {
-          rejArtist++;
-          continue;
-        }
+      final isOfficialUpload = _hasOfficialMarker(lowered);
+      // Original artist's own channel (artist/VEVO/Topic) always passes. A
+      // label channel is fine only when the title credits the artist AND marks
+      // the upload official; covers/fan reuploads ("Sunday Morning - Maroon 5"
+      // on someone else's channel) mention the artist in the title only.
+      final channelHasArtist =
+          wantArtist.isNotEmpty &&
+          _artistMatches(
+            wantArtist: wantArtist,
+            artistTokens: artistTokens,
+            hitTitle: '',
+            hitChannel: hitChannel,
+          );
+      final titleCreditsArtist =
+          wantArtist.isNotEmpty &&
+          !channelHasArtist &&
+          isOfficialUpload &&
+          _artistMatches(
+            wantArtist: wantArtist,
+            artistTokens: artistTokens,
+            hitTitle: hitTitle,
+            hitChannel: '',
+          );
+      if (wantArtist.isNotEmpty && !channelHasArtist && !titleCreditsArtist) {
+        rejArtist++;
+        continue;
       }
 
       var score = titleMatch.exact ? 4 : 2;
       if (wantArtist.isNotEmpty) score += 3;
+      if (channelHasArtist) score += 3;
 
       if (lowered.contains('official audio') ||
           lowered.contains('[audio]') ||
@@ -1177,8 +1327,30 @@ class TrackEnrichmentService {
         preferredKbps: preferredBitrateKbps,
       );
       if (stream == null || stream.url.isEmpty) continue;
+      if (stream.title.isNotEmpty &&
+          !_isOriginalYouTubeMatch(
+            title: title,
+            artist: artist,
+            hitTitle: stream.title,
+            hitAuthor: stream.author,
+          )) {
+        debugPrint(
+          '[Enrich] yt-stream ${entry.c.videoId} rejected '
+          'title="${stream.title}" author="${stream.author}"',
+        );
+        continue;
+      }
+      if (!_durationMatches(stream.lengthSeconds, duration)) {
+        debugPrint(
+          '[Enrich] yt-duration ${entry.c.videoId} '
+          '${stream.lengthSeconds}s vs ${duration?.inSeconds}s',
+        );
+        continue;
+      }
 
-      if (!stream.isProgressive && stream.url.contains('googlevideo.com')) {
+      if (!stream.isProgressive &&
+          !stream.isHls &&
+          stream.url.contains('googlevideo.com')) {
         final bytes = await _probeAudioUrl(stream.url);
         if (bytes == null) continue;
       }
@@ -1192,6 +1364,7 @@ class TrackEnrichmentService {
         isFullLength: true,
         isYouTube: true,
         youtubeVideoId: entry.c.videoId,
+        isHls: stream.isHls,
       );
     }
     return null;
@@ -1424,6 +1597,7 @@ class TrackEnrichmentService {
 
         final flexColumns = renderer['flexColumns'];
         if (flexColumns is! List || flexColumns.isEmpty) continue;
+        // second column shapes: "Song • Maroon 5" / "Maroon 5 • 5.5M views • 4:56".
         final firstColumn = flexColumns.first;
         if (firstColumn is! Map<String, dynamic>) continue;
         final firstRenderer =
@@ -1450,11 +1624,31 @@ class TrackEnrichmentService {
                       if (value.isNotEmpty && value != '•') parts.add(value);
                     }
                   }
-                  // "Song • Loonie • 23M plays"
-                  // "Video • Channel • 94K views"
-                  for (final part in parts.skip(1)) {
+                  // "Song • Loonie • 23M plays" or
+                  // "Maroon 5 • 5.5M views • 4:56": the channel is the first
+                  // part that is not a type label, a count or a duration.
+                  const itemTypes = {
+                    'song',
+                    'video',
+                    'album',
+                    'single',
+                    'ep',
+                    'playlist',
+                    'artist',
+                    'episode',
+                    'podcast',
+                    'audiobook',
+                    'profile',
+                  };
+                  final durationPattern = RegExp(r'^\d+:\d+$');
+                  for (final part in parts) {
                     final lower = part.toLowerCase();
-                    if (lower.endsWith(' plays') || lower.endsWith(' views')) {
+                    if (itemTypes.contains(lower) ||
+                        lower.endsWith(' plays') ||
+                        lower.endsWith(' views') ||
+                        lower.endsWith(' subscribers') ||
+                        lower.endsWith(' monthly audience') ||
+                        durationPattern.hasMatch(lower)) {
                       continue;
                     }
                     channel = part;
@@ -1484,54 +1678,69 @@ class TrackEnrichmentService {
     String videoId, {
     int? preferredKbps,
   }) async {
+    // VISIONOS returns the full-length HLS manifest; direct googlevideo
+    // adaptive URLs cut off after ~1 MB. It needs an ANDROID-issued
+    // visitorData, so once cached it is tried first in a single request.
+    final cachedVisitor = _ytVisitorData;
+    if (cachedVisitor != null && cachedVisitor.isNotEmpty) {
+      final vision = await _ytVisionOsPlayer(videoId, cachedVisitor);
+      if (vision != null && _ytPlayable(vision, videoId, noteBlocked: false)) {
+        final stream = _ytVisionOsStream(videoId, vision);
+        if (stream != null) return stream;
+      }
+    }
+
     if (youtubeCoolingDown) {
       debugPrint('[Enrich] yt-player $videoId skipped cooling');
       return null;
     }
+
+    final android = await _ytAndroidPlayer(videoId);
+    final androidPlayable =
+        android != null && _ytPlayable(android, videoId);
+    // The ANDROID response can carry a fresh visitorData even when its own
+    // playability is LOGIN_REQUIRED; VISIONOS can still resolve with it.
+    final visitor = _ytVisitorData;
+    if (visitor != null &&
+        visitor.isNotEmpty &&
+        visitor != cachedVisitor) {
+      final vision = await _ytVisionOsPlayer(videoId, visitor);
+      if (vision != null && _ytPlayable(vision, videoId, noteBlocked: false)) {
+        final stream = _ytVisionOsStream(videoId, vision);
+        if (stream != null) return stream;
+      }
+    }
+    if (!androidPlayable) return null;
+
+    return _parseYouTubeStreams(
+      videoId,
+      android,
+      preferredKbps: preferredKbps,
+    );
+  }
+
+  Future<Map<String, dynamic>?> _ytPlayerPost({
+    required Map<String, dynamic> body,
+    required Map<String, String> headers,
+    bool noteBlocked = true,
+  }) async {
     final uri = Uri.https('www.youtube.com', '/youtubei/v1/player', {
       'key': _ytKey,
       'prettyPrint': 'false',
     });
-    final body = jsonEncode({
-      'context': {
-        'client': {
-          'clientName': 'ANDROID',
-          'clientVersion': _ytClientVersion,
-          'hl': 'en',
-          'gl': 'US',
-        },
-      },
-      'videoId': videoId,
-      'contentCheckOk': true,
-      'racyCheckOk': true,
-    });
-
     final http.Response response;
     try {
       response = await _client
-          .post(
-            uri,
-            headers: {
-              // The ANDROID innertube client expects the matching Android
-              // app UA. Sending a desktop browser UA with it is a client/UA
-              // mismatch, and YouTube answers that combination with "Sign in
-              // to confirm you're not a bot" (LOGIN_REQUIRED) on many mobile
-              // carrier IPs.
-              'User-Agent': ytAndroidUserAgent,
-              'Content-Type': 'application/json',
-              'X-YouTube-Client-Name': '3',
-              'X-YouTube-Client-Version': _ytClientVersion,
-            },
-            body: body,
-          )
+          .post(uri, headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 12));
     } catch (e) {
-      debugPrint('[Enrich] yt-player $videoId error $e');
+      debugPrint('[Enrich] yt-player error $e');
       return null;
     }
     if (response.statusCode != 200) {
-      debugPrint('[Enrich] yt-player $videoId status ${response.statusCode}');
-      if (response.statusCode == 429 || response.statusCode == 503) {
+      debugPrint('[Enrich] yt-player status ${response.statusCode}');
+      if (noteBlocked &&
+          (response.statusCode == 429 || response.statusCode == 503)) {
         _noteYouTubeBlocked();
       }
       return null;
@@ -1543,11 +1752,89 @@ class TrackEnrichmentService {
         utf8.decode(response.bodyBytes, allowMalformed: true),
       );
     } catch (_) {
-      debugPrint('[Enrich] yt-player $videoId bad json');
+      debugPrint('[Enrich] yt-player bad json');
       return null;
     }
     if (decoded is! Map<String, dynamic>) return null;
+    final context = decoded['responseContext'];
+    if (context is Map<String, dynamic>) {
+      final visitor = context['visitorData'];
+      if (visitor is String && visitor.isNotEmpty) {
+        _ytVisitorData = visitor;
+      }
+    }
+    return decoded;
+  }
 
+  Future<Map<String, dynamic>?> _ytAndroidPlayer(String videoId) {
+    return _ytPlayerPost(
+      body: {
+        'context': {
+          'client': {
+            'clientName': 'ANDROID',
+            'clientVersion': _ytClientVersion,
+            'hl': 'en',
+            'gl': 'US',
+          },
+        },
+        'videoId': videoId,
+        'contentCheckOk': true,
+        'racyCheckOk': true,
+      },
+      headers: {
+        // The ANDROID innertube client expects the matching Android
+        // app UA. Sending a desktop browser UA with it is a client/UA
+        // mismatch, and YouTube answers that combination with "Sign in
+        // to confirm you're not a bot" (LOGIN_REQUIRED) on many mobile
+        // carrier IPs.
+        'User-Agent': ytAndroidUserAgent,
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': '3',
+        'X-YouTube-Client-Version': _ytClientVersion,
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>?> _ytVisionOsPlayer(
+    String videoId,
+    String visitorData,
+  ) {
+    return _ytPlayerPost(
+      body: {
+        'context': {
+          'client': {
+            'clientName': 'VISIONOS',
+            'clientVersion': _ytVisionOsClientVersion,
+            'deviceMake': 'Apple',
+            'deviceModel': 'RealityDevice17,1',
+            'userAgent': _ytVisionOsUserAgent,
+            'osName': 'visionOS',
+            'osVersion': '26.5.23O471',
+            'hl': 'en',
+            'gl': 'US',
+            'visitorData': visitorData,
+          },
+        },
+        'videoId': videoId,
+        'contentCheckOk': true,
+        'racyCheckOk': true,
+      },
+      headers: {
+        'User-Agent': _ytVisionOsUserAgent,
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': '101',
+        'X-YouTube-Client-Version': _ytVisionOsClientVersion,
+        'X-Goog-Visitor-Id': visitorData,
+      },
+      noteBlocked: false,
+    );
+  }
+
+  bool _ytPlayable(
+    Map<String, dynamic> decoded,
+    String videoId, {
+    bool noteBlocked = true,
+  }) {
     final playability = decoded['playabilityStatus'];
     if (playability is Map<String, dynamic>) {
       final status = playability['status']?.toString();
@@ -1557,19 +1844,73 @@ class TrackEnrichmentService {
           '[Enrich] yt-player $videoId playability '
           '$status reason=$reason',
         );
-        if (status == 'LOGIN_REQUIRED' ||
-            reason.toLowerCase().contains('not a bot')) {
+        if (noteBlocked &&
+            (status == 'LOGIN_REQUIRED' ||
+                reason.toLowerCase().contains('not a bot'))) {
           _noteYouTubeBlocked();
         }
-        return null;
+        return false;
       }
     }
-    _ytPlayerCoolDownUntil = null;
+    // Only the ANDROID player clears the bot-check cooldown on success;
+    // VISIONOS succeeding must not re-open ANDROID requests while blocked.
+    if (noteBlocked) _ytPlayerCoolDownUntil = null;
+    return true;
+  }
+
+  _YouTubeStream? _ytVisionOsStream(
+    String videoId,
+    Map<String, dynamic> decoded,
+  ) {
+    final streamingData = decoded['streamingData'];
+    if (streamingData is! Map<String, dynamic>) return null;
+    final hls = streamingData['hlsManifestUrl']?.toString() ?? '';
+    if (hls.isEmpty) {
+      debugPrint('[Enrich] yt-visionos $videoId no hls manifest');
+      return null;
+    }
+    final details = _ytVideoDetails(decoded);
+    return _YouTubeStream(
+      url: hls,
+      lengthSeconds: details.lengthSeconds,
+      title: details.title,
+      author: details.author,
+      isHls: true,
+    );
+  }
+
+  static ({String title, String author, int lengthSeconds}) _ytVideoDetails(
+    Map<String, dynamic> decoded,
+  ) {
+    var title = '';
+    var author = '';
+    var lengthSeconds = 0;
+    final details = decoded['videoDetails'];
+    if (details is Map<String, dynamic>) {
+      title = details['title']?.toString() ?? '';
+      author = details['author']?.toString() ?? '';
+      final raw = details['lengthSeconds'];
+      lengthSeconds = raw is int
+          ? raw
+          : int.tryParse(raw?.toString() ?? '') ?? 0;
+    }
+    return (title: title, author: author, lengthSeconds: lengthSeconds);
+  }
+
+  _YouTubeStream? _parseYouTubeStreams(
+    String videoId,
+    Map<String, dynamic> decoded, {
+    int? preferredKbps,
+  }) {
     final streamingData = decoded['streamingData'];
     if (streamingData is! Map<String, dynamic>) {
       debugPrint('[Enrich] yt-player $videoId no streamingData');
       return null;
     }
+    final details = _ytVideoDetails(decoded);
+    final videoTitle = details.title;
+    final videoAuthor = details.author;
+    final videoLengthSeconds = details.lengthSeconds;
     // 1. Check progressive formats first (e.g. itag 18: 360p MP4 container with unthrottled AAC audio).
     // Progressive MP4 streams contain AAC audio and are NOT rate-limited by YouTube's SABR
     // algorithm, preventing 403 Forbidden errors and playback stalls. ExoPlayer decodes audio
@@ -1593,18 +1934,12 @@ class TrackEnrichmentService {
             f.containsKey('audioSampleRate') ||
             f.containsKey('audioQuality');
         if (itag == 18 || (mime.startsWith('video/mp4') && hasAudio)) {
-          var lengthSeconds = 0;
-          final details = decoded['videoDetails'];
-          if (details is Map<String, dynamic>) {
-            final raw = details['lengthSeconds'];
-            lengthSeconds = raw is int
-                ? raw
-                : int.tryParse(raw?.toString() ?? '') ?? 0;
-          }
           return _YouTubeStream(
             url: url,
-            lengthSeconds: lengthSeconds,
+            lengthSeconds: videoLengthSeconds,
             isProgressive: true,
+            title: videoTitle,
+            author: videoAuthor,
           );
         }
       }
@@ -1674,18 +2009,12 @@ class TrackEnrichmentService {
                     : (bestUrl.isNotEmpty ? bestUrl : fallbackUrl)));
     if (url.isEmpty) return null;
 
-    var lengthSeconds = 0;
-    final details = decoded['videoDetails'];
-    if (details is Map<String, dynamic>) {
-      final raw = details['lengthSeconds'];
-      lengthSeconds = raw is int
-          ? raw
-          : int.tryParse(raw?.toString() ?? '') ?? 0;
-    }
     return _YouTubeStream(
       url: url,
-      lengthSeconds: lengthSeconds,
+      lengthSeconds: videoLengthSeconds,
       isProgressive: false,
+      title: videoTitle,
+      author: videoAuthor,
     );
   }
 
@@ -2094,6 +2423,8 @@ class TrackEnrichmentService {
 
     final wantTitle = _normalize(title);
     final wantArtist = _normalize(artist);
+    final wantBase = _normalize(_stripVersionQualifiers(_stripFeatured(title)));
+    final artistTokens = _artistTokens(title, artist);
     final wantSec = duration?.inSeconds ?? 0;
 
     for (final q in queries) {
@@ -2122,9 +2453,13 @@ class TrackEnrichmentService {
 
         final Object? decoded;
         try {
-          decoded = jsonDecode(
-            utf8.decode(res.bodyBytes, allowMalformed: true),
-          );
+          // Some SoundCloud responses omit charset and send Latin-1 names;
+          // decoding UTF-8 lenient leaves U+FFFD and breaks artist matching.
+          final utf8Body = utf8.decode(res.bodyBytes, allowMalformed: true);
+          final body = utf8Body.contains('\uFFFD')
+              ? latin1.decode(res.bodyBytes, allowInvalid: true)
+              : utf8Body;
+          decoded = jsonDecode(body);
         } catch (_) {
           continue;
         }
@@ -2148,25 +2483,52 @@ class TrackEnrichmentService {
               (wantSec > 60 && durSec < 35);
           if (isSnipped) continue;
 
-          final hitTitle = _normalize(item['title']?.toString() ?? '');
+          final rawTitle = item['title']?.toString() ?? '';
+          final hitTitle = _normalize(rawTitle);
           if (hitTitle.isEmpty) continue;
-
-          final titleExact = hitTitle == wantTitle;
+          final hitBase = _normalize(
+            _stripVersionQualifiers(_stripFeatured(rawTitle)),
+          );
+          final titleExact = hitBase == wantBase;
           final titleOverlaps =
               titleExact ||
-              hitTitle.contains(wantTitle) ||
-              wantTitle.contains(hitTitle);
+              hitBase.contains(wantBase) ||
+              wantBase.contains(hitBase);
           if (!titleOverlaps) continue;
           if (!versionCompatible(wantTitle, hitTitle)) continue;
+          if (!_durationMatches(durSec, duration)) continue;
 
-          final uName = _normalize(item['user']?['username']?.toString() ?? '');
-          var score = titleExact ? 5 : 2;
-          if (wantArtist.isNotEmpty &&
-              (hitTitle.contains(wantArtist) ||
-                  uName.contains(wantArtist) ||
-                  wantArtist.contains(uName))) {
-            score += 4;
+          final user = item['user'];
+          final rawUser = user is Map
+              ? (user['username']?.toString() ?? '')
+              : '';
+          final uName = _normalize(rawUser);
+          final permalink = item['permalink_url']?.toString() ?? '';
+          final userPermalink = user is Map
+              ? (user['permalink_url']?.toString() ?? '')
+              : '';
+          final genre = item['genre']?.toString() ?? '';
+          if (isNonStudioVariant(
+            '$rawTitle $rawUser $permalink $userPermalink $genre',
+            '$title $artist',
+          )) {
+            continue;
           }
+          // SoundCloud's full-length results are mostly user re-uploads and
+          // same-title covers ("Memories | Maroon 5" by a cover account).
+          // Only the artist's own account is the original recording; a
+          // title that merely names the artist is what covers look like.
+          final compactUser = uName.replaceAll(' ', '');
+          final uploaderMatches =
+              wantArtist.isNotEmpty &&
+              [wantArtist, ...artistTokens].any((tok) {
+                final compactTok = tok.replaceAll(' ', '');
+                return compactTok.length >= 2 && compactUser == compactTok;
+              });
+          if (wantArtist.isNotEmpty && !uploaderMatches) continue;
+
+          var score = titleExact ? 5 : 2;
+          if (wantArtist.isNotEmpty) score += 4;
 
           if (wantSec > 60) {
             final diff = (durSec - wantSec).abs();
@@ -3114,7 +3476,7 @@ class TrackEnrichmentService {
   }
 
   static String _cleanQuery(String value) {
-    var v = value
+    var v = _stripVersionQualifiers(value)
         .replaceAll(RegExp(r'\(.*?\)', multiLine: true), ' ')
         .replaceAll(RegExp(r'\[.*?\]'), ' ')
         .replaceAll(
@@ -3190,7 +3552,7 @@ class TrackEnrichmentService {
     final out = <String>{};
     for (final value in [artist, channel]) {
       for (final word in _normalize(value).split(' ')) {
-        if (word.length >= 2) out.add(word);
+        if (word.isNotEmpty) out.add(word);
       }
     }
     return out;
@@ -3221,14 +3583,23 @@ class TrackEnrichmentService {
   /// "(Acoustic)", or "(Single Version)". The base song is still the same
   /// recording family, and leaving the qualifier in the wanted tokens made
   /// remix/acoustic catalog entries miss every YouTube result.
+  /// Removes trailing `" - Radio Mix"`, `" - Studio Recording From ..."`
+  /// style version suffixes. Spotify catalogs append these; the base song is
+  /// the same recording and otherwise never matches its plain YouTube title.
+  static final RegExp _trailingVersionQualifier = RegExp(
+    r'\s+[-–—]\s+[^-]*\b(?:remix|mix|version|remaster(?:ed)?|acoustic|live|demo|edit|instrumental|karaoke|sped up|slowed|mono|stereo|radio|single|recording|performance)\b.*$',
+    caseSensitive: false,
+  );
+
   static String _stripVersionQualifiers(String value) {
-    return value.replaceAll(
+    final bracketed = value.replaceAll(
       RegExp(
         r'[\(\[\{][^\)\]\}]*\b(?:remix|mix|version|remaster(?:ed)?|acoustic|live|demo|edit|instrumental|karaoke|sped up|slowed)\b[^\)\]\}]*[\)\]\}]',
         caseSensitive: false,
       ),
       ' ',
     );
+    return bracketed.replaceAll(_trailingVersionQualifier, ' ');
   }
 
   /// Artist names listed in a title's `feat.` clause.
@@ -3260,22 +3631,42 @@ class TrackEnrichmentService {
     final wantCore = _normalize(
       _stripVersionQualifiers(_stripFeatured(wantTitle)),
     );
-    final hitCore = _normalize(_stripFeatured(hitTitle));
+    final hitCore = _normalize(
+      _stripVersionQualifiers(_stripFeatured(hitTitle)),
+    );
     if (wantCore.isEmpty || hitCore.isEmpty) {
       return (matches: false, exact: false);
     }
 
-    final drop = _artistWordSet(wantArtist, hitChannel);
+    final drop = _artistWordSet(wantArtist, hitChannel)
+      ..addAll(
+        _featuredArtists(wantTitle).expand((a) => _normalize(a).split(' ')),
+      );
     final wantTokens = _significantTitleTokens(wantCore, drop: drop);
     final hitTokens = _significantTitleTokens(hitCore, drop: drop);
 
     if (wantTokens.isEmpty || hitTokens.isEmpty) {
       final overlaps = hitCore.contains(wantCore) || wantCore.contains(hitCore);
-      return (matches: overlaps, exact: hitCore == wantCore);
+      // Titles made only of artist/noise words ("Fast Song") collapse to no
+      // tokens; a hit with the same collapse is still the exact title.
+      final exact = overlaps && hitTokens.isEmpty && wantTokens.isEmpty;
+      return (matches: overlaps, exact: exact);
     }
 
     final contains = hitTokens.containsAll(wantTokens);
-    final exact = contains && hitTokens.length == wantTokens.length;
+    // Alternate-title parentheticals ("Unreleased (Mahirap na)") are fine;
+    // unrelated words outside parentheses ("VENOM ... by Maroon 5 Memories")
+    // mean a fan edit, not the original upload.
+    final parenTokens = <String>{};
+    for (final match in RegExp(
+      r'[\(\[\{]([^\)\]\}]*)[\)\]\}]',
+    ).allMatches(hitTitle)) {
+      parenTokens.addAll(
+        _significantTitleTokens(_normalize(match.group(1) ?? '')),
+      );
+    }
+    final extra = hitTokens.difference(wantTokens).difference(parenTokens);
+    final exact = contains && extra.isEmpty;
     return (matches: contains, exact: exact);
   }
 
@@ -3287,6 +3678,112 @@ class TrackEnrichmentService {
     final compactHaystack = haystack.replaceAll(' ', '');
     final compactNeedle = needle.replaceAll(' ', '');
     return compactNeedle.isNotEmpty && compactHaystack.contains(compactNeedle);
+  }
+
+  /// Normalized artist tokens (primary artist, co-artists, featured artists).
+  static List<String> _artistTokens(String title, String artist) {
+    return <String>[
+          ...artist.split(
+            RegExp(r'[,&/]|\bfeat\.?|\bft\.?', caseSensitive: false),
+          ),
+          ..._featuredArtists(title),
+        ]
+        .map(
+          (a) => _normalize(
+            a.replaceAll(
+              RegExp(r'(records|music|topic|official)', caseSensitive: false),
+              '',
+            ),
+          ),
+        )
+        .where((a) => a.length >= 2)
+        .toList();
+  }
+
+  static bool _artistMatches({
+    required String wantArtist,
+    required List<String> artistTokens,
+    required String hitTitle,
+    required String hitChannel,
+  }) {
+    final channelOverlaps = _looseContains(hitChannel, wantArtist);
+    final titleHasArtist = _looseContains(hitTitle, wantArtist);
+    final cleanChannel = hitChannel.replaceAll('topic', '');
+    final channelMatchesAny = artistTokens.any(
+      (tok) =>
+          _looseContains(cleanChannel, tok) ||
+          (cleanChannel.length >= 3 && _looseContains(tok, cleanChannel)),
+    );
+    final titleMatchesAny = artistTokens.any(
+      (tok) => _looseContains(hitTitle, tok),
+    );
+    return channelOverlaps ||
+        titleHasArtist ||
+        channelMatchesAny ||
+        titleMatchesAny;
+  }
+
+  /// Rejects long mixes, lessons and slowed edits whose length is far from
+  /// the catalog track. Unknown durations (0) are not judged.
+  static bool _durationMatches(int hitSeconds, Duration? want) {
+    final wantSeconds = want?.inSeconds ?? 0;
+    if (hitSeconds <= 0 || wantSeconds <= 35) return true;
+    final diff = (hitSeconds - wantSeconds).abs();
+    return diff <= 15 || diff <= wantSeconds * 0.05;
+  }
+
+  /// Whether a title/channel string carries an official-upload marker. Used to
+  /// allow label uploads (artist credited in the title) while keeping
+  /// same-title covers on non-artist channels out.
+  static bool _hasOfficialMarker(String lowered) =>
+      lowered.contains('official audio') ||
+      lowered.contains('[audio]') ||
+      lowered.contains('(audio)') ||
+      lowered.contains('official lyric') ||
+      lowered.contains('lyric video') ||
+      lowered.contains('official music video') ||
+      lowered.contains('official video') ||
+      lowered.contains('music video') ||
+      lowered.endsWith('- topic');
+
+  /// Whether a resolved video is the requested original recording.
+  static bool _isOriginalYouTubeMatch({
+    required String title,
+    required String artist,
+    required String hitTitle,
+    required String hitAuthor,
+  }) {
+    if (!versionCompatible(title, hitTitle)) return false;
+    if (isNonStudioVariant('$hitTitle $hitAuthor', '$title $artist')) {
+      return false;
+    }
+    final match = _youtubeTitleMatch(
+      wantTitle: title,
+      wantArtist: artist,
+      hitTitle: hitTitle,
+      hitChannel: hitAuthor,
+    );
+    if (!match.exact) return false;
+    final wantArtist = _normalize(artist);
+    if (wantArtist.isEmpty) return true;
+    final tokens = _artistTokens(title, artist);
+    if (_artistMatches(
+      wantArtist: wantArtist,
+      artistTokens: tokens,
+      hitTitle: '',
+      hitChannel: _normalize(hitAuthor),
+    )) {
+      return true;
+    }
+    if (!_hasOfficialMarker('$hitTitle $hitAuthor'.toLowerCase())) {
+      return false;
+    }
+    return _artistMatches(
+      wantArtist: wantArtist,
+      artistTokens: tokens,
+      hitTitle: _normalize(hitTitle),
+      hitChannel: '',
+    );
   }
 
   static String _normalize(String value) {
@@ -3344,11 +3841,20 @@ class _YouTubeStream {
   final String url;
   final int lengthSeconds;
   final bool isProgressive;
+  final String title;
+  final String author;
+
+  /// True when [url] is a YouTube HLS master playlist that must be
+  /// materialised into a file before playback/download.
+  final bool isHls;
 
   const _YouTubeStream({
     required this.url,
     required this.lengthSeconds,
     this.isProgressive = false,
+    this.title = '',
+    this.author = '',
+    this.isHls = false,
   });
 }
 

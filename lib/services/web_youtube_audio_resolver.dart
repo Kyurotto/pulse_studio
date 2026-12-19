@@ -98,7 +98,10 @@ class WebYouTubeAudioResolver {
     'hd',
     'hq',
     '4k',
+    'remaster',
     'remastered',
+    'version',
+    'single',
     'explicit',
     'clean',
     'mv',
@@ -384,20 +387,9 @@ class WebYouTubeAudioResolver {
       return -1;
     }
 
-    // A live/remix/acoustic/demo rendition is a different recording unless the
-    // catalog title asks for one (versionCompatible only rejects when both
-    // sides carry a conflicting tag).
-    final wantTags = TrackEnrichmentService.versionTags(title);
-    final hitTags = TrackEnrichmentService.versionTags(candidate.title);
-    for (final tag in hitTags) {
-      if ((tag == 'live' ||
-              tag == 'remix' ||
-              tag == 'acoustic' ||
-              tag == 'demo') &&
-          !wantTags.contains(tag)) {
-        return -1;
-      }
-    }
+    // A live/remix/acoustic/demo rendition is a different recording; the
+    // shared versionCompatible check above already rejects it unless the
+    // catalog title asks for it.
 
     final lowered = combined.toLowerCase();
     if (_rejectPattern.hasMatch(lowered) &&
@@ -431,6 +423,19 @@ class WebYouTubeAudioResolver {
         .length;
     final coverage = matched / tokens.length;
     if (coverage < 0.75) return -1;
+
+    // Extra unrelated title words mean a fan edit/cover ("VENOM 3 THE LAST
+    // DANCE by Maroon 5 Memories"), not the requested upload. Artist words
+    // are allowed anywhere in the title.
+    final artistWords = <String>{
+      ..._normalizeTitle(artist).split(' '),
+      ..._normalizeTitle(candidate.author).split(' '),
+    };
+    if (hitTokens.any(
+      (t) => !tokens.contains(t) && !artistWords.contains(t),
+    )) {
+      return -1;
+    }
 
     var score = (coverage * 20).round();
     if (matched == tokens.length) score += 5;

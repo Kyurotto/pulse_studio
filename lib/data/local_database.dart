@@ -301,12 +301,14 @@ class LocalDatabase {
         }
       } catch (_) {}
 
-      // 2. Clear preview flags, preview URLs, and any offline paths pointing to deleted/preview clips
+      // 2. Clear preview flags, preview URLs, and any offline paths pointing to deleted/preview clips.
+      // Live googlevideo streams are kept: expiry checks in the player refresh
+      // them only when stale, and wiping them per launch broke offline download
+      // taps until a fresh lookup succeeded.
       await db.rawUpdate('''
         UPDATE imported_songs
         SET audio_url = '', is_preview = 0, is_youtube_audio = 1
         WHERE is_preview = 1
-           OR audio_url LIKE '%googlevideo.com%'
            OR audio_url LIKE '%apple.com%'
            OR audio_url LIKE '%itunes%'
            OR audio_url LIKE '%deezer%'
@@ -2908,6 +2910,30 @@ class LocalDatabase {
   /// Backward-compatible alias for [markImportedSongDeleted].
   Future<void> deleteImportedSongCompletely(String songId) async {
     await markImportedSongDeleted(songId);
+  }
+
+  /// Deletes every row in the songs tables (`imported_songs` and the
+  /// `imported_playlist_songs` links) and their cached audio files, leaving
+  /// accounts, playlists and settings untouched. Returns the removed song ids.
+  Future<List<String>> clearImportedSongs() async {
+    final db = await database;
+    final ids = <String>{};
+    for (final entry in const [
+      ('imported_playlist_songs', 'song_id'),
+      ('imported_songs', 'id'),
+    ]) {
+      final rows = await db.query(entry.$1, columns: [entry.$2]);
+      for (final row in rows) {
+        final id = (row[entry.$2] as String? ?? '').trim();
+        if (id.isNotEmpty) ids.add(id);
+      }
+      await db.delete(entry.$1);
+    }
+    for (final id in ids) {
+      await _deleteCachedAudioFile(id);
+    }
+    _syncToWorkspace();
+    return ids.toList();
   }
 
   /// Retrieves a single imported song from SQLite by [id].

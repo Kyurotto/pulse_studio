@@ -37,13 +37,11 @@ class CloudPlaylistSyncService {
   ///
   /// Safe to call repeatedly. Returns [CloudSyncOutcome.localOnly] when there
   /// is no Firebase session, so a local-only account is a cheap no-op.
-  Future<CloudSyncOutcome> restoreForUser(
-    String localUserId, {
-    bool pushLocal = true,
-  }) async {
-    if (localUserId.isEmpty || !_available) {
-      return const CloudSyncOutcome.localOnly();
-    }
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _watchSub;
+  String? _watchUid;
+
+  Future<(FirebaseFirestore, User)?> _session() async {
+    if (!_available) return null;
 
     FirebaseAuth auth;
     FirebaseFirestore firestore;
@@ -51,7 +49,7 @@ class CloudPlaylistSyncService {
       auth = FirebaseAuth.instance;
       firestore = FirebaseFirestore.instance;
     } catch (_) {
-      return const CloudSyncOutcome.localOnly();
+      return null;
     }
 
     var user = auth.currentUser;
@@ -66,7 +64,21 @@ class CloudPlaylistSyncService {
       } catch (_) {}
       user = auth.currentUser;
     }
-    if (user == null) return const CloudSyncOutcome.localOnly();
+    if (user == null) return null;
+    return (firestore, user);
+  }
+
+  Future<CloudSyncOutcome> restoreForUser(
+    String localUserId, {
+    bool pushLocal = true,
+  }) async {
+    if (localUserId.isEmpty || !_available) {
+      return const CloudSyncOutcome.localOnly();
+    }
+
+    final session = await _session();
+    if (session == null) return const CloudSyncOutcome.localOnly();
+    final (firestore, user) = session;
 
     final collection = firestore
         .collection('users')
@@ -132,6 +144,48 @@ class CloudPlaylistSyncService {
       debugPrint('[CloudPlaylistSync] restore failed: $e');
       return CloudSyncOutcome.pending(e);
     }
+  }
+
+  /// Subscribes to live changes on the signed-in user's cloud playlists so a
+  /// playlist imported on another device shows up without an app restart.
+  /// Safe to call repeatedly with the same account; switches on account change.
+  Future<void> watchForUser(
+    String localUserId, {
+    required Future<void> Function() onRemoteChanged,
+  }) async {
+    if (localUserId.isEmpty) {
+      await stopWatching();
+      return;
+    }
+    final session = await _session();
+    if (session == null) {
+      await stopWatching();
+      return;
+    }
+    final (firestore, user) = session;
+    if (_watchUid == user.uid && _watchSub != null) return;
+    await stopWatching();
+    _watchUid = user.uid;
+    _watchSub = firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('imported_playlists')
+        .snapshots()
+        // First event is the current snapshot; loadSavedPlaylists already
+        // ran restoreForUser before subscribing.
+        .skip(1)
+        .listen(
+          (_) => onRemoteChanged(),
+          onError: (Object e) =>
+              debugPrint('[CloudPlaylistSync] watch failed: $e'),
+        );
+  }
+
+  Future<void> stopWatching() async {
+    final sub = _watchSub;
+    _watchSub = null;
+    _watchUid = null;
+    await sub?.cancel();
   }
 
   static int _millis(Object? value) {

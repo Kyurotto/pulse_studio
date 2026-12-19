@@ -17,6 +17,10 @@ void main() {
     LocalDatabase.setDatabaseForTesting(db);
     await LocalDatabase.instance.createAllTables(db);
     await LocalDatabase.instance.initialize();
+    // These tests seed and restore songs; the one-time songs-table clear has
+    // already happened in a real install.
+    await LocalDatabase.instance.saveSetting('songs_table_cleared_v1', 'done');
+    await LocalDatabase.instance.saveSetting('original_refilter_v5', 'done');
   });
 
   tearDown(() async {
@@ -85,6 +89,42 @@ void main() {
 
     expect(retrievedSongs[1]['title'], 'Track Two');
     expect(retrievedSongs[1]['is_preview'], isTrue);
+  });
+
+  test('clearImportedSongs clears only songs and keeps playlists', () async {
+    await LocalDatabase.instance.saveImportedPlaylist(
+      id: 'playlist-keep',
+      userId: 'user-keep',
+      title: 'Kept Playlist',
+      subtitle: 'Kept',
+      gradientColors: [0xFF112233],
+      songs: [
+        {
+          'id': 'spotify-track-9',
+          'title': 'Old Song',
+          'artist': 'Old Artist',
+          'album': '',
+          'duration_ms': 180000,
+          'image_url': '',
+          'audio_url': '',
+          'lyrics': <String>[],
+          'genre': 'Pop',
+          'is_preview': 0,
+          'is_youtube_audio': 0,
+        },
+      ],
+    );
+
+    final removed = await LocalDatabase.instance.clearImportedSongs();
+    expect(removed, contains('spotify-track-9'));
+
+    final playlists =
+        await LocalDatabase.instance.getImportedPlaylistsForUser('user-keep');
+    expect(playlists, hasLength(1));
+    expect(playlists.first['id'], 'playlist-keep');
+    expect(playlists.first['songs'] as List, isEmpty);
+    expect(await db.query('imported_songs'), isEmpty);
+    expect(await db.query('imported_playlist_songs'), isEmpty);
   });
 
   test(

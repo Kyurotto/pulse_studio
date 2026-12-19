@@ -6,14 +6,15 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-/// Materialises a SoundCloud HLS audio stream into a single playable file.
+/// Materialises an HLS audio stream into a single playable file.
 ///
-/// SoundCloud only serves **full-length** tracks as fragmented-MP4 HLS
-/// (`#EXT-X-MAP` init segment followed by `.m4s` media segments); the only
-/// progressive URLs it still exposes are 30-second snippets. Handing the
-/// playlist to ExoPlayer failed on device (gzip/source errors), and a playlist
-/// URL can never be stored as an offline download. Concatenating the init
-/// segment with the media segments in order produces a valid AAC/MP4 file that
+/// SoundCloud full-length tracks and YouTube's SABR-limited adaptive audio
+/// are served as fragmented-MP4 HLS (`#EXT-X-MAP` init segment, when present,
+/// followed by `.m4s`/`seg.ts` media segments); their direct URLs either only
+/// expose 30-second snippets or stop after ~1 MB. Handing the playlist to
+/// ExoPlayer failed on device (gzip/source errors), and a playlist URL can
+/// never be stored as an offline download. Concatenating the init segment
+/// with the media segments in order produces a valid AAC/MP4 file that
 /// ExoPlayer plays normally and that can be kept for offline mode.
 class SoundCloudHlsDownloader {
   SoundCloudHlsDownloader({http.Client? client})
@@ -36,6 +37,20 @@ class SoundCloudHlsDownloader {
     return lower.contains('playback.media-streaming.soundcloud.cloud');
   }
 
+  /// YouTube's HLS manifest host. Adaptive googlevideo URLs are capped around
+  /// 1 MB by SABR, while the HLS rendition's media playlist downloads fully.
+  static bool isYouTubeHlsPlaylistUrl(String url) {
+    if (url.isEmpty) return false;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    return uri.host == 'manifest.googlevideo.com' &&
+        uri.path.startsWith('/api/manifest/hls_');
+  }
+
+  /// True for any playlist this downloader can turn into a playable file.
+  static bool isHlsPlaylistUrl(String url) =>
+      isSoundCloudPlaylistUrl(url) || isYouTubeHlsPlaylistUrl(url);
+
   /// Downloads every segment of [playlistUrl] into [target] in order.
   ///
   /// Returns the number of bytes written, or 0 when nothing usable could be
@@ -50,10 +65,15 @@ class SoundCloudHlsDownloader {
       var manifest = await _fetchText(sourceUrl);
       if (manifest == null) return await _fail(target);
 
-      // A master playlist only lists variants; follow the first one.
+      // A master playlist only lists variants/renditions. YouTube masters
+      // also carry an audio-only EXT-X-MEDIA rendition; pick its highest
+      // bitrate (largest declared clen) so the video variant is not mistaken
+      // for audio.
       if (!manifest.contains('#EXT-X-MAP') &&
-          manifest.contains('#EXT-X-STREAM-INF')) {
-        final variant = _firstMediaLine(manifest);
+          (manifest.contains('#EXT-X-STREAM-INF') ||
+              manifest.contains('#EXT-X-MEDIA'))) {
+        final variant =
+            _bestAudioMediaLine(manifest) ?? _firstMediaLine(manifest);
         if (variant == null) return await _fail(target);
         sourceUrl = _resolve(sourceUrl, variant);
         manifest = await _fetchText(sourceUrl);
@@ -115,6 +135,28 @@ class SoundCloudHlsDownloader {
       if (await target.exists()) await target.delete();
     } catch (_) {}
     return 0;
+  }
+
+  String? _bestAudioMediaLine(String manifest) {
+    String? best;
+    var bestSize = -1;
+    for (final rawLine in const LineSplitter().convert(manifest)) {
+      final line = rawLine.trim();
+      if (!line.startsWith('#EXT-X-MEDIA:') || !line.contains('TYPE=AUDIO')) {
+        continue;
+      }
+      final uri = _uriAttribute.firstMatch(line)?.group(1);
+      if (uri == null || uri.isEmpty) continue;
+      final clen = RegExp(
+        r'clen=(\d+)',
+      ).firstMatch(Uri.decodeComponent(uri));
+      final size = int.tryParse(clen?.group(1) ?? '') ?? -1;
+      if (size > bestSize) {
+        bestSize = size;
+        best = uri;
+      }
+    }
+    return best;
   }
 
   String? _firstMediaLine(String manifest) {
