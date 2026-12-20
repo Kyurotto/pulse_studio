@@ -1,0 +1,12 @@
+{
+  "name": "pulse-studio",
+  "private": true,
+  "scripts": {
+    "build:web": "flutter build web --release --no-web-resources-cdn",
+    "pretest:e2e": "flutter build web --release --no-web-resources-cdn",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

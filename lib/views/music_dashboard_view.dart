@@ -23,6 +23,8 @@ import '../widgets/song_artwork_widget.dart';
 import '../services/display_rate_service.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
+import '../services/device_connect_models.dart';
+import '../services/device_connect_service.dart';
 import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
@@ -135,6 +137,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _refreshRadioState();
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     if (!isTest) {
+      _initializeDeviceConnect();
       unawaited(_loadRadioDashboard());
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
@@ -156,6 +159,38 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     if (_controller.searchQuery.trim().isNotEmpty) {
       _scheduleStationSearch(_controller.searchQuery);
     }
+  }
+
+  void _initializeDeviceConnect() {
+    final service = DeviceConnectService.instance;
+    service.onPairingRequest = _confirmDevicePairing;
+    unawaited(service.initialize(_controller));
+  }
+
+  Future<bool> _confirmDevicePairing(DevicePairingRequest request) async {
+    if (!mounted) return false;
+    final allowed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Pair device?'),
+        content: Text(
+          '${request.deviceName} wants to control playback on this device '
+          'over your local network.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('device-pairing-allow'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    return allowed ?? false;
   }
 
   /// Recomputes the synchronous Home rows from the radio service.
@@ -480,6 +515,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _authSub?.cancel();
     _searchDebounce?.cancel();
     _searchRequestId++;
+    final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+    if (!isTest) {
+      DeviceConnectService.instance.onPairingRequest = null;
+      unawaited(DeviceConnectService.instance.shutdown());
+    }
     SystemTrayService.instance.detachController(_controller);
     _controller.removeListener(_onStateChange);
     _pageScrollController

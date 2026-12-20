@@ -12,6 +12,7 @@ import '../services/playlist_palette_service.dart';
 import '../services/radio_discovery_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_player_bar.dart';
+import '../widgets/devices_sheet.dart';
 import '../widgets/song_artwork_widget.dart';
 import '../widgets/spotify_lyrics_sheet.dart';
 
@@ -341,15 +342,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
               IconButton(
                 icon: const Icon(Icons.cast, color: Colors.white),
                 tooltip: 'Cast',
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Cast device search active...'),
-                      duration: Duration(seconds: 2),
-                      backgroundColor: Color(0xFF222222),
-                    ),
-                  );
-                },
+                onPressed: () => showDevicesSheet(context),
               ),
               IconButton(
                 icon: const Icon(Icons.search, color: Colors.white),

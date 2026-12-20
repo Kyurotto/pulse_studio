@@ -56,6 +56,7 @@ class SystemMediaSessionService {
   final FlutterMediaSession _session = FlutterMediaSession();
 
   MusicPlayerController? _controller;
+  bool _enabled = true;
   bool _listening = false;
   bool _activated = false;
   bool _identityConfigured = false;
@@ -89,6 +90,20 @@ class SystemMediaSessionService {
   /// No-op outside Windows; safe to call more than once.
   Future<void> initialize() => _configureIdentity();
 
+  /// Enables or disables publishing to the OS media hub.
+  ///
+  /// Disabling tears down any live session and ignores playback updates until
+  /// re-enabled, at which point the current track is published again.
+  void setEnabled(bool enabled) {
+    if (_enabled == enabled) return;
+    _enabled = enabled;
+    if (!enabled) {
+      _deactivateSession();
+      return;
+    }
+    _handleControllerChanged();
+  }
+
   /// Starts mirroring [controller] into the OS media hub.
   ///
   /// Safe to call more than once: a newer controller replaces the previous
@@ -117,7 +132,11 @@ class SystemMediaSessionService {
     _controller = null;
     _artworkMemo.clear();
     _resetDedupe();
+    _deactivateSession();
+  }
 
+  void _deactivateSession() {
+    _resetDedupe();
     if (!_activated) return;
     _activated = false;
     _session.clearActionHandler();
@@ -154,10 +173,15 @@ class SystemMediaSessionService {
   }
 
   Future<void> _activate() async {
-    if (_activated) return;
+    if (_activated || !_enabled) return;
     _activated = true;
     try {
       await _session.activate();
+      if (!_enabled || !_listening) {
+        _activated = false;
+        unawaited(_session.deactivate().catchError((_) {}));
+        return;
+      }
       await FlutterMediaSessionPlatform.instance.updateAvailableActions(
         _availableActions,
       );
@@ -190,7 +214,7 @@ class SystemMediaSessionService {
 
   void _handleControllerChanged() {
     final controller = _controller;
-    if (controller == null || !_listening) return;
+    if (controller == null || !_listening || !_enabled) return;
 
     if (!_activated) {
       // Publish once playback starts, or immediately when a saved track is
@@ -203,8 +227,7 @@ class SystemMediaSessionService {
     final song = controller.currentSong;
     if (song == null) return;
 
-    if (_lastSongId != song.id ||
-        _lastDuration != controller.currentDuration) {
+    if (_lastSongId != song.id || _lastDuration != controller.currentDuration) {
       unawaited(_pushMetadata(controller));
     }
     unawaited(_pushPlaybackState(controller));
@@ -212,12 +235,17 @@ class SystemMediaSessionService {
 
   void _handlePositionChanged() {
     final controller = _controller;
-    if (controller == null || !_activated || !controller.isPlaying) return;
+    if (controller == null ||
+        !_enabled ||
+        !_activated ||
+        !controller.isPlaying) {
+      return;
+    }
     unawaited(_pushPlaybackState(controller));
   }
 
   Future<void> _pushMetadata(MusicPlayerController controller) async {
-    if (!_activated) return;
+    if (!_activated || !_enabled) return;
     if (_syncingMetadata) {
       // A rapid skip landed while the previous artwork lookup was running;
       // replay the push once it finishes so the OS never keeps stale metadata.
@@ -230,7 +258,9 @@ class SystemMediaSessionService {
     _syncingMetadata = true;
     try {
       final artwork = await _artworkFor(controller, song.id);
-      if (!_activated || !identical(_controller, controller)) return;
+      if (!_activated || !_enabled || !identical(_controller, controller)) {
+        return;
+      }
       if (controller.currentSong?.id != song.id) {
         // The user skipped again while the artwork lookup ran; replay with the
         // track that is actually current instead of publishing stale metadata.
@@ -264,7 +294,7 @@ class SystemMediaSessionService {
       _syncingMetadata = false;
       if (_metadataPushQueued) {
         _metadataPushQueued = false;
-        if (_activated && identical(_controller, controller)) {
+        if (_enabled && _activated && identical(_controller, controller)) {
           unawaited(_pushMetadata(controller));
         }
       }
@@ -275,7 +305,7 @@ class SystemMediaSessionService {
     MusicPlayerController controller, {
     bool force = false,
   }) async {
-    if (!_activated) return;
+    if (!_activated || !_enabled) return;
     final song = controller.currentSong;
     if (song == null) return;
 
@@ -287,8 +317,7 @@ class SystemMediaSessionService {
 
     final statusChanged = _lastStatus != status;
     final songChanged = _lastSongId != song.id;
-    final jumped =
-        (position - _lastPosition).abs() > _positionJumpThreshold;
+    final jumped = (position - _lastPosition).abs() > _positionJumpThreshold;
 
     if (!force && !statusChanged && !songChanged && !jumped) {
       if (!controller.isPlaying) return;
