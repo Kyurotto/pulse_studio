@@ -101,6 +101,12 @@ class LocalDatabase {
       id.startsWith('dailymix-') ||
       id.startsWith('artist-');
 
+  /// Dynamic stations whose track list is fetched live and cached separately.
+  /// An old imported-playlist row for these ids must never shadow the current
+  /// station (e.g. stale New Releases songs after the cache key bumped).
+  static bool isDynamicRadioPlaylistId(String id) =>
+      id == 'new-releases' || id == 'radio-new-releases';
+
   Database? _database;
   String? _databaseFilePath;
   String? get databaseFilePath => _databaseFilePath;
@@ -1482,84 +1488,40 @@ class LocalDatabase {
   }
 
   /// Aggregated plays/time for the Listening Stats screen.
-  Future<ListeningStats> getListeningStats({required String userId}) async {
+  Future<ListeningStats> getListeningStats({
+    required String userId,
+    DateTime? now,
+  }) async {
     try {
       final db = await database;
       await _createListeningHistoryTable(db);
-      final totalsRows = await db.rawQuery(
-        '''
-        SELECT
-          COUNT(*) AS plays,
-          COALESCE(SUM(listened_seconds), 0) AS seconds,
-          COUNT(DISTINCT song_id) AS unique_songs,
-          COUNT(DISTINCT artist) AS unique_artists,
-          COALESCE(SUM(completed), 0) AS completed_plays
-        FROM listening_history
-        WHERE user_id = ?
-        ''',
-        [userId],
+      final rows = await db.query(
+        'listening_history',
+        where: 'user_id = ?',
+        whereArgs: [userId],
+        orderBy: 'started_at DESC',
       );
-      final totals = totalsRows.isEmpty
-          ? const <String, Object?>{}
-          : totalsRows.first;
-      final topSongRows = await db.rawQuery(
-        '''
-        SELECT song_id, title, artist, image_url,
-          COUNT(*) AS plays,
-          COALESCE(SUM(listened_seconds), 0) AS seconds
-        FROM listening_history
-        WHERE user_id = ?
-        GROUP BY song_id
-        ORDER BY plays DESC, seconds DESC
-        LIMIT 5
-        ''',
-        [userId],
-      );
-      final topArtistRows = await db.rawQuery(
-        '''
-        SELECT artist,
-          COUNT(*) AS plays,
-          COALESCE(SUM(listened_seconds), 0) AS seconds
-        FROM listening_history
-        WHERE user_id = ? AND TRIM(artist) != ''
-        GROUP BY artist
-        ORDER BY plays DESC, seconds DESC
-        LIMIT 5
-        ''',
-        [userId],
-      );
+      if (rows.isEmpty) return ListeningStats.empty;
 
-      ListeningRankedItem rankedArtist(Map<String, Object?> row) {
-        final name = (row['artist'] as String?) ?? '';
-        return ListeningRankedItem(
-          key: name,
-          title: name,
-          subtitle: '',
-          imageUrl: '',
-          plays: (row['plays'] as int?) ?? 0,
-          listenedSeconds: (row['seconds'] as int?) ?? 0,
-        );
-      }
+      final entries = rows
+          .map((row) => ListeningHistoryEntry.fromMap(row))
+          .toList(growable: false);
+      final overall = WeeklyListeningSummary.aggregateEntries(entries);
+      final weekly = WeeklyListeningSummary.buildWeeklySummaries(
+        entries,
+        now: now,
+      );
 
       return ListeningStats(
-        totalPlays: (totals['plays'] as int?) ?? 0,
-        totalListenedSeconds: (totals['seconds'] as int?) ?? 0,
-        uniqueSongs: (totals['unique_songs'] as int?) ?? 0,
-        uniqueArtists: (totals['unique_artists'] as int?) ?? 0,
-        completedPlays: (totals['completed_plays'] as int?) ?? 0,
-        topSongs: topSongRows.map((row) {
-          final title = (row['title'] as String?) ?? '';
-          final artist = (row['artist'] as String?) ?? '';
-          return ListeningRankedItem(
-            key: (row['song_id'] as String?) ?? title,
-            title: title,
-            subtitle: artist,
-            imageUrl: (row['image_url'] as String?) ?? '',
-            plays: (row['plays'] as int?) ?? 0,
-            listenedSeconds: (row['seconds'] as int?) ?? 0,
-          );
-        }).toList(),
-        topArtists: topArtistRows.map(rankedArtist).toList(),
+        totalPlays: entries.length,
+        totalListenedSeconds: overall.totalListenedSeconds,
+        uniqueSongs: overall.uniqueSongs,
+        uniqueArtists: overall.uniqueArtists,
+        completedPlays: overall.completedPlays,
+        topSongs: overall.topSongs,
+        topArtists: overall.topArtists,
+        thisWeek: weekly.thisWeek,
+        pastWeeks: weekly.pastWeeks,
       );
     } catch (e) {
       debugPrint('[LocalDatabase] getListeningStats error: $e');
@@ -2403,6 +2365,46 @@ class LocalDatabase {
     await db.update('imported_songs', values, where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Clears stored audio metadata for imported rows whose id starts with any
+  /// of [prefixes] and returns every matching row id so cached files can be
+  /// removed too.
+  Future<List<String>> clearImportedSongAudioForPrefixes(
+    List<String> prefixes,
+  ) async {
+    if (prefixes.isEmpty) return const [];
+    final db = await database;
+    try {
+      final prefixClause = prefixes.map((_) => 'id LIKE ?').join(' OR ');
+      final args = prefixes.map((p) => '$p%').toList();
+      final rows = await db.query(
+        'imported_songs',
+        columns: ['id'],
+        where: '($prefixClause)',
+        whereArgs: args,
+      );
+      await db.update(
+        'imported_songs',
+        {
+          'audio_url': '',
+          'is_preview': 0,
+          'is_youtube_audio': 0,
+          'youtube_video_id': '',
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where:
+            '($prefixClause) AND ('
+            "COALESCE(audio_url, '') != '' OR "
+            'COALESCE(is_preview, 0) != 0 OR '
+            'COALESCE(is_youtube_audio, 0) != 0 OR '
+            "COALESCE(youtube_video_id, '') != '')",
+        whereArgs: args,
+      );
+      return rows.map((r) => r['id'] as String).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Every imported song across ALL users and playlists that still needs
   /// a full track: silent rows plus 30s previews. Used by the one-by-one
   /// background backfill so no artist playlist or radio stays muted on
@@ -2537,6 +2539,7 @@ class LocalDatabase {
       final playlistId = playlist['id'] as String;
       final isDel = (playlist['is_deleted'] as int? ?? 0) == 1;
       if (isDel) continue;
+      if (isDynamicRadioPlaylistId(playlistId)) continue;
 
       if (_isPlaylistDeletedFast(playlistId, allSettings)) {
         continue;

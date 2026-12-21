@@ -59,6 +59,9 @@ class FlutterWindow : public Win32Window {
   // Re-registered by Explorer when the taskbar restarts.
   UINT taskbar_created_message_ = 0;
 
+  // Posted by a second launch to restore this window from the tray.
+  UINT show_window_message_ = 0;
+
   // Set once Dart has finished its exit cleanup and the window may close.
   bool force_quit_ = false;
 

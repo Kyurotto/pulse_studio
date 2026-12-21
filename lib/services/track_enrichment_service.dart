@@ -66,6 +66,21 @@ class TrackEnrichment {
   bool get hasLyrics => lyrics.isNotEmpty;
 }
 
+/// Public YouTube search hit used by discovery radios such as New Releases.
+class YouTubeSearchHit {
+  final String videoId;
+  final String title;
+  final String artist;
+  final int durationSeconds;
+
+  const YouTubeSearchHit({
+    required this.videoId,
+    required this.title,
+    required this.artist,
+    required this.durationSeconds,
+  });
+}
+
 class TrackEnrichmentService {
   TrackEnrichmentService({http.Client? client})
     : _client = client ?? http.Client();
@@ -94,6 +109,39 @@ class TrackEnrichmentService {
       duration: duration,
     );
     return res ?? const TrackEnrichment();
+  }
+
+  /// Searches YouTube Music for [query], returning playable song candidates
+  /// (no generic YouTube videos, podcasts or audiobooks) for discovery radios
+  /// such as New Releases.
+  Future<List<YouTubeSearchHit>> searchYouTubeSongs(
+    String query, {
+    int limit = 12,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || limit <= 0) return const [];
+
+    final hits = <YouTubeSearchHit>[];
+    final seen = <String>{};
+    for (final c in await _ytMusicSearch(trimmed, songsOnly: true)) {
+      if (hits.length >= limit) break;
+      final title = c.title.trim();
+      final videoId = c.videoId.trim();
+      if (videoId.isEmpty || title.isEmpty) continue;
+      if (c.lengthSeconds > 0 && c.lengthSeconds < 45) continue;
+      if (!seen.add(videoId)) continue;
+      hits.add(
+        YouTubeSearchHit(
+          videoId: videoId,
+          title: title,
+          artist: c.channel
+              .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
+              .trim(),
+          durationSeconds: c.lengthSeconds,
+        ),
+      );
+    }
+    return hits;
   }
 
   /// Dedicated resolver for radio playlist tracks: locates strictly via YouTube
@@ -421,13 +469,24 @@ class TrackEnrichmentService {
 
   /// True while a provider is temporarily rate-limiting us (429/bot check).
   /// Callers use this to avoid counting a blocked lookup as a track failure.
-  bool get providersCoolingDown =>
-      youtubeCoolingDown || _saavnCoolingDown;
+  bool get providersCoolingDown => youtubeCoolingDown || _saavnCoolingDown;
 
   void _noteSaavnBlocked() {
     _saavnCoolDownUntil = DateTime.now().add(const Duration(minutes: 2));
     debugPrint('[Enrich] saavn-cooling set for 2m');
   }
+
+  /// Splits co-artist lists without breaking names that contain `&`
+  /// ("Ben&Ben"); spaced ampersands ("Flow G & Hev Abi") still split.
+  static final RegExp _artistSplit = RegExp(
+    r',|/|\s+&\s+|\bfeat\.?|\bft\.?',
+    caseSensitive: false,
+  );
+
+  static final RegExp _featuredArtistSplit = RegExp(
+    r',|\s+&\s+|\band\b',
+    caseSensitive: false,
+  );
 
   Future<_PreviewHit?> _fetchSaavnFullAudio({
     required String title,
@@ -438,7 +497,7 @@ class TrackEnrichmentService {
     final cleanTitle = _cleanQuery(title);
     final cleanArtist = _cleanQuery(artist);
     if (cleanTitle.isEmpty) return null;
-    final primaryArtist = cleanArtist.split(RegExp(r'[,&/]')).first.trim();
+    final primaryArtist = cleanArtist.split(_artistSplit).first.trim();
     final versionQ = _versionQuery(title);
     final queries = <String>[
       if (versionQ.isNotEmpty) '$cleanTitle $versionQ $cleanArtist'.trim(),
@@ -587,7 +646,7 @@ class TrackEnrichmentService {
       final imageText = _saavnBestImage(item['image']) ?? '';
       if (isNonStudioVariant(
         '$rawName $primaryArtistText $albumName $label $imageText '
-        '${item['subtitle'] ?? ''} ${item['genre'] ?? ''}',
+            '${item['subtitle'] ?? ''} ${item['genre'] ?? ''}',
         '$title $artist',
       )) {
         continue;
@@ -632,7 +691,7 @@ class TrackEnrichmentService {
     for (final key in ['primary_artists', 'singers', 'artist', 'subtitle']) {
       final v = item[key];
       if (v is String) {
-        for (final part in v.split(RegExp(r'[,/&]+'))) {
+        for (final part in v.split(_artistSplit)) {
           addName(part);
         }
       } else if (v is List) {
@@ -760,7 +819,7 @@ class TrackEnrichmentService {
     for (final key in ['primary_artists', 'singers', 'artist', 'subtitle']) {
       final v = item[key];
       if (v is String) {
-        for (final part in v.split(RegExp(r'[,/&]+'))) {
+        for (final part in v.split(_artistSplit)) {
           addName(part);
         }
       } else if (v is List) {
@@ -1128,7 +1187,7 @@ class TrackEnrichmentService {
     final cleanArtist = _cleanQuery(artist);
     if (cleanTitle.isEmpty) return null;
     final versionQ = _versionQuery(title);
-    final primaryArtist = cleanArtist.split(RegExp(r'[,&/]')).first.trim();
+    final primaryArtist = cleanArtist.split(_artistSplit).first.trim();
 
     // Strict YouTube mode (Explore radio / discovery) uses the single best
     // query first. A title-only query is kept as a last resort so a missing
@@ -1484,7 +1543,10 @@ class TrackEnrichmentService {
   /// results for explicit tracks, leaving songs such as "XXXX" and "Quickie"
   /// stuck on LOCATING. YouTube Music returns the actual song with a playable
   /// video id, and its results already carry clean title/artist metadata.
-  Future<List<_YouTubeCandidate>> _ytMusicSearch(String query) async {
+  Future<List<_YouTubeCandidate>> _ytMusicSearch(
+    String query, {
+    bool songsOnly = false,
+  }) async {
     final uri = Uri.https('music.youtube.com', '/youtubei/v1/search', {
       'key': _ytKey,
       'prettyPrint': 'false',
@@ -1495,10 +1557,13 @@ class TrackEnrichmentService {
           'clientName': 'WEB_REMIX',
           'clientVersion': '1.20250101.01.00',
           'hl': 'en',
-          'gl': 'US',
+          'gl': songsOnly ? 'PH' : 'US',
         },
       },
       'query': query,
+      // YouTube Music's "Songs" filter. Without it the query can surface
+      // podcasts, meditations and audiobooks alongside music.
+      if (songsOnly) 'params': 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D',
     });
 
     final http.Response response;
@@ -1557,9 +1622,12 @@ class TrackEnrichmentService {
     final out = <_YouTubeCandidate>[];
     for (final section in sectionList) {
       if (section is! Map<String, dynamic>) continue;
-      final itemSection = section['itemSectionRenderer'];
-      if (itemSection is! Map<String, dynamic>) continue;
-      final items = itemSection['contents'];
+      // The Songs filter returns a musicShelfRenderer; unfiltered search
+      // returns itemSectionRenderer entries.
+      final sectionRenderer =
+          section['musicShelfRenderer'] ?? section['itemSectionRenderer'];
+      if (sectionRenderer is! Map<String, dynamic>) continue;
+      final items = sectionRenderer['contents'];
       if (items is! List) continue;
       for (final item in items) {
         if (item is! Map<String, dynamic>) continue;
@@ -1607,6 +1675,8 @@ class TrackEnrichmentService {
         if (title.trim().isEmpty) continue;
 
         var channel = '';
+        var lengthSeconds = 0;
+        var itemType = '';
         if (flexColumns.length > 1) {
           final secondColumn = flexColumns[1];
           if (secondColumn is Map<String, dynamic>) {
@@ -1640,24 +1710,38 @@ class TrackEnrichmentService {
                     'audiobook',
                     'profile',
                   };
-                  final durationPattern = RegExp(r'^\d+:\d+$');
+                  final durationPattern = RegExp(r'^\d+(?::\d+)+$');
                   for (final part in parts) {
                     final lower = part.toLowerCase();
-                    if (itemTypes.contains(lower) ||
-                        lower.endsWith(' plays') ||
+                    if (durationPattern.hasMatch(lower)) {
+                      lengthSeconds = _ytLengthSeconds(part);
+                      continue;
+                    }
+                    if (channel.isNotEmpty) continue;
+                    if (itemTypes.contains(lower)) {
+                      itemType = lower;
+                      continue;
+                    }
+                    if (lower.endsWith(' plays') ||
                         lower.endsWith(' views') ||
                         lower.endsWith(' subscribers') ||
-                        lower.endsWith(' monthly audience') ||
-                        durationPattern.hasMatch(lower)) {
+                        lower.endsWith(' monthly audience')) {
                       continue;
                     }
                     channel = part;
-                    break;
                   }
                 }
               }
             }
           }
+        }
+        // Only real music entries when the caller asked for songs; album,
+        // playlist, podcast, episode and audiobook rows are not playable songs.
+        if (songsOnly &&
+            itemType.isNotEmpty &&
+            itemType != 'song' &&
+            itemType != 'video') {
+          continue;
         }
 
         out.add(
@@ -1665,7 +1749,7 @@ class TrackEnrichmentService {
             videoId: videoId,
             title: title.trim(),
             channel: channel,
-            lengthSeconds: 0,
+            lengthSeconds: lengthSeconds,
           ),
         );
         if (out.length >= 12) return out;
@@ -1696,14 +1780,11 @@ class TrackEnrichmentService {
     }
 
     final android = await _ytAndroidPlayer(videoId);
-    final androidPlayable =
-        android != null && _ytPlayable(android, videoId);
+    final androidPlayable = android != null && _ytPlayable(android, videoId);
     // The ANDROID response can carry a fresh visitorData even when its own
     // playability is LOGIN_REQUIRED; VISIONOS can still resolve with it.
     final visitor = _ytVisitorData;
-    if (visitor != null &&
-        visitor.isNotEmpty &&
-        visitor != cachedVisitor) {
+    if (visitor != null && visitor.isNotEmpty && visitor != cachedVisitor) {
       final vision = await _ytVisionOsPlayer(videoId, visitor);
       if (vision != null && _ytPlayable(vision, videoId, noteBlocked: false)) {
         final stream = _ytVisionOsStream(videoId, vision);
@@ -1712,11 +1793,7 @@ class TrackEnrichmentService {
     }
     if (!androidPlayable) return null;
 
-    return _parseYouTubeStreams(
-      videoId,
-      android,
-      preferredKbps: preferredKbps,
-    );
+    return _parseYouTubeStreams(videoId, android, preferredKbps: preferredKbps);
   }
 
   Future<Map<String, dynamic>?> _ytPlayerPost({
@@ -2413,7 +2490,7 @@ class TrackEnrichmentService {
     var clientId = await _getSoundCloudClientId();
     if (clientId == null || clientId.isEmpty) return null;
 
-    final primaryArtist = cleanArtist.split(RegExp(r'[,&/]')).first.trim();
+    final primaryArtist = cleanArtist.split(_artistSplit).first.trim();
     final queries = <String>[
       '$cleanTitle $cleanArtist'.trim(),
       if (primaryArtist.isNotEmpty && primaryArtist != cleanArtist)
@@ -3610,7 +3687,7 @@ class TrackEnrichmentService {
     ).firstMatch(title);
     if (match == null) return const [];
     return (match.group(1) ?? '')
-        .split(RegExp(r',|&|\band\b', caseSensitive: false))
+        .split(_featuredArtistSplit)
         .map(_normalize)
         .where((a) => a.length >= 2)
         .toList();
@@ -3682,12 +3759,7 @@ class TrackEnrichmentService {
 
   /// Normalized artist tokens (primary artist, co-artists, featured artists).
   static List<String> _artistTokens(String title, String artist) {
-    return <String>[
-          ...artist.split(
-            RegExp(r'[,&/]|\bfeat\.?|\bft\.?', caseSensitive: false),
-          ),
-          ..._featuredArtists(title),
-        ]
+    return <String>[...artist.split(_artistSplit), ..._featuredArtists(title)]
         .map(
           (a) => _normalize(
             a.replaceAll(

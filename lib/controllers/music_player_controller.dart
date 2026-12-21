@@ -98,6 +98,22 @@ class MusicPlayerController extends ChangeNotifier {
     '.flac',
   ];
 
+  static const List<String> _staleAudioIdPrefixes = [
+    'spotify-',
+    'itunes-',
+    'radio-',
+    'preset-',
+    'artist-',
+    'dyn-',
+    'discovery-',
+    'dm-',
+    'recent-',
+    'seed-',
+  ];
+
+  static bool _isStaleAudioCatalogId(String id) =>
+      _staleAudioIdPrefixes.any(id.startsWith);
+
   /// Picks the on-disk extension for a downloaded stream.
   ///
   /// The response [contentType] wins when the server sends one; otherwise the
@@ -2508,6 +2524,14 @@ class MusicPlayerController extends ChangeNotifier {
       );
       _markSongsChanged();
       _queue.removeWhere((s) => allSettings['deleted_song_${s.id}'] == 'true');
+
+      // One-time cleanup v8: purge every cached catalog/radio/imported
+      // recording that predates the original-artist guard, including files
+      // whose DB row is missing. Runs before playlists are read so the
+      // cached-file auto-heal cannot relink a stale file.
+      if (!kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST')) {
+        await _runOriginalRefilterV8();
+      }
 
       final savedPlaylists = await LocalDatabase.instance
           .getImportedPlaylistsForUser(uid);
@@ -5885,6 +5909,129 @@ class MusicPlayerController extends ChangeNotifier {
       );
     } catch (_) {}
   }
+
+  static void _collectStationSongIds(Object? raw, Set<String> out) {
+    if (raw is! String || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      for (final station in decoded) {
+        if (station is! Map) continue;
+        final songs = station['songs'];
+        if (songs is! List) continue;
+        for (final song in songs) {
+          if (song is! Map) continue;
+          final id = song['id']?.toString() ?? '';
+          if (id.isNotEmpty) out.add(id);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> _purgeCatalogAudioFiles(Set<String> knownIds) async {
+    if (knownIds.isEmpty) return false;
+    final extensions = _audioExtensions.toSet();
+    final seenDirs = <String>{};
+    var purged = false;
+    for (final dir in await _offlineCandidateDirs()) {
+      if (!seenDirs.add(dir.path)) continue;
+      try {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          final name = p.basename(entity.path);
+          final dot = name.lastIndexOf('.');
+          if (dot <= 0) continue;
+          final ext = name.substring(dot).toLowerCase();
+          if (!extensions.contains(ext)) continue;
+          if (!knownIds.contains(name.substring(0, dot))) continue;
+          try {
+            await entity.delete();
+            purged = true;
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    return purged;
+  }
+
+  /// One-time cleanup v8: every catalog/radio/preset/dynamic/imported row and
+  /// cached station may still point at a pre-fix cover recording (e.g. a
+  /// female cover cached for a radio track). Clear stored audio/youtube ids
+  /// and delete only app-owned cached files for known catalog ids, then let
+  /// the original-recording guard resolve them again. Local files and bundled
+  /// assets are untouched.
+  Future<void> _runOriginalRefilterV8({bool force = false}) async {
+    if (!force) {
+      final done =
+          (await LocalDatabase.instance.getSetting('original_refilter_v8')) ==
+          'done';
+      if (done) return;
+    }
+
+    final allSettings = await LocalDatabase.instance.getAllSettings();
+    final knownIds = <String>{
+      ...RadioDiscoveryService.instance.knownCatalogSongIds(),
+    };
+    for (final key in const [
+      'cached_trending_radios',
+      'cached_opm_radios',
+      'cached_global_radios',
+      'cached_recent_stations',
+    ]) {
+      _collectStationSongIds(allSettings[key], knownIds);
+    }
+    for (final song in [..._allSongs, ..._queue]) {
+      if (song.id.isNotEmpty) knownIds.add(song.id);
+    }
+
+    final clearedDbIds = await LocalDatabase.instance
+        .clearImportedSongAudioForPrefixes(_staleAudioIdPrefixes);
+    knownIds.addAll(clearedDbIds);
+    knownIds.removeWhere((id) => !_isStaleAudioCatalogId(id));
+
+    final purgedFile = await _purgeCatalogAudioFiles(knownIds);
+
+    var memoryChanged = false;
+    for (final song in {..._allSongs, ..._queue}) {
+      if (!_isStaleAudioCatalogId(song.id)) continue;
+      if (song.audioUrl.startsWith('assets/') ||
+          song.audioUrl.startsWith('asset:/')) {
+        continue;
+      }
+      if (song.audioUrl.isNotEmpty ||
+          song.isPreview ||
+          song.isYouTubeAudio ||
+          song.youtubeVideoId.isNotEmpty) {
+        song.audioUrl = '';
+        song.isPreview = false;
+        song.isYouTubeAudio = false;
+        song.youtubeVideoId = '';
+        memoryChanged = true;
+      }
+    }
+    for (final id in knownIds) {
+      _invalidateOfflineLookup(id);
+      _downloadedSongIds.remove(id);
+      _enrichedIds.remove(id);
+      _fullTrackAttemptCount.remove(id);
+      _fullUpgradeAttemptedAt.remove(id);
+      _clearLocatingExhausted(id);
+      _clearAbandonedRemoteStream(id);
+    }
+    if (purgedFile) {
+      LocalDatabase.invalidateCachedAudioFileMemo();
+    }
+    await LocalDatabase.instance.saveSetting('original_refilter_v8', 'done');
+    if (memoryChanged) {
+      _markSongsChanged();
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  @visibleForTesting
+  Future<void> runOriginalRefilterV8ForTesting() =>
+      _runOriginalRefilterV8(force: true);
 
   Future<File?> _findCachedAudioFile(String songId) async {
     final memo = _audioLookupMemo[songId];

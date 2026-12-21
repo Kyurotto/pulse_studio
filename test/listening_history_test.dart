@@ -144,6 +144,97 @@ void main() {
         'song-2',
       ]);
     });
+
+    test('groups listening stats into this week and past weeks (Mon–Sun)', () async {
+      const userId = 'listener-weekly';
+      // Monday Dec 21, 2026 is the reference week.
+      final now = DateTime(2026, 12, 23, 12, 0);
+
+      Future<void> addPlay({
+        required String songId,
+        required String title,
+        required String artist,
+        required String imageUrl,
+        required DateTime startedAt,
+        required int seconds,
+        bool completed = true,
+      }) async {
+        final id = await LocalDatabase.instance.recordListeningStart(
+          userId: userId,
+          songId: songId,
+          title: title,
+          artist: artist,
+          imageUrl: imageUrl,
+          startedAt: startedAt,
+        );
+        await LocalDatabase.instance.finishListeningEntry(
+          id: id,
+          listenedSeconds: seconds,
+          completed: completed,
+        );
+      }
+
+      // This week: Dec 21 – 27
+      await addPlay(
+        songId: 's1',
+        title: 'Ikaw Kase',
+        artist: 'Hev Abi',
+        imageUrl: 'https://example.com/ikaw.jpg',
+        startedAt: DateTime(2026, 12, 21, 9),
+        seconds: 180,
+      );
+      await addPlay(
+        songId: 's1',
+        title: 'Ikaw Kase',
+        artist: 'Hev Abi',
+        imageUrl: 'https://example.com/ikaw.jpg',
+        startedAt: DateTime(2026, 12, 22, 18),
+        seconds: 120,
+        completed: false,
+      );
+      // Last week: Dec 14 – 20
+      await addPlay(
+        songId: 's2',
+        title: 'Anyone',
+        artist: 'Justin Bieber',
+        imageUrl: 'https://example.com/anyone.jpg',
+        startedAt: DateTime(2026, 12, 16, 10),
+        seconds: 210,
+      );
+      // Two weeks ago: Dec 7 – 13
+      await addPlay(
+        songId: 's3',
+        title: 'Pagsamo',
+        artist: 'Arthur Nery',
+        imageUrl: 'https://example.com/pagsamo.jpg',
+        startedAt: DateTime(2026, 12, 8, 20),
+        seconds: 240,
+      );
+
+      final stats = await LocalDatabase.instance.getListeningStats(
+        userId: userId,
+        now: now,
+      );
+
+      expect(stats.thisWeek, isNotNull);
+      expect(stats.thisWeek!.weekStart, DateTime(2026, 12, 21));
+      expect(stats.thisWeek!.weekEnd, DateTime(2026, 12, 27));
+      expect(stats.thisWeek!.totalPlays, 2);
+      expect(stats.thisWeek!.minutesListened, 5);
+      expect(stats.thisWeek!.completionPercent, 50);
+      expect(stats.thisWeek!.topSongs.first.title, 'Ikaw Kase');
+      expect(stats.thisWeek!.topArtists.first.title, 'Hev Abi');
+      expect(
+        stats.thisWeek!.topArtists.first.imageUrl,
+        'https://example.com/ikaw.jpg',
+      );
+
+      expect(stats.pastWeeks.length, 2);
+      expect(stats.pastWeeks[0].weekStart, DateTime(2026, 12, 14));
+      expect(stats.pastWeeks[0].topSongs.first.title, 'Anyone');
+      expect(stats.pastWeeks[1].weekStart, DateTime(2026, 12, 7));
+      expect(stats.pastWeeks[1].topSongs.first.title, 'Pagsamo');
+    });
   });
 
   group('Data Saver Mode', () {

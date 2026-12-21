@@ -72,6 +72,7 @@ bool FlutterWindow::OnCreate() {
   // Register the notification-area icon before the first frame so a closed
   // window can hide into an already-visible tray entry.
   taskbar_created_message_ = ::RegisterWindowMessageW(L"TaskbarCreated");
+  show_window_message_ = ::RegisterWindowMessageW(L"PulseStudioShowWindow");
 
   system_tray_channel_ =
       std::make_unique<flutter::MethodChannel<EncodableValue>>(
@@ -210,6 +211,11 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (show_window_message_ != 0 && message == show_window_message_) {
+    RestoreFromTray();
+    return 0;
+  }
+
   // The close button hides to the tray instead of quitting. Only the tray's
   // Exit action (force_quit_) is allowed to destroy the window.
   if (message == WM_CLOSE && !force_quit_) {

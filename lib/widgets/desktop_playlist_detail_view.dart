@@ -145,14 +145,9 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
   List<Song> _resolveSongs() {
     var songs = widget.controller.songsForPlaylist(widget.playlist.id);
     if (songs.isEmpty) {
-      final radio = RadioDiscoveryService.instance
-          .getPopularRadios()
-          .where(
-            (r) =>
-                r.id == widget.playlist.id ||
-                'radio-${r.id}' == widget.playlist.id,
-          )
-          .firstOrNull;
+      final radio = RadioDiscoveryService.instance.findStationById(
+        widget.playlist.id,
+      );
       if (radio != null && radio.songs.isNotEmpty) {
         songs = radio.songs;
       }
@@ -1047,7 +1042,10 @@ class _DesktopTrackRowState extends State<_DesktopTrackRow> {
       decoration: BoxDecoration(
         color: Colors.amber.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.5), width: 1),
+        border: Border.all(
+          color: Colors.amber.withValues(alpha: 0.5),
+          width: 1,
+        ),
       ),
       child: const Text(
         'PREVIEW',
@@ -1173,8 +1171,9 @@ class _DesktopTrackRowState extends State<_DesktopTrackRow> {
                               flex: 0,
                               child: ExcludeSemantics(
                                 child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 88),
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 88,
+                                  ),
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerLeft,

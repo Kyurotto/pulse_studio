@@ -197,6 +197,41 @@ void main() {
   );
 
   test(
+    'dynamic New Releases playlist rows are skipped instead of shadowing the live station',
+    () async {
+      const userId = '2';
+      const staleSongs = [
+        {
+          'id': 'radio-newrelease-junk',
+          'title': 'Ubuhlungu Esidlule Kubo',
+          'artist': 'AMATYCOOLER',
+          'duration_ms': 180000,
+        },
+      ];
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'radio-new-releases',
+        userId: userId,
+        title: 'New Releases',
+        songs: staleSongs,
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'radio-hev-abi',
+        userId: userId,
+        title: 'Hev Abi Radio',
+        songs: staleSongs,
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(userId);
+      final ids = playlists.map((p) => p['id']).toSet();
+
+      expect(ids, isNot(contains('radio-new-releases')));
+      expect(ids, contains('radio-hev-abi'));
+    },
+  );
+
+  test(
     'library import with the same title as an Explore radio stays visible',
     () async {
       // Reproduces "I imported a Spotify playlist, but after reopening the app

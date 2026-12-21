@@ -33,10 +33,7 @@ RadioStation _station({String artist = 'Hev Abi'}) {
     subtitle: 'With Kristina Dawn, Flow G and more',
     backgroundColor: const Color(0xFFD6B4E8),
     gradientColors: const [Color(0xFFD6B4E8), Color(0xFF8B5CF6)],
-    songs: [
-      _song('fake-1', 'Walang Alam'),
-      _song('fake-2', 'Babaero'),
-    ],
+    songs: [_song('fake-1', 'Walang Alam'), _song('fake-2', 'Babaero')],
   );
 }
 
@@ -87,6 +84,25 @@ class _FakeRadioService extends RadioDiscoveryService {
     if (query.trim().isEmpty || query.contains('no-match')) return null;
     return _station();
   }
+
+  @override
+  RadioStation getNewReleaseStation() => _newReleaseStation();
+
+  @override
+  Future<RadioStation> fetchNewReleaseStation({bool force = false}) async =>
+      _newReleaseStation();
+}
+
+RadioStation _newReleaseStation() {
+  return RadioStation(
+    id: 'new-releases',
+    title: 'New Releases',
+    artistName: '',
+    subtitle: 'Fresh drops this month from OPM and global artists',
+    backgroundColor: const Color(0xFF7C3AED),
+    gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+    songs: [_song('radio-newrelease-vid1', 'Bagong Kanta')],
+  );
 }
 
 Future<void> _pumpDashboard(
@@ -139,10 +155,20 @@ void main() {
     expect(find.text('Audiobooks'), findsOneWidget);
     expect(find.text('Recents'), findsOneWidget);
     expect(find.text('Popular Radio'), findsOneWidget);
+    expect(find.text('New Releases Radio'), findsOneWidget);
     expect(find.text('Recommended Stations'), findsOneWidget);
     expect(find.text('Your Top Mixes'), findsOneWidget);
     expect(find.text('More like Hev Abi'), findsOneWidget);
     expect(find.text('2000s Mix'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'New Releases'), findsOneWidget);
+
+    final popularY = tester.getTopLeft(find.text('Popular Radio')).dy;
+    final newReleaseY = tester.getTopLeft(find.text('New Releases Radio')).dy;
+    final recommendedY = tester
+        .getTopLeft(find.text('Recommended Stations'))
+        .dy;
+    expect(popularY, lessThan(newReleaseY));
+    expect(newReleaseY, lessThan(recommendedY));
 
     // The old YouTube-style discovery feed is gone from Home.
     expect(find.text('Quick Picks'), findsNothing);
@@ -206,6 +232,29 @@ void main() {
     final radioY = tester.getTopLeft(find.text('Hev Abi Radio')).dy;
     final tracksY = tester.getTopLeft(find.text('Tracks')).dy;
     expect(radioY, lessThan(tracksY));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets('New music search shows the New Releases Radio station', (
+    tester,
+  ) async {
+    final controller = MusicPlayerController();
+    final service = _FakeRadioService();
+    controller.setSearchQuery('new music');
+
+    await _pumpDashboard(tester, controller: controller, radioService: service);
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('New Releases'), findsOneWidget);
+    expect(find.text('Play radio'), findsOneWidget);
+    expect(find.text('Tracks'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('New Releases')).dy,
+      lessThan(tester.getTopLeft(find.text('Tracks')).dy),
+    );
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

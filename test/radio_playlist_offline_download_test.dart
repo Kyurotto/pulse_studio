@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -669,6 +670,93 @@ void main() {
       expect(
         controller.exploreRadioPlaylists.any((p) => p.id == radioPlaylist.id),
         isTrue,
+      );
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'original_refilter_v8 clears stale catalog audio and keeps local files',
+    () async {
+      final staleRadioFile = File(p.join(cacheDir.path, 'radio-bnb-1.webm'));
+      final staleDynFile = File(
+        p.join(cacheDir.path, 'radio-dyn-stale.webm'),
+      );
+      final staleImportFile = File(
+        p.join(cacheDir.path, 'spotify-imported-1.webm'),
+      );
+      final localFile = File(p.join(cacheDir.path, 'local-keep.webm'));
+      for (final f in [
+        staleRadioFile,
+        staleDynFile,
+        staleImportFile,
+        localFile,
+      ]) {
+        createdFiles.add(f);
+        await f.writeAsBytes(List<int>.filled(60000, 9), flush: true);
+      }
+
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'spotify-imported-1',
+        title: 'Imported Track',
+        artist: 'Artist',
+        audioUrl: staleImportFile.path,
+        isPreview: true,
+        isYouTubeAudio: true,
+        youtubeVideoId: 'stale-video-id',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'local-keep',
+        title: 'Local Track',
+        artist: 'Local Artist',
+        audioUrl: localFile.path,
+      );
+      await LocalDatabase.instance.saveSetting(
+        'cached_trending_radios',
+        jsonEncode([
+          {
+            'id': 'station-stale',
+            'title': 'Stale Station',
+            'artistName': 'Ben&Ben',
+            'subtitle': '',
+            'backgroundColor': 0xFF1E3A8A,
+            'gradientColors': [0xFF1E3A8A, 0xFF3B82F6],
+            'songs': [
+              {
+                'id': 'radio-dyn-stale',
+                'title': 'Stale',
+                'artist': 'Ben&Ben',
+              },
+            ],
+          },
+        ]),
+      );
+
+      final controller = MusicPlayerController();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await controller.runOriginalRefilterV8ForTesting();
+
+      final importedRow = await LocalDatabase.instance.getImportedSong(
+        'spotify-imported-1',
+      );
+      expect(importedRow!['audio_url'], '');
+      expect(importedRow['is_preview'], 0);
+      expect(importedRow['is_youtube_audio'], 0);
+      expect(importedRow['youtube_video_id'], '');
+      final localRow = await LocalDatabase.instance.getImportedSong(
+        'local-keep',
+      );
+      expect(localRow!['audio_url'], localFile.path);
+
+      expect(await staleRadioFile.exists(), isFalse);
+      expect(await staleDynFile.exists(), isFalse);
+      expect(await staleImportFile.exists(), isFalse);
+      expect(await localFile.exists(), isTrue);
+      expect(
+        await LocalDatabase.instance.getSetting('original_refilter_v8'),
+        'done',
       );
 
       controller.dispose();
