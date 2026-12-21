@@ -115,6 +115,13 @@ class LocalDatabase {
   @visibleForTesting
   static Future<void> Function()? debugClearActiveSessionOverride;
 
+  /// Test hooks for [getAllSettings] and [saveSetting].
+  @visibleForTesting
+  static Future<Map<String, String>> Function()? debugGetAllSettingsOverride;
+  @visibleForTesting
+  static Future<void> Function(String key, String value)?
+  debugSaveSettingOverride;
+
   /// True when SQLite rejected a write because the connection or file is
   /// read-only (SQLITE_READONLY, error code 8).
   static bool _isReadOnlyDatabaseError(Object error) {
@@ -1873,6 +1880,11 @@ class LocalDatabase {
   }
 
   Future<void> saveSetting(String key, String value) async {
+    final override = debugSaveSettingOverride;
+    if (override != null) {
+      await override(key, value);
+      return;
+    }
     final db = await database;
     try {
       await db.insert('app_settings', {
@@ -1933,6 +1945,8 @@ class LocalDatabase {
   }
 
   Future<Map<String, String>> getAllSettings() async {
+    final override = debugGetAllSettingsOverride;
+    if (override != null) return override();
     final db = await database;
     await db.execute('''
       CREATE TABLE IF NOT EXISTS app_settings (

@@ -34,14 +34,25 @@ class RemoteDevice {
   }
 }
 
+/// A peer that this device has approved to control playback.
+@immutable
+class PairedPeer {
+  const PairedPeer({required this.deviceId, required this.deviceName});
+
+  final String deviceId;
+  final String deviceName;
+}
+
 class DevicePairingRequest {
   const DevicePairingRequest({
     required this.deviceId,
     required this.deviceName,
+    required this.expiresAt,
   });
 
   final String deviceId;
   final String deviceName;
+  final DateTime expiresAt;
 }
 
 typedef DevicePairingHandler =

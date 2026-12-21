@@ -59,6 +59,7 @@ class SystemMediaSessionService {
   bool _enabled = true;
   bool _listening = false;
   bool _activated = false;
+  bool _resumeOnEnable = false;
   bool _identityConfigured = false;
   bool _syncingMetadata = false;
   bool _metadataPushQueued = false;
@@ -98,9 +99,17 @@ class SystemMediaSessionService {
     if (_enabled == enabled) return;
     _enabled = enabled;
     if (!enabled) {
+      _resumeOnEnable = _activated || _lastSongId != null;
       _deactivateSession();
       return;
     }
+    final controller = _controller;
+    if (_resumeOnEnable && controller?.currentSong != null) {
+      _resumeOnEnable = false;
+      unawaited(_activate());
+      return;
+    }
+    _resumeOnEnable = false;
     _handleControllerChanged();
   }
 
@@ -130,6 +139,7 @@ class SystemMediaSessionService {
     }
     _listening = false;
     _controller = null;
+    _resumeOnEnable = false;
     _artworkMemo.clear();
     _resetDedupe();
     _deactivateSession();
@@ -185,6 +195,7 @@ class SystemMediaSessionService {
       await FlutterMediaSessionPlatform.instance.updateAvailableActions(
         _availableActions,
       );
+      if (!_enabled || !_listening || !_activated) return;
       _session.setActionHandler(
         onPlay: () => _controller?.play(),
         onPause: () => _controller?.pause(),

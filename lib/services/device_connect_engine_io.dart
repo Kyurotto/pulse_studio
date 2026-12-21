@@ -3,25 +3,78 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
 import '../controllers/music_player_controller.dart';
 import '../data/local_database.dart';
+import 'device_connect_credential_store.dart';
 import 'device_connect_models.dart';
 
 const String _deviceIdSettingKey = 'lan_device_id';
 const String _issuedTokensSettingKey = 'lan_issued_tokens';
+const String _issuedNamesSettingKey = 'lan_issued_names';
 const String _clientTokensSettingKey = 'lan_client_tokens';
+const String _issuedTokensCredentialKey = 'issued_tokens';
+const String _clientPairingsCredentialKey = 'client_pairings';
 const String _discoveryAppId = 'pulse_studio';
 const int _discoveryVersion = 1;
 const int _maxBodyBytes = 4096;
 const int _maxResponseBytes = 8192;
+const int _challengeTtlSeconds = 30;
+const int _maxDeviceNameLength = 64;
+const int _maxPairingPromptsPerMinute = 5;
+const Duration _pairingApprovalTimeout = Duration(seconds: 60);
+const String _dhPrimeHex =
+    'FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1'
+    '29024E088A67CC74020BBEA63B139B22514A08798E3404DD'
+    'EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245'
+    'E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED'
+    'EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3D'
+    'C2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F'
+    '83655D23DCA3AD961C62F356208552BB9ED529077096966D'
+    '670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B'
+    'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9'
+    'DE2BCBF6955817183995497CEA956AE515D2261898FA0510'
+    '15728E5A8AACAA68FFFFFFFFFFFFFFFF';
+final BigInt _dhPrime = BigInt.parse(_dhPrimeHex, radix: 16);
 
 class _HttpResult {
   const _HttpResult(this.status, this.data);
 
   final int status;
   final Map<String, dynamic>? data;
+}
+
+class _ClientPairing {
+  const _ClientPairing({
+    required this.token,
+    required this.host,
+    required this.port,
+  });
+
+  final String token;
+  final String host;
+  final int port;
+}
+
+class _PendingPairing {
+  const _PendingPairing({
+    required this.token,
+    required this.deviceName,
+    required this.createdAt,
+  });
+
+  final String token;
+  final String deviceName;
+  final DateTime createdAt;
+}
+
+class _CommandChallenge {
+  const _CommandChallenge(this.deviceId, this.createdAt);
+
+  final String deviceId;
+  final DateTime createdAt;
 }
 
 /// Local-network discovery, pairing, and remote-control server.
@@ -48,6 +101,8 @@ class DeviceConnectEngine {
 
   final ValueNotifier<List<RemoteDevice>> devices =
       ValueNotifier<List<RemoteDevice>>(const []);
+  final ValueNotifier<List<PairedPeer>> pairedPeers =
+      ValueNotifier<List<PairedPeer>>(const []);
 
   DevicePairingHandler? _pairingHandler;
   MusicPlayerController? _controller;
@@ -65,13 +120,19 @@ class DeviceConnectEngine {
   String _deviceName = '';
   final Map<String, RemoteDevice> _peers = {};
   final Map<String, String> _issuedTokens = {};
-  final Map<String, String> _clientTokens = {};
+  final Map<String, String> _issuedNames = {};
+  final Map<String, _ClientPairing> _clientPairings = {};
+  final Map<String, _PendingPairing> _pendingPairings = {};
+  final Map<String, _CommandChallenge> _challenges = {};
+  final Map<String, List<DateTime>> _pairingPromptTimes = {};
+  bool _approvalInFlight = false;
+  int _networkGeneration = 0;
 
   bool get isSupported => !kIsWeb;
 
   String get deviceName {
     if (_deviceName.isNotEmpty) return _deviceName;
-    return _defaultDeviceName();
+    return _clipDeviceName(_defaultDeviceName());
   }
 
   @visibleForTesting
@@ -99,9 +160,11 @@ class DeviceConnectEngine {
         Platform.environment.containsKey('FLUTTER_TEST')) {
       return;
     }
-    _deviceName = deviceNameOverride?.trim().isNotEmpty == true
-        ? deviceNameOverride!.trim()
-        : _defaultDeviceName();
+    _deviceName = _clipDeviceName(
+      deviceNameOverride?.trim().isNotEmpty == true
+          ? deviceNameOverride!.trim()
+          : _defaultDeviceName(),
+    );
     _deviceId = deviceIdOverride?.trim().isNotEmpty == true
         ? deviceIdOverride!.trim()
         : await _loadOrCreateDeviceId();
@@ -180,6 +243,8 @@ class DeviceConnectEngine {
   }
 
   Future<void> _stopNetwork() async {
+    _networkGeneration++;
+    _pendingPairings.clear();
     _peerCleanupTimer?.cancel();
     _peerCleanupTimer = null;
     await _discoverySub?.cancel();
@@ -275,7 +340,7 @@ class DeviceConnectEngine {
         host: host,
         port: port,
         lastSeen: DateTime.now(),
-        isPaired: _clientTokens.containsKey(id),
+        isPaired: _isBoundEndpoint(id, host, port),
       );
       _publishPeers();
     } catch (_) {}
@@ -294,13 +359,17 @@ class DeviceConnectEngine {
     devices.value = List<RemoteDevice>.unmodifiable(list);
   }
 
+  bool _isBoundEndpoint(String deviceId, String host, int port) {
+    final pairing = _clientPairings[deviceId];
+    return pairing != null && pairing.host == host && pairing.port == port;
+  }
+
   void _updatePeerPaired(String deviceId, bool isPaired) {
     final peer = _peers[deviceId];
     if (peer == null) return;
-    _peers[deviceId] = peer.copyWith(
-      lastSeen: DateTime.now(),
-      isPaired: isPaired,
-    );
+    final bound = isPaired && _isBoundEndpoint(deviceId, peer.host, peer.port);
+    if (peer.isPaired == bound) return;
+    _peers[deviceId] = peer.copyWith(lastSeen: DateTime.now(), isPaired: bound);
     _publishPeers();
   }
 
@@ -314,6 +383,14 @@ class DeviceConnectEngine {
       final path = request.uri.path;
       if (request.method == 'POST' && path == '/pair') {
         await _handlePairRequest(request, response);
+        return;
+      }
+      if (request.method == 'POST' && path == '/pair/ack') {
+        await _handlePairAckRequest(request, response);
+        return;
+      }
+      if (request.method == 'POST' && path == '/challenge') {
+        await _handleChallengeRequest(request, response);
         return;
       }
       if (request.method == 'POST' && path == '/command') {
@@ -344,12 +421,15 @@ class DeviceConnectEngine {
     }
     final deviceId = body['deviceId'];
     final deviceName = body['deviceName'];
+    final clientPublic = body['clientPublic'];
     if (deviceId is! String ||
         deviceId.isEmpty ||
         deviceId.length > 80 ||
         deviceName is! String ||
         deviceName.trim().isEmpty ||
-        deviceName.length > 64) {
+        deviceName.length > _maxDeviceNameLength ||
+        clientPublic is! String ||
+        !_validDhPublicHex(clientPublic)) {
       await _sendJson(response, 400, {'error': 'invalid_device'});
       return;
     }
@@ -358,22 +438,254 @@ class DeviceConnectEngine {
       await _sendJson(response, 403, {'error': 'pairing_unavailable'});
       return;
     }
+    final remoteAddress =
+        request.connectionInfo?.remoteAddress.address ?? 'unknown';
+    if (_approvalInFlight || !_allowPairingPrompt(remoteAddress)) {
+      await _sendJson(response, 429, {'error': 'pairing_rate_limited'});
+      return;
+    }
+    final generation = _networkGeneration;
+    final expiresAt = DateTime.now().add(_pairingApprovalTimeout);
+    _approvalInFlight = true;
     bool approved = false;
     try {
       approved = await handler(
-        DevicePairingRequest(deviceId: deviceId, deviceName: deviceName.trim()),
-      ).timeout(const Duration(seconds: 60));
+        DevicePairingRequest(
+          deviceId: deviceId,
+          deviceName: deviceName.trim(),
+          expiresAt: expiresAt,
+        ),
+      ).timeout(_pairingApprovalTimeout);
     } catch (_) {
       approved = false;
+    } finally {
+      _approvalInFlight = false;
     }
     if (!approved) {
       await _sendJson(response, 403, {'error': 'pairing_denied'});
       return;
     }
+    if (generation != _networkGeneration) {
+      await _sendJson(response, 403, {'error': 'pairing_cancelled'});
+      return;
+    }
     final token = _randomHex(32);
-    _issuedTokens[deviceId] = token;
-    await _persistTokenMap(_issuedTokensSettingKey, _issuedTokens);
-    await _sendJson(response, 200, {'token': token});
+    final serverPrivate = _generateDhPrivateKey();
+    final serverPublic = _dhPublicKey(serverPrivate);
+    final sharedHex = _dhSharedHex(_dhShared(clientPublic, serverPrivate));
+    final sharedBytes = utf8.encode(sharedHex);
+    final encKey = _hmacBytes(sharedBytes, 'pulse-pair-enc');
+    final macKey = _hmacBytes(sharedBytes, 'pulse-pair-mac');
+    final nonce = _randomHex(16);
+    final ciphertext = _sealToken(token, encKey, nonce);
+    final mac = Hmac(sha256, macKey)
+        .convert(
+          utf8.encode(
+            '$nonce|$clientPublic|$serverPublic|$_deviceId|$ciphertext',
+          ),
+        )
+        .toString();
+    _prunePendingPairings();
+    final pending = _PendingPairing(
+      token: token,
+      deviceName: deviceName.trim(),
+      createdAt: DateTime.now(),
+    );
+    _pendingPairings[deviceId] = pending;
+    try {
+      await _sendJson(response, 200, {
+        'deviceId': _deviceId,
+        'serverPublic': serverPublic,
+        'nonce': nonce,
+        'ciphertext': ciphertext,
+        'mac': mac,
+      });
+    } catch (_) {
+      if (identical(_pendingPairings[deviceId], pending)) {
+        _pendingPairings.remove(deviceId);
+      }
+      rethrow;
+    }
+  }
+
+  /// Promotes a pending pairing to the active grant only after the requester
+  /// confirms it saved the new token. The previous grant stays active until
+  /// then, so an interrupted handshake cannot lock out a working client.
+  Future<void> _handlePairAckRequest(
+    HttpRequest request,
+    HttpResponse response,
+  ) async {
+    if (!_isJsonRequest(request)) {
+      await _sendJson(response, 415, {'error': 'json_required'});
+      return;
+    }
+    final body = await _readJsonBody(request);
+    if (body == null) {
+      await _sendJson(response, 400, {'error': 'invalid_body'});
+      return;
+    }
+    final deviceId = body['deviceId'];
+    if (deviceId is! String || deviceId.isEmpty || deviceId.length > 80) {
+      await _sendJson(response, 400, {'error': 'invalid_device'});
+      return;
+    }
+    final pending = _pendingPairings[deviceId];
+    final pendingProof = pending == null
+        ? null
+        : _openPairAck(deviceId, pending.token, body);
+    if (pending != null && pendingProof != null) {
+      final previousToken = _issuedTokens[deviceId];
+      final previousName = _issuedNames[deviceId];
+      _issuedTokens[deviceId] = pending.token;
+      _issuedNames[deviceId] = pending.deviceName;
+      try {
+        await _persistIssuedTokens();
+      } catch (_) {
+        if (previousToken == null) {
+          _issuedTokens.remove(deviceId);
+        } else {
+          _issuedTokens[deviceId] = previousToken;
+        }
+        if (previousName == null) {
+          _issuedNames.remove(deviceId);
+        } else {
+          _issuedNames[deviceId] = previousName;
+        }
+        _pendingPairings.remove(deviceId);
+        await _sendJson(response, 500, {'error': 'persist_failed'});
+        return;
+      }
+      await _persistTokenMap(_issuedNamesSettingKey, _issuedNames);
+      _pendingPairings.remove(deviceId);
+      _publishPairedPeers();
+      await _sendJson(
+        response,
+        200,
+        _sealEnvelope(
+          pending.token,
+          {
+            'deviceId': _deviceId,
+            'proof': _pairAckProof(pending.token, deviceId),
+          },
+          deviceId,
+          'pair-ack-response',
+        ),
+      );
+      return;
+    }
+    final active = _issuedTokens[deviceId];
+    final activeProof = active == null
+        ? null
+        : _openPairAck(deviceId, active, body);
+    if (active != null && activeProof != null) {
+      // Idempotent retry after a lost acknowledgement response.
+      await _sendJson(
+        response,
+        200,
+        _sealEnvelope(
+          active,
+          {'deviceId': _deviceId, 'proof': _pairAckProof(active, deviceId)},
+          deviceId,
+          'pair-ack-response',
+        ),
+      );
+      return;
+    }
+    await _sendJson(response, 403, {'error': 'pairing_not_pending'});
+  }
+
+  /// Decrypts and validates the sealed pair-ack payload for [token].
+  String? _openPairAck(
+    String deviceId,
+    String token,
+    Map<String, dynamic> body,
+  ) {
+    final payload = _openEnvelope(token, body, deviceId, 'pair-ack');
+    if (payload == null) return null;
+    final proof = payload['proof'];
+    if (proof is! String ||
+        !_secureEquals(_pairAckProof(token, deviceId), proof)) {
+      return null;
+    }
+    return proof;
+  }
+
+  bool _allowPairingPrompt(String remoteAddress) {
+    final now = DateTime.now();
+    final cutoff = now.subtract(const Duration(minutes: 1));
+    final recent = _pairingPromptTimes[remoteAddress] ?? <DateTime>[];
+    recent.removeWhere((time) => time.isBefore(cutoff));
+    if (recent.length >= _maxPairingPromptsPerMinute) {
+      _pairingPromptTimes[remoteAddress] = recent;
+      return false;
+    }
+    recent.add(now);
+    _pairingPromptTimes[remoteAddress] = recent;
+    return true;
+  }
+
+  String _clipDeviceName(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'Pulse Studio';
+    if (trimmed.length <= _maxDeviceNameLength) return trimmed;
+    return trimmed.substring(0, _maxDeviceNameLength);
+  }
+
+  void _prunePendingPairings() {
+    final cutoff = DateTime.now().subtract(const Duration(seconds: 90));
+    _pendingPairings.removeWhere(
+      (_, pending) => pending.createdAt.isBefore(cutoff),
+    );
+  }
+
+  String _pairAckProof(String token, String deviceId) {
+    return Hmac(
+      sha256,
+      utf8.encode(token),
+    ).convert(utf8.encode('pair-ack\n$deviceId')).toString();
+  }
+
+  Future<void> _handleChallengeRequest(
+    HttpRequest request,
+    HttpResponse response,
+  ) async {
+    if (!_isJsonRequest(request)) {
+      await _sendJson(response, 415, {'error': 'json_required'});
+      return;
+    }
+    final body = await _readJsonBody(request);
+    if (body == null) {
+      await _sendJson(response, 400, {'error': 'invalid_body'});
+      return;
+    }
+    final deviceId = body['deviceId'];
+    final token = deviceId is String ? _issuedTokens[deviceId] : null;
+    if (deviceId is! String || deviceId.isEmpty || token == null) {
+      await _sendJson(response, 401, {'error': 'pairing_required'});
+      return;
+    }
+    _pruneChallenges();
+    while (_challenges.length >= 512) {
+      _challenges.remove(_challenges.keys.first);
+    }
+    final nonce = _randomHex(16);
+    _challenges[nonce] = _CommandChallenge(deviceId, DateTime.now());
+    await _sendJson(response, 200, {
+      'deviceId': _deviceId,
+      'nonce': nonce,
+      'mac': _challengeProof(token, deviceId, _deviceId, nonce),
+    });
+  }
+
+  String _challengeProof(
+    String token,
+    String requesterId,
+    String serverId,
+    String nonce,
+  ) {
+    return Hmac(sha256, utf8.encode(token))
+        .convert(utf8.encode('challenge\n$requesterId\n$serverId\n$nonce'))
+        .toString();
   }
 
   Future<void> _handleCommandRequest(
@@ -381,9 +693,22 @@ class DeviceConnectEngine {
     HttpResponse response,
   ) async {
     final deviceId = request.headers.value('x-pulse-device-id');
-    final token = request.headers.value('x-pulse-token');
+    final nonce = request.headers.value('x-pulse-nonce');
+    final proof = request.headers.value('x-pulse-proof');
     final expected = deviceId == null ? null : _issuedTokens[deviceId];
-    if (expected == null || token == null || !_secureEquals(expected, token)) {
+    if (expected == null ||
+        nonce == null ||
+        nonce.isEmpty ||
+        proof == null ||
+        proof.isEmpty) {
+      await _sendJson(response, 401, {'error': 'pairing_required'});
+      return;
+    }
+    final challenge = _challenges[nonce];
+    if (challenge == null ||
+        challenge.deviceId != deviceId ||
+        DateTime.now().difference(challenge.createdAt) >
+            const Duration(seconds: _challengeTtlSeconds)) {
       await _sendJson(response, 401, {'error': 'pairing_required'});
       return;
     }
@@ -391,7 +716,44 @@ class DeviceConnectEngine {
       await _sendJson(response, 415, {'error': 'json_required'});
       return;
     }
-    final body = await _readJsonBody(request);
+    final bodyBytes = await _readBodyBytes(request);
+    if (bodyBytes == null) {
+      await _sendJson(response, 400, {'error': 'invalid_body'});
+      return;
+    }
+    final bodyHash = sha256.convert(bodyBytes).toString();
+    final expectedProof = Hmac(
+      sha256,
+      utf8.encode(expected),
+    ).convert(utf8.encode('command\n$deviceId\n$nonce\n$bodyHash')).toString();
+    if (!_secureEquals(expectedProof, proof)) {
+      await _sendJson(response, 401, {'error': 'pairing_required'});
+      return;
+    }
+    // A valid proof consumes the nonce; only one concurrent request can win.
+    if (_challenges.remove(nonce) == null) {
+      await _sendJson(response, 401, {'error': 'pairing_required'});
+      return;
+    }
+    Map<String, dynamic>? envelope;
+    try {
+      final decoded = jsonDecode(utf8.decode(bodyBytes));
+      if (decoded is Map<String, dynamic>) {
+        envelope = decoded;
+      } else if (decoded is Map) {
+        envelope = Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {}
+    if (envelope == null) {
+      await _sendJson(response, 400, {'error': 'invalid_body'});
+      return;
+    }
+    final body = _openEnvelope(
+      expected,
+      envelope,
+      '$deviceId\n$nonce',
+      'command',
+    );
     if (body == null) {
       await _sendJson(response, 400, {'error': 'invalid_body'});
       return;
@@ -444,20 +806,35 @@ class DeviceConnectEngine {
         await _sendJson(response, 400, {'error': 'invalid_action'});
         return;
     }
-    await _sendJson(response, 200, {'ok': true});
+    await _sendJson(
+      response,
+      200,
+      _sealEnvelope(
+        expected,
+        {'ok': true, 'deviceId': _deviceId},
+        '$deviceId\n$nonce',
+        'command-response',
+      ),
+    );
   }
 
   bool _isJsonRequest(HttpRequest request) {
     return request.headers.contentType?.mimeType == 'application/json';
   }
 
-  Future<Map<String, dynamic>?> _readJsonBody(HttpRequest request) async {
+  Future<List<int>?> _readBodyBytes(HttpRequest request) async {
     if (request.contentLength > _maxBodyBytes) return null;
     final chunks = <int>[];
     await for (final chunk in request) {
       if (chunks.length + chunk.length > _maxBodyBytes) return null;
       chunks.addAll(chunk);
     }
+    return chunks;
+  }
+
+  Future<Map<String, dynamic>?> _readJsonBody(HttpRequest request) async {
+    final chunks = await _readBodyBytes(request);
+    if (chunks == null) return null;
     try {
       final decoded = jsonDecode(utf8.decode(chunks));
       if (decoded is Map<String, dynamic>) return decoded;
@@ -481,19 +858,118 @@ class DeviceConnectEngine {
 
   Future<bool> pairDevice(RemoteDevice device) async {
     if (_deviceId.isEmpty) return false;
+    final host = device.host;
+    final port = device.port;
+    final clientPrivate = _generateDhPrivateKey();
+    final clientPublic = _dhPublicKey(clientPrivate);
     final result = await _postJson(
-      Uri(scheme: 'http', host: device.host, port: device.port, path: '/pair'),
-      {'deviceId': _deviceId, 'deviceName': deviceName},
+      Uri(scheme: 'http', host: host, port: port, path: '/pair'),
+      {
+        'deviceId': _deviceId,
+        'deviceName': deviceName,
+        'clientPublic': clientPublic,
+      },
       timeout: const Duration(seconds: 65),
     );
-    final token = result?.data?['token'];
-    if (result?.status != 200 || token is! String || token.isEmpty) {
+    final data = result?.data;
+    final peerId = data?['deviceId'];
+    final serverPublic = data?['serverPublic'];
+    final nonce = data?['nonce'];
+    final ciphertext = data?['ciphertext'];
+    final mac = data?['mac'];
+    if (result?.status != 200 ||
+        peerId != device.id ||
+        serverPublic is! String ||
+        !_validDhPublicHex(serverPublic) ||
+        nonce is! String ||
+        nonce.isEmpty ||
+        ciphertext is! String ||
+        ciphertext.isEmpty ||
+        mac is! String ||
+        mac.isEmpty) {
       return false;
     }
-    _clientTokens[device.id] = token;
-    await _persistTokenMap(_clientTokensSettingKey, _clientTokens);
+    final sharedHex = _dhSharedHex(_dhShared(serverPublic, clientPrivate));
+    final sharedBytes = utf8.encode(sharedHex);
+    final encKey = _hmacBytes(sharedBytes, 'pulse-pair-enc');
+    final macKey = _hmacBytes(sharedBytes, 'pulse-pair-mac');
+    final expectedMac = Hmac(sha256, macKey)
+        .convert(
+          utf8.encode(
+            '$nonce|$clientPublic|$serverPublic|${device.id}|$ciphertext',
+          ),
+        )
+        .toString();
+    if (!_secureEquals(expectedMac, mac)) return false;
+    final token = _openToken(ciphertext, encKey, nonce);
+    if (token == null) return false;
+    final previous = _clientPairings[device.id];
+    final pairing = _ClientPairing(token: token, host: host, port: port);
+    _clientPairings[device.id] = pairing;
+    try {
+      await _persistClientPairings();
+    } catch (_) {
+      _restoreClientPairing(device.id, previous);
+      return false;
+    }
+    if (!await _ackPairing(device.id, pairing)) {
+      _restoreClientPairing(device.id, previous);
+      try {
+        await _persistClientPairings();
+      } catch (_) {}
+      _updatePeerPaired(device.id, previous != null);
+      return false;
+    }
     _updatePeerPaired(device.id, true);
     return true;
+  }
+
+  void _restoreClientPairing(String deviceId, _ClientPairing? previous) {
+    if (previous == null) {
+      _clientPairings.remove(deviceId);
+    } else {
+      _clientPairings[deviceId] = previous;
+    }
+  }
+
+  Future<bool> _ackPairing(String peerId, _ClientPairing pairing) async {
+    final requesterId = _deviceId;
+    final proof = _pairAckProof(pairing.token, requesterId);
+    final body = {
+      'deviceId': requesterId,
+      ..._sealEnvelope(
+        pairing.token,
+        {'proof': proof},
+        requesterId,
+        'pair-ack',
+      ),
+    };
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final result = await _postJson(
+        Uri(
+          scheme: 'http',
+          host: pairing.host,
+          port: pairing.port,
+          path: '/pair/ack',
+        ),
+        body,
+      );
+      if (result == null) continue;
+      if (result.status != 200) return false;
+      final data = result.data;
+      if (data == null) return false;
+      final opened = _openEnvelope(
+        pairing.token,
+        data,
+        requesterId,
+        'pair-ack-response',
+      );
+      if (opened == null || opened['deviceId'] != peerId) return false;
+      final echoed = opened['proof'];
+      if (echoed is! String || !_secureEquals(echoed, proof)) return false;
+      return true;
+    }
+    return false;
   }
 
   Future<bool> sendCommand(
@@ -501,34 +977,91 @@ class DeviceConnectEngine {
     String action, {
     double? value,
   }) async {
-    var token = _clientTokens[device.id];
-    if (token == null) {
+    var pairing = _clientPairings[device.id];
+    if (pairing == null) {
       if (!await pairDevice(device)) return false;
-      token = _clientTokens[device.id];
-      if (token == null) return false;
+      pairing = _clientPairings[device.id];
+      if (pairing == null) return false;
     }
+    if (pairing.host != device.host || pairing.port != device.port) {
+      _updatePeerPaired(device.id, false);
+      return false;
+    }
+    var active = pairing;
     for (var attempt = 0; attempt < 2; attempt++) {
-      final result = await _postJson(
+      final body = <String, dynamic>{'action': action, 'value': ?value};
+      final challenge = await _postJson(
         Uri(
           scheme: 'http',
-          host: device.host,
-          port: device.port,
-          path: '/command',
+          host: active.host,
+          port: active.port,
+          path: '/challenge',
         ),
-        {'action': action, 'value': ?value},
-        headers: {'x-pulse-device-id': _deviceId, 'x-pulse-token': token!},
+        {'deviceId': _deviceId},
       );
-      if (result?.status == 200) {
-        _updatePeerPaired(device.id, true);
-        return true;
+      final nonce = challenge?.data?['nonce'];
+      final challengeMac = challenge?.data?['mac'];
+      final challengePeerId = challenge?.data?['deviceId'];
+      _HttpResult? result;
+      if (challenge?.status == 200 &&
+          nonce is String &&
+          nonce.isNotEmpty &&
+          challengePeerId == device.id &&
+          challengeMac is String &&
+          _secureEquals(
+            challengeMac,
+            _challengeProof(active.token, _deviceId, device.id, nonce),
+          )) {
+        final envelope = _sealEnvelope(
+          active.token,
+          body,
+          '$_deviceId\n$nonce',
+          'command',
+        );
+        final envelopeBytes = utf8.encode(jsonEncode(envelope));
+        final bodyHash = sha256.convert(envelopeBytes).toString();
+        final proof = Hmac(sha256, utf8.encode(active.token))
+            .convert(utf8.encode('command\n$_deviceId\n$nonce\n$bodyHash'))
+            .toString();
+        result = await _postJson(
+          Uri(
+            scheme: 'http',
+            host: active.host,
+            port: active.port,
+            path: '/command',
+          ),
+          envelope,
+          encodedBody: envelopeBytes,
+          headers: {
+            'x-pulse-device-id': _deviceId,
+            'x-pulse-nonce': nonce,
+            'x-pulse-proof': proof,
+          },
+        );
+        if (result?.status == 200 && result?.data != null) {
+          final responseEnvelope = _openEnvelope(
+            active.token,
+            result!.data!,
+            '$_deviceId\n$nonce',
+            'command-response',
+          );
+          if (responseEnvelope != null &&
+              responseEnvelope['ok'] == true &&
+              responseEnvelope['deviceId'] == device.id) {
+            _updatePeerPaired(device.id, true);
+            return true;
+          }
+        }
       }
-      if (result?.status == 401 && attempt == 0) {
-        _clientTokens.remove(device.id);
-        await _persistTokenMap(_clientTokensSettingKey, _clientTokens);
+      final authFailed = challenge?.status == 401 || result?.status == 401;
+      if (authFailed && attempt == 0) {
+        _clientPairings.remove(device.id);
+        await _persistClientPairings();
         _updatePeerPaired(device.id, false);
         if (!await pairDevice(device)) return false;
-        token = _clientTokens[device.id];
-        if (token == null) return false;
+        final renewed = _clientPairings[device.id];
+        if (renewed == null) return false;
+        active = renewed;
         continue;
       }
       return false;
@@ -539,6 +1072,7 @@ class DeviceConnectEngine {
   Future<_HttpResult?> _postJson(
     Uri uri,
     Map<String, dynamic> body, {
+    List<int>? encodedBody,
     Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 8),
   }) async {
@@ -547,7 +1081,7 @@ class DeviceConnectEngine {
       final request = await client.postUrl(uri).timeout(timeout);
       request.headers.contentType = ContentType.json;
       headers?.forEach(request.headers.set);
-      request.write(jsonEncode(body));
+      request.add(encodedBody ?? utf8.encode(jsonEncode(body)));
       final response = await request.close().timeout(timeout);
       final text = await _readResponseText(response).timeout(timeout);
       Map<String, dynamic>? data;
@@ -599,13 +1133,118 @@ class DeviceConnectEngine {
     return id != null && RegExp(r'^[a-f0-9]{16,64}$').hasMatch(id);
   }
 
+  DeviceConnectCredentialStore get _credentials =>
+      DeviceConnectCredentialStore.instance;
+
   Future<void> _loadTokens() async {
+    await _migrateLegacyCredentials();
     _issuedTokens
       ..clear()
-      ..addAll(await _readTokenMap(_issuedTokensSettingKey));
-    _clientTokens
+      ..addAll(await _readSecureTokenMap(_issuedTokensCredentialKey));
+    _issuedNames
       ..clear()
-      ..addAll(await _readTokenMap(_clientTokensSettingKey));
+      ..addAll(await _readTokenMap(_issuedNamesSettingKey))
+      ..removeWhere((deviceId, _) => !_issuedTokens.containsKey(deviceId));
+    _clientPairings
+      ..clear()
+      ..addAll(await _readClientPairings());
+    _publishPairedPeers();
+  }
+
+  /// Moves tokens written by older builds out of `app_settings` (and out of
+  /// workspace copies on the next sync).
+  Future<void> _migrateLegacyCredentials() async {
+    var removed = false;
+    final legacyIssued = await LocalDatabase.instance.getSetting(
+      _issuedTokensSettingKey,
+    );
+    if (legacyIssued != null && legacyIssued.isNotEmpty) {
+      try {
+        if (await _credentials.read(_issuedTokensCredentialKey) == null) {
+          await _credentials.write(_issuedTokensCredentialKey, legacyIssued);
+        }
+        await LocalDatabase.instance.removeSetting(_issuedTokensSettingKey);
+        removed = true;
+      } catch (_) {}
+    }
+    final legacyClients = await LocalDatabase.instance.getSetting(
+      _clientTokensSettingKey,
+    );
+    if (legacyClients != null && legacyClients.isNotEmpty) {
+      try {
+        if (await _credentials.read(_clientPairingsCredentialKey) == null) {
+          await _credentials.write(_clientPairingsCredentialKey, legacyClients);
+        }
+        await LocalDatabase.instance.removeSetting(_clientTokensSettingKey);
+        removed = true;
+      } catch (_) {}
+    }
+    if (removed) {
+      try {
+        await LocalDatabase.instance.syncToWorkspace();
+      } catch (_) {}
+    }
+  }
+
+  Future<Map<String, String>> _readSecureTokenMap(String name) async {
+    final raw = await _credentials.read(name);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final result = <String, String>{};
+      decoded.forEach((key, value) {
+        if (key is String && value is String && value.isNotEmpty) {
+          result[key] = value;
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _persistIssuedTokens() {
+    return _credentials.write(
+      _issuedTokensCredentialKey,
+      jsonEncode(_issuedTokens),
+    );
+  }
+
+  /// Removes this device's approval for [deviceId] and invalidates its token.
+  Future<void> revokePairing(String deviceId) async {
+    final previousToken = _issuedTokens[deviceId];
+    if (previousToken == null) return;
+    final previousName = _issuedNames[deviceId];
+    _issuedTokens.remove(deviceId);
+    _issuedNames.remove(deviceId);
+    _pendingPairings.remove(deviceId);
+    _challenges.removeWhere((_, challenge) => challenge.deviceId == deviceId);
+    try {
+      await _persistIssuedTokens();
+    } catch (_) {
+      _issuedTokens[deviceId] = previousToken;
+      if (previousName != null) _issuedNames[deviceId] = previousName;
+      _publishPairedPeers();
+      return;
+    }
+    await _persistTokenMap(_issuedNamesSettingKey, _issuedNames);
+    _publishPairedPeers();
+  }
+
+  void _publishPairedPeers() {
+    final peers =
+        [
+          for (final deviceId in _issuedTokens.keys)
+            PairedPeer(
+              deviceId: deviceId,
+              deviceName: _issuedNames[deviceId] ?? deviceId,
+            ),
+        ]..sort(
+          (a, b) =>
+              a.deviceName.toLowerCase().compareTo(b.deviceName.toLowerCase()),
+        );
+    pairedPeers.value = List<PairedPeer>.unmodifiable(peers);
   }
 
   Future<Map<String, String>> _readTokenMap(String key) async {
@@ -632,12 +1271,185 @@ class DeviceConnectEngine {
     } catch (_) {}
   }
 
+  Future<Map<String, _ClientPairing>> _readClientPairings() async {
+    try {
+      final raw = await _credentials.read(_clientPairingsCredentialKey);
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final result = <String, _ClientPairing>{};
+      decoded.forEach((id, value) {
+        if (id is! String || value is! Map) return;
+        final token = value['token'];
+        final host = value['host'];
+        final port = value['port'];
+        if (token is String &&
+            token.isNotEmpty &&
+            host is String &&
+            host.isNotEmpty &&
+            port is int &&
+            port >= 1 &&
+            port <= 65535) {
+          result[id] = _ClientPairing(token: token, host: host, port: port);
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _persistClientPairings() async {
+    await _credentials.write(
+      _clientPairingsCredentialKey,
+      jsonEncode({
+        for (final entry in _clientPairings.entries)
+          entry.key: {
+            'token': entry.value.token,
+            'host': entry.value.host,
+            'port': entry.value.port,
+          },
+      }),
+    );
+  }
+
   String _defaultDeviceName() {
     try {
       final host = Platform.localHostname.trim();
       if (host.isNotEmpty) return host;
     } catch (_) {}
     return 'Pulse Studio';
+  }
+
+  void _pruneChallenges() {
+    final cutoff = DateTime.now().subtract(
+      const Duration(seconds: _challengeTtlSeconds),
+    );
+    _challenges.removeWhere(
+      (_, challenge) => challenge.createdAt.isBefore(cutoff),
+    );
+  }
+
+  BigInt _generateDhPrivateKey() {
+    return BigInt.parse(_randomHex(32), radix: 16) | BigInt.one;
+  }
+
+  bool _validDhPublicHex(String hex) {
+    if (hex.length < 2 ||
+        hex.length > 512 ||
+        !RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
+      return false;
+    }
+    final value = BigInt.parse(hex, radix: 16);
+    return value > BigInt.one && value < _dhPrime - BigInt.one;
+  }
+
+  String _dhPublicKey(BigInt privateKey) {
+    final publicKey = BigInt.two.modPow(privateKey, _dhPrime);
+    return publicKey.toRadixString(16).padLeft(512, '0');
+  }
+
+  BigInt _dhShared(String peerPublicHex, BigInt privateKey) {
+    return BigInt.parse(peerPublicHex, radix: 16).modPow(privateKey, _dhPrime);
+  }
+
+  String _dhSharedHex(BigInt shared) {
+    return shared.toRadixString(16).padLeft(512, '0');
+  }
+
+  List<int> _hmacBytes(List<int> key, String message) {
+    return Hmac(sha256, key).convert(utf8.encode(message)).bytes;
+  }
+
+  Map<String, dynamic> _sealEnvelope(
+    String token,
+    Map<String, dynamic> payload,
+    String aad,
+    String domain,
+  ) {
+    final encKey = _hmacBytes(utf8.encode(token), 'pulse-$domain-enc');
+    final macKey = _hmacBytes(utf8.encode(token), 'pulse-$domain-mac');
+    final nonce = _randomHex(16);
+    final cipher = _xorStream(utf8.encode(jsonEncode(payload)), encKey, nonce);
+    final ciphertext = base64.encode(cipher);
+    final mac = Hmac(
+      sha256,
+      macKey,
+    ).convert(utf8.encode('$domain\n$aad\n$nonce\n$ciphertext')).toString();
+    return {'nonce': nonce, 'ciphertext': ciphertext, 'mac': mac};
+  }
+
+  Map<String, dynamic>? _openEnvelope(
+    String token,
+    Map<String, dynamic> envelope,
+    String aad,
+    String domain,
+  ) {
+    final nonce = envelope['nonce'];
+    final ciphertext = envelope['ciphertext'];
+    final mac = envelope['mac'];
+    if (nonce is! String ||
+        nonce.isEmpty ||
+        ciphertext is! String ||
+        ciphertext.isEmpty ||
+        ciphertext.length > _maxResponseBytes ||
+        mac is! String ||
+        mac.isEmpty) {
+      return null;
+    }
+    final macKey = _hmacBytes(utf8.encode(token), 'pulse-$domain-mac');
+    final expectedMac = Hmac(
+      sha256,
+      macKey,
+    ).convert(utf8.encode('$domain\n$aad\n$nonce\n$ciphertext')).toString();
+    if (!_secureEquals(expectedMac, mac)) return null;
+    try {
+      final encKey = _hmacBytes(utf8.encode(token), 'pulse-$domain-enc');
+      final plain = _xorStream(base64.decode(ciphertext), encKey, nonce);
+      final decoded = jsonDecode(utf8.decode(plain));
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<int> _xorStream(List<int> input, List<int> key, String nonce) {
+    final output = <int>[];
+    for (var counter = 0; output.length < input.length; counter++) {
+      final block = _hmacBytes(key, '$nonce:$counter');
+      for (final byte in block) {
+        if (output.length < input.length) {
+          output.add(byte ^ input[output.length]);
+        }
+      }
+    }
+    return output;
+  }
+
+  String _sealToken(String token, List<int> encKey, String nonce) {
+    return base64.encode(_xorStream(utf8.encode(token), encKey, nonce));
+  }
+
+  String? _openToken(String sealed, List<int> encKey, String nonce) {
+    try {
+      final input = base64.decode(sealed);
+      if (input.isEmpty || input.length > 256) return null;
+      final output = <int>[];
+      for (var counter = 0; output.length < input.length; counter++) {
+        final block = _hmacBytes(encKey, '$nonce:$counter');
+        for (final byte in block) {
+          if (output.length < input.length) {
+            output.add(byte ^ input[output.length]);
+          }
+        }
+      }
+      final token = utf8.decode(output);
+      return token.isEmpty ? null : token;
+    } catch (_) {
+      return null;
+    }
   }
 
   String _randomHex(int bytes) {

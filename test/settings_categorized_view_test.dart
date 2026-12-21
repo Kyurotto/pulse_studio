@@ -264,6 +264,13 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      LocalDatabase.debugGetAllSettingsOverride = () async => {};
+      LocalDatabase.debugSaveSettingOverride = (key, value) async {};
+      addTearDown(() {
+        LocalDatabase.debugGetAllSettingsOverride = null;
+        LocalDatabase.debugSaveSettingOverride = null;
+      });
+
       final controller = MusicPlayerController();
 
       await tester.pumpWidget(
@@ -307,14 +314,14 @@ void main() {
       expect(find.text('Spotify Connect control'), findsOneWidget);
       expect(
         find.text(
-          "Lets you control Spotify from your phone's lock screen when listening on another device.",
+          'Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them.',
         ),
         findsOneWidget,
       );
       expect(find.text('Local device visibility'), findsOneWidget);
       expect(
         find.text(
-          'Only devices connected to your local Wi-Fi or ethernet are shown in the Devices menu.',
+          'Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it.',
         ),
         findsOneWidget,
       );

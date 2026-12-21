@@ -16,15 +16,18 @@ class DeviceConnectService {
   final DeviceConnectEngine _engine = DeviceConnectEngine();
   Future<void> _queue = Future<void>.value();
   bool _initialized = false;
-  bool _spotifyConnectControlEnabled = true;
+  bool _spotifyConnectControlEnabled = false;
   bool _localDeviceVisibilityEnabled = false;
   DevicePairingHandler? _pairingHandler;
+  final ValueNotifier<int> _stateRevision = ValueNotifier<int>(0);
 
   ValueListenable<List<RemoteDevice>> get devices => _engine.devices;
+  ValueListenable<List<PairedPeer>> get pairedPeers => _engine.pairedPeers;
   bool get isSupported => _engine.isSupported;
   String get deviceName => _engine.deviceName;
   bool get spotifyConnectControlEnabled => _spotifyConnectControlEnabled;
   bool get localDeviceVisibilityEnabled => _localDeviceVisibilityEnabled;
+  ValueListenable<int> get stateRevision => _stateRevision;
 
   DevicePairingHandler? get onPairingRequest => _pairingHandler;
 
@@ -35,7 +38,7 @@ class DeviceConnectService {
 
   /// Serializes lifecycle and network updates so a quick dispose cannot leave
   /// the LAN server or discovery socket running after teardown.
-  Future<void> _serialize(Future<void> Function() task) {
+  Future<T> _serialize<T>(Future<T> Function() task) {
     final next = _queue.then((_) => task());
     _queue = next.then<void>((_) {}, onError: (Object _) {});
     return next;
@@ -53,47 +56,74 @@ class DeviceConnectService {
         connectEnabled: _spotifyConnectControlEnabled,
         localVisibilityEnabled: _localDeviceVisibilityEnabled,
       );
+      _stateRevision.value++;
     });
   }
 
   Future<void> _loadSettings() async {
     try {
       final settings = await LocalDatabase.instance.getAllSettings();
-      if (settings.containsKey(spotifyConnectControlSettingKey)) {
-        _spotifyConnectControlEnabled =
-            settings[spotifyConnectControlSettingKey] != 'false';
-      }
-      if (settings.containsKey(localDeviceVisibilitySettingKey)) {
-        _localDeviceVisibilityEnabled =
-            settings[localDeviceVisibilitySettingKey] == 'true';
-      }
-    } catch (_) {}
+      _spotifyConnectControlEnabled =
+          settings[spotifyConnectControlSettingKey] != 'false';
+      _localDeviceVisibilityEnabled =
+          settings[localDeviceVisibilitySettingKey] == 'true';
+    } catch (error) {
+      // Fail closed: an unreadable setting must not start remote control.
+      _spotifyConnectControlEnabled = false;
+      _localDeviceVisibilityEnabled = false;
+      debugPrint('[DeviceConnect] settings unavailable: $error');
+    }
   }
 
-  Future<void> setSpotifyConnectControl(bool enabled) {
-    _spotifyConnectControlEnabled = enabled;
-    SystemMediaSessionService.instance.setEnabled(enabled);
+  Future<bool> _saveDeviceSetting(String key, bool enabled) async {
+    try {
+      await LocalDatabase.instance.saveSetting(key, enabled.toString());
+      return true;
+    } catch (error) {
+      debugPrint('[DeviceConnect] failed to save $key: $error');
+      return false;
+    }
+  }
+
+  Future<bool> setSpotifyConnectControl(bool enabled) {
     return _serialize(() async {
-      if (!_initialized) return;
-      await _engine.update(
-        connectEnabled: _spotifyConnectControlEnabled,
-        localVisibilityEnabled: _localDeviceVisibilityEnabled,
-      );
+      if (!await _saveDeviceSetting(spotifyConnectControlSettingKey, enabled)) {
+        return false;
+      }
+      _spotifyConnectControlEnabled = enabled;
+      _stateRevision.value++;
+      SystemMediaSessionService.instance.setEnabled(enabled);
+      if (_initialized) {
+        await _engine.update(
+          connectEnabled: _spotifyConnectControlEnabled,
+          localVisibilityEnabled: _localDeviceVisibilityEnabled,
+        );
+      }
+      return true;
     });
   }
 
-  Future<void> setLocalDeviceVisibility(bool enabled) {
-    _localDeviceVisibilityEnabled = enabled;
+  Future<bool> setLocalDeviceVisibility(bool enabled) {
     return _serialize(() async {
-      if (!_initialized) return;
-      await _engine.update(
-        connectEnabled: _spotifyConnectControlEnabled,
-        localVisibilityEnabled: _localDeviceVisibilityEnabled,
-      );
+      if (!await _saveDeviceSetting(localDeviceVisibilitySettingKey, enabled)) {
+        return false;
+      }
+      _localDeviceVisibilityEnabled = enabled;
+      _stateRevision.value++;
+      if (_initialized) {
+        await _engine.update(
+          connectEnabled: _spotifyConnectControlEnabled,
+          localVisibilityEnabled: _localDeviceVisibilityEnabled,
+        );
+      }
+      return true;
     });
   }
 
   Future<bool> pairDevice(RemoteDevice device) => _engine.pairDevice(device);
+
+  Future<void> revokePairing(String deviceId) =>
+      _engine.revokePairing(deviceId);
 
   Future<bool> sendCommand(
     RemoteDevice device,

@@ -29,9 +29,15 @@ const mimeTypes = {
 };
 
 createServer((req, res) => {
-  const urlPath = decodeURIComponent(
-    new URL(req.url ?? '/', 'http://127.0.0.1').pathname,
-  );
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(
+      new URL(req.url ?? '/', 'http://127.0.0.1').pathname,
+    );
+  } catch {
+    res.writeHead(400).end();
+    return;
+  }
   let filePath = resolve(join(root, urlPath));
   if (filePath !== root && !filePath.startsWith(root + sep)) {
     res.writeHead(403).end();

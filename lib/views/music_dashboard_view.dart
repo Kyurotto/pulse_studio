@@ -51,6 +51,67 @@ class MusicDashboardView extends StatefulWidget {
   State<MusicDashboardView> createState() => _MusicDashboardViewState();
 }
 
+class _PairingApprovalDialog extends StatefulWidget {
+  const _PairingApprovalDialog({
+    required this.deviceName,
+    required this.expiresAt,
+  });
+
+  final String deviceName;
+  final DateTime expiresAt;
+
+  @override
+  State<_PairingApprovalDialog> createState() => _PairingApprovalDialogState();
+}
+
+class _PairingApprovalDialogState extends State<_PairingApprovalDialog> {
+  Timer? _expiryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    final remaining = widget.expiresAt.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _expire());
+      return;
+    }
+    _expiryTimer = Timer(remaining, _expire);
+  }
+
+  void _expire() {
+    if (!mounted) return;
+    Navigator.of(context).pop(false);
+  }
+
+  @override
+  void dispose() {
+    _expiryTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Pair device?'),
+      content: Text(
+        '${widget.deviceName} wants to control playback on this device '
+        'over your local network.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('device-pairing-allow'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Allow'),
+        ),
+      ],
+    );
+  }
+}
+
 class _MusicDashboardViewState extends State<MusicDashboardView> {
   late final MusicPlayerController _controller;
   late final RadioDiscoveryService _radioService;
@@ -169,25 +230,12 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
 
   Future<bool> _confirmDevicePairing(DevicePairingRequest request) async {
     if (!mounted) return false;
+    if (!request.expiresAt.isAfter(DateTime.now())) return false;
     final allowed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Pair device?'),
-        content: Text(
-          '${request.deviceName} wants to control playback on this device '
-          'over your local network.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('device-pairing-allow'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Allow'),
-          ),
-        ],
+      builder: (_) => _PairingApprovalDialog(
+        deviceName: request.deviceName,
+        expiresAt: request.expiresAt,
       ),
     );
     return allowed ?? false;

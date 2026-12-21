@@ -136,13 +136,17 @@ class _DevicesSheetState extends State<DevicesSheet> {
                   child: SingleChildScrollView(
                     key: const Key('devices-sheet'),
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                    child: service.isSupported
-                        ? _buildLanContent(context, service)
-                        : _buildMessage(
+                    child: !service.isSupported
+                        ? _buildMessage(
                             context,
                             Icons.devices_other_rounded,
                             'Devices are available on the Pulse Studio desktop '
                             'and mobile apps.',
+                          )
+                        : ValueListenableBuilder<int>(
+                            valueListenable: service.stateRevision,
+                            builder: (context, _, _) =>
+                                _buildLanContent(context, service),
                           ),
                   ),
                 ),
@@ -172,8 +176,9 @@ class _DevicesSheetState extends State<DevicesSheet> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              'This device is hidden from other devices. Turn on Local device '
-              'visibility in Settings → Apps and devices to appear nearby.',
+              'This device is not advertising itself to other devices. Turn on '
+              'Local device visibility in Settings → Apps and devices to appear '
+              'nearby.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

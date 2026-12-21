@@ -41,16 +41,18 @@ async function openAppsAndDevices(page: Page) {
   await expect(
     page.getByText('Device management', { exact: true }).first(),
   ).toBeVisible();
+  await expect(page.getByText(/Paired devices/).first()).toBeVisible();
+  await expect(page.getByText(/No paired devices/).first()).toBeVisible();
 }
 
 const spotifyConnectSwitch = (page: Page) =>
   page.getByRole('switch', {
-    name: /^Spotify Connect control\s+Lets you control Spotify from your phone's lock screen when listening on another device\.$/,
+    name: /^Spotify Connect control\s+Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them\.$/,
   });
 
 const localDeviceVisibilitySwitch = (page: Page) =>
   page.getByRole('switch', {
-    name: /^Local device visibility\s+Only devices connected to your local Wi-Fi or ethernet are shown in the Devices menu\.$/,
+    name: /^Local device visibility\s+Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it\.$/,
   });
 
 const localAudioSwitch = (page: Page) =>
@@ -82,6 +84,8 @@ test('Apps and devices owns Local audio files and the toggle persists', async ({
   await expect(spotifyConnect).toBeVisible();
   await expect(spotifyConnect).toBeInViewport();
   await expect(spotifyConnect).toHaveAttribute('aria-checked', 'true');
+  await tap(spotifyConnect);
+  await expect(spotifyConnect).toHaveAttribute('aria-checked', 'false');
 
   const localVisibility = localDeviceVisibilitySwitch(page);
   await expect(localVisibility).toBeVisible();
@@ -107,5 +111,9 @@ test('Apps and devices owns Local audio files and the toggle persists', async ({
   await expect(localDeviceVisibilitySwitch(page)).toHaveAttribute(
     'aria-checked',
     'true',
+  );
+  await expect(spotifyConnectSwitch(page)).toHaveAttribute(
+    'aria-checked',
+    'false',
   );
 });
