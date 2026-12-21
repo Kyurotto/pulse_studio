@@ -40,14 +40,28 @@ class _RecordingController extends MusicPlayerController {
 class _MemoryCredentialStore extends DeviceConnectCredentialStore {
   final Map<String, String> values = {};
   final Set<String> failingWrites = {};
+  final Set<String> failingReads = {};
+  String? gatedWrite;
+  Completer<void>? writeGate;
 
   @override
-  Future<String?> read(String name) async => values[name];
+  Future<String?> read(String name) async {
+    if (failingReads.contains(name)) {
+      throw StateError('read failed: $name');
+    }
+    return values[name];
+  }
 
   @override
   Future<void> write(String name, String value) async {
     if (failingWrites.contains(name)) {
       throw StateError('write failed: $name');
+    }
+    if (gatedWrite == name) {
+      gatedWrite = null;
+      final gate = writeGate;
+      writeGate = null;
+      await gate?.future;
     }
     values[name] = value;
   }
@@ -92,6 +106,64 @@ Future<int> _freeUdpPort() async {
   final port = socket.port;
   socket.close();
   return port;
+}
+
+/// Forwards HTTP to a real host, but drops the `/pair/ack` response so the
+/// requester cannot tell whether the host committed the grant.
+class _DropAckResponseProxy {
+  _DropAckResponseProxy(this.targetPort);
+
+  final int targetPort;
+  HttpServer? _server;
+  final HttpClient _client = HttpClient();
+
+  int get port => _server!.port;
+
+  Future<void> start() async {
+    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    _server!.listen((request) async {
+      try {
+        final body = await utf8.decoder.bind(request).join();
+        final upstream = await _client.postUrl(
+          Uri(
+            scheme: 'http',
+            host: '127.0.0.1',
+            port: targetPort,
+            path: request.uri.path,
+          ),
+        );
+        request.headers.forEach((name, values) {
+          if (name == 'host' || name == 'content-length') return;
+          for (final value in values) {
+            upstream.headers.add(name, value);
+          }
+        });
+        upstream.write(body);
+        final response = await upstream.close();
+        final text = await utf8.decoder.bind(response).join();
+        if (request.uri.path == '/pair/ack') {
+          final socket = await request.response.detachSocket(
+            writeHeaders: false,
+          );
+          socket.destroy();
+          return;
+        }
+        request.response.statusCode = response.statusCode;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(text);
+        await request.response.close();
+      } catch (_) {
+        try {
+          await request.response.close();
+        } catch (_) {}
+      }
+    });
+  }
+
+  Future<void> close() async {
+    _client.close(force: true);
+    await _server?.close(force: true);
+  }
 }
 
 Future<void> _waitUntil(
@@ -434,14 +506,15 @@ void main() {
         );
         expect(spoofed.isPaired, isFalse);
 
-        // The saved credential is not sent to the new endpoint.
+        // The saved credential is not sent to the new endpoint: only a
+        // verification challenge is tried, and the endpoint cannot answer it.
         expect(await clientEngine.sendCommand(spoofed, 'toggle'), isFalse);
         expect(hostController.calls, isEmpty);
-        expect(fakeRequests, isEmpty);
+        expect(fakeRequests, ['/challenge']);
 
         // Pairing success is bound to the peer's own device ID.
         expect(await clientEngine.pairDevice(spoofed), isFalse);
-        expect(fakeRequests, ['/pair']);
+        expect(fakeRequests, ['/challenge', '/pair']);
         expect(
           clientEngine.devices.value
               .firstWhere((d) => d.id == pairedId)
@@ -879,5 +952,331 @@ void main() {
       http.close(force: true);
     }
     expect(await clientEngine.sendCommand(hostDevice, 'toggle'), isTrue);
+  });
+
+  test('both devices show the same pairing code during approval', () async {
+    final hostEngine = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    String? codeFromRequest;
+    String? codeOnRequester;
+    hostEngine.setPairingHandler((request) async {
+      codeFromRequest = request.pairingCode;
+      codeOnRequester = clientEngine.pairingCode.value;
+      return true;
+    });
+    await hostEngine.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final hostDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: hostEngine.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(hostDevice), isTrue);
+    expect(codeFromRequest, matches(RegExp(r'^\d{6}$')));
+    expect(codeFromRequest, codeOnRequester);
+    expect(clientEngine.pairingCode.value, isNull);
+  });
+
+  test('an uncertain acknowledgement keeps the new grant on the requester', () async {
+    final hostEngine = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    hostEngine.setPairingHandler((_) async => true);
+    await hostEngine.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final proxy = _DropAckResponseProxy(hostEngine.debugHttpPort!);
+    await proxy.start();
+    addTearDown(proxy.close);
+    final hostDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: proxy.port,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(hostDevice), isFalse);
+    // The host committed the grant even though the acknowledgement was lost.
+    expect(hostEngine.pairedPeers.value, hasLength(1));
+    // The requester kept the new grant, so control still works.
+    expect(await clientEngine.sendCommand(hostDevice, 'toggle'), isTrue);
+    expect(hostController.calls, ['toggle']);
+  });
+
+  test('turning control off cancels a grant promotion in progress', () async {
+    final hostEngine = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    hostEngine.setPairingHandler((_) async => true);
+    await hostEngine.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final hostDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: hostEngine.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(hostDevice), isTrue);
+    final issuedBefore = credentialStore.values['issued_tokens'];
+
+    final gate = Completer<void>();
+    credentialStore.writeGate = gate;
+    credentialStore.gatedWrite = 'issued_tokens';
+    final pairing = clientEngine.pairDevice(hostDevice);
+    await _waitUntil(
+      () => credentialStore.gatedWrite == null,
+      reason: 'the grant write to start',
+    );
+    await hostEngine.update(
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    gate.complete();
+    expect(await pairing, isFalse);
+    await _waitUntil(
+      () => credentialStore.values['issued_tokens'] == issuedBefore,
+      reason: 'the promotion to be reverted',
+    );
+    expect(hostEngine.pairedPeers.value, hasLength(1));
+  });
+
+  test('a failed credential read does not overwrite stored grants', () async {
+    final hostEngine = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    hostEngine.setPairingHandler((_) async => true);
+    await hostEngine.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final savedGrants = jsonEncode({
+      'bbbbbbbbbbbbbbbbbbbbbbbb': 'saved-token',
+    });
+    credentialStore.values['issued_tokens'] = savedGrants;
+    credentialStore.failingReads.add('issued_tokens');
+    credentialStore.values['client_pairings'] = 'saved-client-pairings';
+    credentialStore.failingReads.add('client_pairings');
+
+    final secondHost = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    secondHost.setPairingHandler((_) async => true);
+    await hostEngine.shutdown();
+    await secondHost.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    expect(secondHost.pairedPeers.value, isEmpty);
+
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final hostDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: secondHost.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(hostDevice), isFalse);
+    expect(credentialStore.values['issued_tokens'], savedGrants);
+    expect(
+      credentialStore.values['client_pairings'],
+      'saved-client-pairings',
+    );
+  });
+
+  test('failed removal reports false and keeps the grant', () async {
+    final hostEngine = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    hostEngine.setPairingHandler((_) async => true);
+    await hostEngine.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final hostDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: hostEngine.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(hostDevice), isTrue);
+    credentialStore.failingWrites.add('issued_tokens');
+    expect(
+      await hostEngine.revokePairing(clientEngine.debugDeviceId),
+      isFalse,
+    );
+    credentialStore.failingWrites.remove('issued_tokens');
+    expect(hostEngine.pairedPeers.value, hasLength(1));
+    expect(await hostEngine.revokePairing(clientEngine.debugDeviceId), isTrue);
+    expect(hostEngine.pairedPeers.value, isEmpty);
+  });
+
+  test('a saved pairing rebinds to a verified new endpoint', () async {
+    final firstHost = host = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    firstHost.setPairingHandler((_) async => true);
+    await firstHost.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final clientEngine = client = DeviceConnectEngine(
+      discoveryPort: await _freeUdpPort(),
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Client Studio',
+      deviceIdOverride: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      allowNetworkInTests: true,
+    );
+    await clientEngine.start(
+      clientController,
+      connectEnabled: false,
+      localVisibilityEnabled: false,
+    );
+    final oldDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: firstHost.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.pairDevice(oldDevice), isTrue);
+    final oldPort = firstHost.debugHttpPort!;
+    await firstHost.shutdown();
+
+    var newPort = await _freeUdpPort();
+    while (newPort == oldPort) {
+      newPort = await _freeUdpPort();
+    }
+    final secondHost = host = DeviceConnectEngine(
+      discoveryPort: newPort,
+      broadcastAddress: '127.0.0.1',
+      deviceNameOverride: 'Host Studio',
+      deviceIdOverride: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      allowNetworkInTests: true,
+    );
+    await secondHost.start(
+      hostController,
+      connectEnabled: true,
+      localVisibilityEnabled: false,
+    );
+    final newDevice = RemoteDevice(
+      id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      name: 'Host Studio',
+      host: '127.0.0.1',
+      port: secondHost.debugHttpPort!,
+      lastSeen: DateTime.now(),
+    );
+    expect(await clientEngine.sendCommand(newDevice, 'toggle'), isTrue);
+    expect(hostController.calls, ['toggle']);
+    final pairings =
+        jsonDecode(credentialStore.values['client_pairings']!) as Map;
+    expect(
+      ((pairings['aaaaaaaaaaaaaaaaaaaaaaaa'] as Map)['port']),
+      secondHost.debugHttpPort,
+    );
   });
 }

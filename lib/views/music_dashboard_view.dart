@@ -54,10 +54,12 @@ class MusicDashboardView extends StatefulWidget {
 class _PairingApprovalDialog extends StatefulWidget {
   const _PairingApprovalDialog({
     required this.deviceName,
+    required this.pairingCode,
     required this.expiresAt,
   });
 
   final String deviceName;
+  final String pairingCode;
   final DateTime expiresAt;
 
   @override
@@ -91,11 +93,32 @@ class _PairingApprovalDialogState extends State<_PairingApprovalDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('Pair device?'),
-      content: Text(
-        '${widget.deviceName} wants to control playback on this device '
-        'over your local network.',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.deviceName} wants to control playback on this device '
+            'over your local network.',
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Check that the other device shows this code:',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            widget.pairingCode,
+            key: const Key('device-pairing-code'),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2,
+            ),
+          ),
+        ],
       ),
       actions: [
         TextButton(
@@ -235,6 +258,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       context: context,
       builder: (_) => _PairingApprovalDialog(
         deviceName: request.deviceName,
+        pairingCode: request.pairingCode,
         expiresAt: request.expiresAt,
       ),
     );

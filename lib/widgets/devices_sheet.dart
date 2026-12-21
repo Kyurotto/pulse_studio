@@ -246,13 +246,25 @@ class _DevicesSheetState extends State<DevicesSheet> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          subtitle: Text(
-            device.isPaired
-                ? 'Paired · ${device.host}'
-                : 'Not paired · ${device.host}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          subtitle: pairing
+              ? ValueListenableBuilder<String?>(
+                  valueListenable: _service.pairingCode,
+                  builder: (context, code, _) => Text(
+                    code == null
+                        ? 'Waiting for approval…'
+                        : 'Confirm code $code on the other device',
+                    key: const Key('pairing-code-hint'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              : Text(
+                  device.isPaired
+                      ? 'Paired · ${device.host}'
+                      : 'Not paired · ${device.host}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
           trailing: device.isPaired
               ? Icon(
                   Icons.check_circle_rounded,

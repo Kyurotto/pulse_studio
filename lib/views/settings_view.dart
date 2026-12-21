@@ -408,8 +408,21 @@ class _SettingsViewState extends State<SettingsView> {
     }
   }
 
-  void _revokePairedPeer(PairedPeer peer) {
-    unawaited(DeviceConnectService.instance.revokePairing(peer.deviceId));
+  Future<void> _revokePairedPeer(PairedPeer peer) async {
+    var removed = false;
+    try {
+      removed = await DeviceConnectService.instance.revokePairing(
+        peer.deviceId,
+      );
+    } catch (error) {
+      debugPrint('Error removing paired device: $error');
+    }
+    if (!mounted) return;
+    if (!removed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not remove paired device.')),
+      );
+    }
   }
 
   Future<void> _setLocalMusicEnabled(bool enabled) async {

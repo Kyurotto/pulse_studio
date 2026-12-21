@@ -47,11 +47,16 @@ class DevicePairingRequest {
   const DevicePairingRequest({
     required this.deviceId,
     required this.deviceName,
+    required this.pairingCode,
     required this.expiresAt,
   });
 
   final String deviceId;
   final String deviceName;
+
+  /// Short code shown on both devices. It is derived from the requester's
+  /// one-time public key, so a different requester shows a different code.
+  final String pairingCode;
   final DateTime expiresAt;
 }
 

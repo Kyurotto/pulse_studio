@@ -14,13 +14,11 @@ class DeviceConnectCredentialStore {
   final FlutterSecureStorage _storage;
   static const String _prefix = 'pulse_lan_';
 
+  /// Returns null only when the entry is missing. A failed read throws, so
+  /// callers do not overwrite stored credentials they could not load.
   Future<String?> read(String name) async {
-    try {
-      final value = await _storage.read(key: '$_prefix$name');
-      return (value == null || value.isEmpty) ? null : value;
-    } catch (_) {
-      return null;
-    }
+    final value = await _storage.read(key: '$_prefix$name');
+    return (value == null || value.isEmpty) ? null : value;
   }
 
   Future<void> write(String name, String value) async {

@@ -23,6 +23,7 @@ class DeviceConnectService {
 
   ValueListenable<List<RemoteDevice>> get devices => _engine.devices;
   ValueListenable<List<PairedPeer>> get pairedPeers => _engine.pairedPeers;
+  ValueListenable<String?> get pairingCode => _engine.pairingCode;
   bool get isSupported => _engine.isSupported;
   String get deviceName => _engine.deviceName;
   bool get spotifyConnectControlEnabled => _spotifyConnectControlEnabled;
@@ -122,7 +123,7 @@ class DeviceConnectService {
 
   Future<bool> pairDevice(RemoteDevice device) => _engine.pairDevice(device);
 
-  Future<void> revokePairing(String deviceId) =>
+  Future<bool> revokePairing(String deviceId) =>
       _engine.revokePairing(deviceId);
 
   Future<bool> sendCommand(

@@ -77,6 +77,8 @@ class _CommandChallenge {
   final DateTime createdAt;
 }
 
+enum _AckResult { confirmed, rejected, uncertain }
+
 /// Local-network discovery, pairing, and remote-control server.
 class DeviceConnectEngine {
   DeviceConnectEngine({
@@ -104,6 +106,9 @@ class DeviceConnectEngine {
   final ValueNotifier<List<PairedPeer>> pairedPeers =
       ValueNotifier<List<PairedPeer>>(const []);
 
+  /// Code shown on the requesting device while a pairing prompt is pending.
+  final ValueNotifier<String?> pairingCode = ValueNotifier<String?>(null);
+
   DevicePairingHandler? _pairingHandler;
   MusicPlayerController? _controller;
   HttpServer? _httpServer;
@@ -126,7 +131,18 @@ class DeviceConnectEngine {
   final Map<String, _CommandChallenge> _challenges = {};
   final Map<String, List<DateTime>> _pairingPromptTimes = {};
   bool _approvalInFlight = false;
+  bool _issuedTokensReadable = true;
+  bool _clientPairingsReadable = true;
   int _networkGeneration = 0;
+  Future<void> _grantQueue = Future<void>.value();
+
+  /// Serializes granted-token changes so promotion, removal, and rollback
+  /// cannot overwrite each other.
+  Future<T> _withGrantLock<T>(Future<T> Function() action) {
+    final next = _grantQueue.then((_) => action());
+    _grantQueue = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
 
   bool get isSupported => !kIsWeb;
 
@@ -245,6 +261,7 @@ class DeviceConnectEngine {
   Future<void> _stopNetwork() async {
     _networkGeneration++;
     _pendingPairings.clear();
+    pairingCode.value = null;
     _peerCleanupTimer?.cancel();
     _peerCleanupTimer = null;
     await _discoverySub?.cancel();
@@ -453,6 +470,7 @@ class DeviceConnectEngine {
         DevicePairingRequest(
           deviceId: deviceId,
           deviceName: deviceName.trim(),
+          pairingCode: _pairingCode(clientPublic),
           expiresAt: expiresAt,
         ),
       ).timeout(_pairingApprovalTimeout);
@@ -534,29 +552,58 @@ class DeviceConnectEngine {
         ? null
         : _openPairAck(deviceId, pending.token, body);
     if (pending != null && pendingProof != null) {
-      final previousToken = _issuedTokens[deviceId];
-      final previousName = _issuedNames[deviceId];
-      _issuedTokens[deviceId] = pending.token;
-      _issuedNames[deviceId] = pending.deviceName;
-      try {
-        await _persistIssuedTokens();
-      } catch (_) {
-        if (previousToken == null) {
-          _issuedTokens.remove(deviceId);
-        } else {
-          _issuedTokens[deviceId] = previousToken;
+      final generation = _networkGeneration;
+      final outcome = await _withGrantLock(() async {
+        // The request may have waited behind a removal or control-off.
+        if (!identical(_pendingPairings[deviceId], pending) ||
+            generation != _networkGeneration) {
+          return null;
         }
-        if (previousName == null) {
-          _issuedNames.remove(deviceId);
-        } else {
-          _issuedNames[deviceId] = previousName;
+        final previousToken = _issuedTokens[deviceId];
+        final previousName = _issuedNames[deviceId];
+        _issuedTokens[deviceId] = pending.token;
+        _issuedNames[deviceId] = pending.deviceName;
+        void revert() {
+          if (previousToken == null) {
+            _issuedTokens.remove(deviceId);
+          } else {
+            _issuedTokens[deviceId] = previousToken;
+          }
+          if (previousName == null) {
+            _issuedNames.remove(deviceId);
+          } else {
+            _issuedNames[deviceId] = previousName;
+          }
+        }
+
+        try {
+          await _persistIssuedTokens();
+        } catch (_) {
+          revert();
+          _pendingPairings.remove(deviceId);
+          return false;
+        }
+        if (generation != _networkGeneration) {
+          // Control was turned off while the grant was being written.
+          revert();
+          try {
+            await _persistIssuedTokens();
+          } catch (_) {}
+          _pendingPairings.remove(deviceId);
+          return null;
         }
         _pendingPairings.remove(deviceId);
+        return true;
+      });
+      if (outcome == null) {
+        await _sendJson(response, 403, {'error': 'pairing_cancelled'});
+        return;
+      }
+      if (!outcome) {
         await _sendJson(response, 500, {'error': 'persist_failed'});
         return;
       }
       await _persistTokenMap(_issuedNamesSettingKey, _issuedNames);
-      _pendingPairings.remove(deviceId);
       _publishPairedPeers();
       await _sendJson(
         response,
@@ -643,6 +690,20 @@ class DeviceConnectEngine {
       sha256,
       utf8.encode(token),
     ).convert(utf8.encode('pair-ack\n$deviceId')).toString();
+  }
+
+  /// Short code shown in the player's approval prompt and on the requester.
+  /// Both sides derive it from the requester's one-time public key.
+  String _pairingCode(String clientPublicHex) {
+    final digest = Hmac(
+      sha256,
+      utf8.encode('pulse-pair-code'),
+    ).convert(utf8.encode(clientPublicHex.toLowerCase()));
+    final bytes = digest.bytes;
+    final value =
+        (((bytes[0] * 256 + bytes[1]) * 256 + bytes[2]) * 256 + bytes[3]) %
+        1000000;
+    return value.toString().padLeft(6, '0');
   }
 
   Future<void> _handleChallengeRequest(
@@ -862,66 +923,80 @@ class DeviceConnectEngine {
     final port = device.port;
     final clientPrivate = _generateDhPrivateKey();
     final clientPublic = _dhPublicKey(clientPrivate);
-    final result = await _postJson(
-      Uri(scheme: 'http', host: host, port: port, path: '/pair'),
-      {
-        'deviceId': _deviceId,
-        'deviceName': deviceName,
-        'clientPublic': clientPublic,
-      },
-      timeout: const Duration(seconds: 65),
-    );
-    final data = result?.data;
-    final peerId = data?['deviceId'];
-    final serverPublic = data?['serverPublic'];
-    final nonce = data?['nonce'];
-    final ciphertext = data?['ciphertext'];
-    final mac = data?['mac'];
-    if (result?.status != 200 ||
-        peerId != device.id ||
-        serverPublic is! String ||
-        !_validDhPublicHex(serverPublic) ||
-        nonce is! String ||
-        nonce.isEmpty ||
-        ciphertext is! String ||
-        ciphertext.isEmpty ||
-        mac is! String ||
-        mac.isEmpty) {
-      return false;
-    }
-    final sharedHex = _dhSharedHex(_dhShared(serverPublic, clientPrivate));
-    final sharedBytes = utf8.encode(sharedHex);
-    final encKey = _hmacBytes(sharedBytes, 'pulse-pair-enc');
-    final macKey = _hmacBytes(sharedBytes, 'pulse-pair-mac');
-    final expectedMac = Hmac(sha256, macKey)
-        .convert(
-          utf8.encode(
-            '$nonce|$clientPublic|$serverPublic|${device.id}|$ciphertext',
-          ),
-        )
-        .toString();
-    if (!_secureEquals(expectedMac, mac)) return false;
-    final token = _openToken(ciphertext, encKey, nonce);
-    if (token == null) return false;
-    final previous = _clientPairings[device.id];
-    final pairing = _ClientPairing(token: token, host: host, port: port);
-    _clientPairings[device.id] = pairing;
+    final code = _pairingCode(clientPublic);
+    pairingCode.value = code;
     try {
-      await _persistClientPairings();
-    } catch (_) {
-      _restoreClientPairing(device.id, previous);
-      return false;
-    }
-    if (!await _ackPairing(device.id, pairing)) {
-      _restoreClientPairing(device.id, previous);
+      final result = await _postJson(
+        Uri(scheme: 'http', host: host, port: port, path: '/pair'),
+        {
+          'deviceId': _deviceId,
+          'deviceName': deviceName,
+          'clientPublic': clientPublic,
+        },
+        timeout: const Duration(seconds: 65),
+      );
+      final data = result?.data;
+      final peerId = data?['deviceId'];
+      final serverPublic = data?['serverPublic'];
+      final nonce = data?['nonce'];
+      final ciphertext = data?['ciphertext'];
+      final mac = data?['mac'];
+      if (result?.status != 200 ||
+          peerId != device.id ||
+          serverPublic is! String ||
+          !_validDhPublicHex(serverPublic) ||
+          nonce is! String ||
+          nonce.isEmpty ||
+          ciphertext is! String ||
+          ciphertext.isEmpty ||
+          mac is! String ||
+          mac.isEmpty) {
+        return false;
+      }
+      final sharedHex = _dhSharedHex(_dhShared(serverPublic, clientPrivate));
+      final sharedBytes = utf8.encode(sharedHex);
+      final encKey = _hmacBytes(sharedBytes, 'pulse-pair-enc');
+      final macKey = _hmacBytes(sharedBytes, 'pulse-pair-mac');
+      final expectedMac = Hmac(sha256, macKey)
+          .convert(
+            utf8.encode(
+              '$nonce|$clientPublic|$serverPublic|${device.id}|$ciphertext',
+            ),
+          )
+          .toString();
+      if (!_secureEquals(expectedMac, mac)) return false;
+      final token = _openToken(ciphertext, encKey, nonce);
+      if (token == null) return false;
+      final previous = _clientPairings[device.id];
+      final pairing = _ClientPairing(token: token, host: host, port: port);
+      _clientPairings[device.id] = pairing;
       try {
         await _persistClientPairings();
-      } catch (_) {}
-      _updatePeerPaired(device.id, previous != null);
+      } catch (_) {
+        _restoreClientPairing(device.id, previous);
+        return false;
+      }
+      final ack = await _ackPairing(device.id, pairing);
+      if (ack == _AckResult.confirmed) {
+        _updatePeerPaired(device.id, true);
+        return true;
+      }
+      if (ack == _AckResult.rejected) {
+        _restoreClientPairing(device.id, previous);
+        try {
+          await _persistClientPairings();
+        } catch (_) {}
+        _updatePeerPaired(device.id, previous != null);
+        return false;
+      }
+      // Delivery is uncertain: the receiver may already have committed the new
+      // token. Keep the new grant so the next command can confirm it instead
+      // of losing the grant of a working pair.
+      _updatePeerPaired(device.id, true);
       return false;
+    } finally {
+      if (pairingCode.value == code) pairingCode.value = null;
     }
-    _updatePeerPaired(device.id, true);
-    return true;
   }
 
   void _restoreClientPairing(String deviceId, _ClientPairing? previous) {
@@ -932,7 +1007,7 @@ class DeviceConnectEngine {
     }
   }
 
-  Future<bool> _ackPairing(String peerId, _ClientPairing pairing) async {
+  Future<_AckResult> _ackPairing(String peerId, _ClientPairing pairing) async {
     final requesterId = _deviceId;
     final proof = _pairAckProof(pairing.token, requesterId);
     final body = {
@@ -955,21 +1030,25 @@ class DeviceConnectEngine {
         body,
       );
       if (result == null) continue;
-      if (result.status != 200) return false;
+      if (result.status != 200) return _AckResult.rejected;
       final data = result.data;
-      if (data == null) return false;
+      if (data == null) return _AckResult.uncertain;
       final opened = _openEnvelope(
         pairing.token,
         data,
         requesterId,
         'pair-ack-response',
       );
-      if (opened == null || opened['deviceId'] != peerId) return false;
+      if (opened == null || opened['deviceId'] != peerId) {
+        return _AckResult.uncertain;
+      }
       final echoed = opened['proof'];
-      if (echoed is! String || !_secureEquals(echoed, proof)) return false;
-      return true;
+      if (echoed is! String || !_secureEquals(echoed, proof)) {
+        return _AckResult.uncertain;
+      }
+      return _AckResult.confirmed;
     }
-    return false;
+    return _AckResult.uncertain;
   }
 
   Future<bool> sendCommand(
@@ -984,8 +1063,13 @@ class DeviceConnectEngine {
       if (pairing == null) return false;
     }
     if (pairing.host != device.host || pairing.port != device.port) {
-      _updatePeerPaired(device.id, false);
-      return false;
+      if (!await _rebindClientPairing(device, pairing)) {
+        _updatePeerPaired(device.id, false);
+        return false;
+      }
+      final rebound = _clientPairings[device.id];
+      if (rebound == null) return false;
+      pairing = rebound;
     }
     var active = pairing;
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -1055,8 +1139,14 @@ class DeviceConnectEngine {
       }
       final authFailed = challenge?.status == 401 || result?.status == 401;
       if (authFailed && attempt == 0) {
+        // The receiver may hold a pending grant whose acknowledgement was lost.
+        if (await _ackPairing(device.id, active) == _AckResult.confirmed) {
+          continue;
+        }
         _clientPairings.remove(device.id);
-        await _persistClientPairings();
+        try {
+          await _persistClientPairings();
+        } catch (_) {}
         _updatePeerPaired(device.id, false);
         if (!await pairDevice(device)) return false;
         final renewed = _clientPairings[device.id];
@@ -1067,6 +1157,50 @@ class DeviceConnectEngine {
       return false;
     }
     return false;
+  }
+
+  /// Re-points a saved grant at a new host/port only after the endpoint proves
+  /// it holds the paired token.
+  Future<bool> _rebindClientPairing(
+    RemoteDevice device,
+    _ClientPairing pairing,
+  ) async {
+    final challenge = await _postJson(
+      Uri(
+        scheme: 'http',
+        host: device.host,
+        port: device.port,
+        path: '/challenge',
+      ),
+      {'deviceId': _deviceId},
+    );
+    final nonce = challenge?.data?['nonce'];
+    final challengeMac = challenge?.data?['mac'];
+    final challengePeerId = challenge?.data?['deviceId'];
+    if (challenge?.status != 200 ||
+        nonce is! String ||
+        nonce.isEmpty ||
+        challengePeerId != device.id ||
+        challengeMac is! String ||
+        !_secureEquals(
+          challengeMac,
+          _challengeProof(pairing.token, _deviceId, device.id, nonce),
+        )) {
+      return false;
+    }
+    _clientPairings[device.id] = _ClientPairing(
+      token: pairing.token,
+      host: device.host,
+      port: device.port,
+    );
+    try {
+      await _persistClientPairings();
+    } catch (_) {
+      _restoreClientPairing(device.id, pairing);
+      return false;
+    }
+    _updatePeerPaired(device.id, true);
+    return true;
   }
 
   Future<_HttpResult?> _postJson(
@@ -1138,16 +1272,20 @@ class DeviceConnectEngine {
 
   Future<void> _loadTokens() async {
     await _migrateLegacyCredentials();
+    final issued = await _readSecureTokenMap(_issuedTokensCredentialKey);
+    _issuedTokensReadable = issued != null;
     _issuedTokens
       ..clear()
-      ..addAll(await _readSecureTokenMap(_issuedTokensCredentialKey));
+      ..addAll(issued ?? const <String, String>{});
     _issuedNames
       ..clear()
       ..addAll(await _readTokenMap(_issuedNamesSettingKey))
       ..removeWhere((deviceId, _) => !_issuedTokens.containsKey(deviceId));
+    final clients = await _readClientPairings();
+    _clientPairingsReadable = clients != null;
     _clientPairings
       ..clear()
-      ..addAll(await _readClientPairings());
+      ..addAll(clients ?? const <String, _ClientPairing>{});
     _publishPairedPeers();
   }
 
@@ -1186,8 +1324,14 @@ class DeviceConnectEngine {
     }
   }
 
-  Future<Map<String, String>> _readSecureTokenMap(String name) async {
-    final raw = await _credentials.read(name);
+  Future<Map<String, String>?> _readSecureTokenMap(String name) async {
+    final String? raw;
+    try {
+      raw = await _credentials.read(name);
+    } catch (error) {
+      debugPrint('[DeviceConnect] credential read failed for $name: $error');
+      return null;
+    }
     if (raw == null || raw.isEmpty) return {};
     try {
       final decoded = jsonDecode(raw);
@@ -1204,32 +1348,39 @@ class DeviceConnectEngine {
     }
   }
 
-  Future<void> _persistIssuedTokens() {
-    return _credentials.write(
+  Future<void> _persistIssuedTokens() async {
+    if (!_issuedTokensReadable) {
+      throw StateError('stored grants could not be loaded');
+    }
+    await _credentials.write(
       _issuedTokensCredentialKey,
       jsonEncode(_issuedTokens),
     );
   }
 
   /// Removes this device's approval for [deviceId] and invalidates its token.
-  Future<void> revokePairing(String deviceId) async {
-    final previousToken = _issuedTokens[deviceId];
-    if (previousToken == null) return;
-    final previousName = _issuedNames[deviceId];
-    _issuedTokens.remove(deviceId);
-    _issuedNames.remove(deviceId);
-    _pendingPairings.remove(deviceId);
-    _challenges.removeWhere((_, challenge) => challenge.deviceId == deviceId);
-    try {
-      await _persistIssuedTokens();
-    } catch (_) {
-      _issuedTokens[deviceId] = previousToken;
-      if (previousName != null) _issuedNames[deviceId] = previousName;
+  /// Returns false when the stored grant could not be updated.
+  Future<bool> revokePairing(String deviceId) {
+    return _withGrantLock(() async {
+      final previousToken = _issuedTokens[deviceId];
+      if (previousToken == null) return true;
+      final previousName = _issuedNames[deviceId];
+      _issuedTokens.remove(deviceId);
+      _issuedNames.remove(deviceId);
+      _pendingPairings.remove(deviceId);
+      _challenges.removeWhere((_, challenge) => challenge.deviceId == deviceId);
+      try {
+        await _persistIssuedTokens();
+      } catch (_) {
+        _issuedTokens[deviceId] = previousToken;
+        if (previousName != null) _issuedNames[deviceId] = previousName;
+        _publishPairedPeers();
+        return false;
+      }
+      await _persistTokenMap(_issuedNamesSettingKey, _issuedNames);
       _publishPairedPeers();
-      return;
-    }
-    await _persistTokenMap(_issuedNamesSettingKey, _issuedNames);
-    _publishPairedPeers();
+      return true;
+    });
   }
 
   void _publishPairedPeers() {
@@ -1271,7 +1422,7 @@ class DeviceConnectEngine {
     } catch (_) {}
   }
 
-  Future<Map<String, _ClientPairing>> _readClientPairings() async {
+  Future<Map<String, _ClientPairing>?> _readClientPairings() async {
     try {
       final raw = await _credentials.read(_clientPairingsCredentialKey);
       if (raw == null || raw.isEmpty) return {};
@@ -1294,12 +1445,16 @@ class DeviceConnectEngine {
         }
       });
       return result;
-    } catch (_) {
-      return {};
+    } catch (error) {
+      debugPrint('[DeviceConnect] client pairing read failed: $error');
+      return null;
     }
   }
 
   Future<void> _persistClientPairings() async {
+    if (!_clientPairingsReadable) {
+      throw StateError('stored pairings could not be loaded');
+    }
     await _credentials.write(
       _clientPairingsCredentialKey,
       jsonEncode({

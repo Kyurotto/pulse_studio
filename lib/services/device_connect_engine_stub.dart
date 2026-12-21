@@ -11,6 +11,7 @@ class DeviceConnectEngine {
       ValueNotifier<List<RemoteDevice>>(const []);
   final ValueNotifier<List<PairedPeer>> pairedPeers =
       ValueNotifier<List<PairedPeer>>(const []);
+  final ValueNotifier<String?> pairingCode = ValueNotifier<String?>(null);
 
   bool get isSupported => false;
   String get deviceName => 'Pulse Studio';
@@ -40,7 +41,7 @@ class DeviceConnectEngine {
     return false;
   }
 
-  Future<void> revokePairing(String deviceId) async {}
+  Future<bool> revokePairing(String deviceId) async => true;
 
   Future<void> shutdown() async {}
 }
