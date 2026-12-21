@@ -23,6 +23,8 @@ import '../widgets/song_artwork_widget.dart';
 import '../services/display_rate_service.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
+import '../services/device_connect_models.dart';
+import '../services/device_connect_service.dart';
 import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
@@ -47,6 +49,90 @@ class MusicDashboardView extends StatefulWidget {
 
   @override
   State<MusicDashboardView> createState() => _MusicDashboardViewState();
+}
+
+class _PairingApprovalDialog extends StatefulWidget {
+  const _PairingApprovalDialog({
+    required this.deviceName,
+    required this.pairingCode,
+    required this.expiresAt,
+  });
+
+  final String deviceName;
+  final String pairingCode;
+  final DateTime expiresAt;
+
+  @override
+  State<_PairingApprovalDialog> createState() => _PairingApprovalDialogState();
+}
+
+class _PairingApprovalDialogState extends State<_PairingApprovalDialog> {
+  Timer? _expiryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    final remaining = widget.expiresAt.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _expire());
+      return;
+    }
+    _expiryTimer = Timer(remaining, _expire);
+  }
+
+  void _expire() {
+    if (!mounted) return;
+    Navigator.of(context).pop(false);
+  }
+
+  @override
+  void dispose() {
+    _expiryTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Pair device?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.deviceName} wants to control playback on this device '
+            'over your local network.',
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Check that the other device shows this code:',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            widget.pairingCode,
+            key: const Key('device-pairing-code'),
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('device-pairing-allow'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Allow'),
+        ),
+      ],
+    );
+  }
 }
 
 class _MusicDashboardViewState extends State<MusicDashboardView> {
@@ -135,6 +221,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _refreshRadioState();
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     if (!isTest) {
+      _initializeDeviceConnect();
       unawaited(_loadRadioDashboard());
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
@@ -156,6 +243,26 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     if (_controller.searchQuery.trim().isNotEmpty) {
       _scheduleStationSearch(_controller.searchQuery);
     }
+  }
+
+  void _initializeDeviceConnect() {
+    final service = DeviceConnectService.instance;
+    service.onPairingRequest = _confirmDevicePairing;
+    unawaited(service.initialize(_controller));
+  }
+
+  Future<bool> _confirmDevicePairing(DevicePairingRequest request) async {
+    if (!mounted) return false;
+    if (!request.expiresAt.isAfter(DateTime.now())) return false;
+    final allowed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _PairingApprovalDialog(
+        deviceName: request.deviceName,
+        pairingCode: request.pairingCode,
+        expiresAt: request.expiresAt,
+      ),
+    );
+    return allowed ?? false;
   }
 
   /// Recomputes the synchronous Home rows from the radio service.
@@ -480,6 +587,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _authSub?.cancel();
     _searchDebounce?.cancel();
     _searchRequestId++;
+    final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+    if (!isTest) {
+      DeviceConnectService.instance.onPairingRequest = null;
+      unawaited(DeviceConnectService.instance.shutdown());
+    }
     SystemTrayService.instance.detachController(_controller);
     _controller.removeListener(_onStateChange);
     _pageScrollController

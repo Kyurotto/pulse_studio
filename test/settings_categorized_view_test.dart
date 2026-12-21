@@ -10,7 +10,7 @@ import 'package:music/views/settings_view.dart';
 
 void main() {
   testWidgets(
-    'SettingsView renders 5 Spotify-style categories and excludes unwanted sections',
+    'SettingsView renders 6 Spotify-style categories and excludes unwanted sections',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(380, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -28,11 +28,12 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
       expect(find.byIcon(Icons.search_rounded), findsOneWidget);
 
-      // 2. Verify the 5 Included Categories exist
+      // 2. Verify the 6 Included Categories exist
       expect(find.text('Account'), findsOneWidget);
       expect(find.text('Content and display'), findsOneWidget);
       expect(find.text('Playback'), findsOneWidget);
       expect(find.text('Data-saving and offline'), findsOneWidget);
+      expect(find.text('Apps and devices'), findsOneWidget);
       expect(find.text('Media quality'), findsOneWidget);
 
       // 3. Verify Subtitles
@@ -47,6 +48,10 @@ void main() {
       );
       expect(find.text('Data saver mode • Download network'), findsOneWidget);
       expect(
+        find.text('Device management • Local audio files'),
+        findsOneWidget,
+      );
+      expect(
         find.text('Wi-Fi streaming quality • Audio download quality'),
         findsOneWidget,
       );
@@ -54,7 +59,6 @@ void main() {
       // 4. Verify Excluded Categories are NOT present
       expect(find.text('Advertising'), findsNothing);
       expect(find.text('About and support'), findsNothing);
-      expect(find.text('Apps and devices'), findsNothing);
       expect(find.text('Notifications'), findsNothing);
       expect(find.text('Privacy and social'), findsNothing);
       expect(find.text('Go Premium'), findsNothing);
@@ -183,6 +187,7 @@ void main() {
             'Content and display',
             'Playback',
             'Data-saving and offline',
+            'Apps and devices',
             'Media quality',
           ]) {
             final titleWidget = tester.widget<Text>(find.text(title));
@@ -259,6 +264,13 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
+      LocalDatabase.debugGetAllSettingsOverride = () async => {};
+      LocalDatabase.debugSaveSettingOverride = (key, value) async {};
+      addTearDown(() {
+        LocalDatabase.debugGetAllSettingsOverride = null;
+        LocalDatabase.debugSaveSettingOverride = null;
+      });
+
       final controller = MusicPlayerController();
 
       await tester.pumpWidget(
@@ -288,10 +300,70 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Data Saver Mode'), findsOneWidget);
       expect(find.text('Download network'), findsOneWidget);
-      expect(find.text('Local music folder'), findsOneWidget);
+      expect(find.text('Local audio files'), findsNothing);
       expect(find.text('Storage breakdown'), findsOneWidget);
       expect(find.text('Cache limit'), findsOneWidget);
       expect(find.text('Clear cache'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+
+      // Test Apps and devices subpage
+      await tester.tap(find.text('Apps and devices'));
+      await tester.pumpAndSettle();
+      expect(find.text('Device management'), findsOneWidget);
+      expect(find.text('Spotify Connect control'), findsOneWidget);
+      expect(
+        find.text(
+          'Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Local device visibility'), findsOneWidget);
+      expect(
+        find.text(
+          'Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Local audio files'), findsOneWidget);
+      expect(
+        find.text('Lets you add tracks from this device to Your Library.'),
+        findsOneWidget,
+      );
+      final spotifyConnectSwitch = tester.widget<SwitchListTile>(
+        find.ancestor(
+          of: find.text('Spotify Connect control'),
+          matching: find.byType(SwitchListTile),
+        ),
+      );
+      expect(spotifyConnectSwitch.value, isTrue);
+      final localDeviceSwitch = tester.widget<SwitchListTile>(
+        find.ancestor(
+          of: find.text('Local device visibility'),
+          matching: find.byType(SwitchListTile),
+        ),
+      );
+      expect(localDeviceSwitch.value, isFalse);
+      final localAudioSwitch = tester.widget<SwitchListTile>(
+        find.ancestor(
+          of: find.text('Local audio files'),
+          matching: find.byType(SwitchListTile),
+        ),
+      );
+      expect(localAudioSwitch.value, isTrue);
+      await tester.tap(find.text('Local device visibility'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<SwitchListTile>(
+              find.ancestor(
+                of: find.text('Local device visibility'),
+                matching: find.byType(SwitchListTile),
+              ),
+            )
+            .value,
+        isTrue,
+      );
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
 
@@ -658,6 +730,7 @@ void main() {
       expect(find.text('Content and display'), findsOneWidget);
       expect(find.text('Playback'), findsOneWidget);
       expect(find.text('Data-saving and offline'), findsOneWidget);
+      expect(find.text('Apps and devices'), findsOneWidget);
       expect(find.text('Media quality'), findsOneWidget);
       expect(find.text('Log out'), findsOneWidget);
 
@@ -684,6 +757,13 @@ void main() {
       await tester.tap(find.text('Data-saving and offline'));
       await tester.pumpAndSettle();
       expect(find.text('Data Saver Mode'), findsOneWidget);
+
+      await tester.tap(find.text('Apps and devices'));
+      await tester.pumpAndSettle();
+      expect(find.text('Device management'), findsOneWidget);
+      expect(find.text('Spotify Connect control'), findsOneWidget);
+      expect(find.text('Local device visibility'), findsOneWidget);
+      expect(find.text('Local audio files'), findsOneWidget);
 
       await tester.tap(find.text('Media quality'));
       await tester.pumpAndSettle();

@@ -9,6 +9,8 @@ import '../data/local_database.dart';
 import '../models/equalizer_preset.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
+import '../services/device_connect_models.dart';
+import '../services/device_connect_service.dart';
 import '../services/disk_space_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/equalizer_graph_card.dart';
@@ -107,6 +109,10 @@ class _SettingsViewState extends State<SettingsView> {
   bool _downloadOnMobile = false;
   bool _dataSaverMode = false;
   bool _localMusicEnabled = true;
+  bool _spotifyConnectControl = false;
+  bool _localDeviceVisibility = false;
+  bool _spotifyConnectSaving = false;
+  bool _localDeviceVisibilitySaving = false;
   bool _reduceAnimations = false;
   String _themeModeSetting = 'dark';
   bool _isSearching = false;
@@ -131,6 +137,8 @@ class _SettingsViewState extends State<SettingsView> {
   final GlobalKey _keyEqualizer = GlobalKey();
   final GlobalKey _keyDataSaver = GlobalKey();
   final GlobalKey _keyDownloadNetwork = GlobalKey();
+  final GlobalKey _keySpotifyConnectControl = GlobalKey();
+  final GlobalKey _keyLocalDeviceVisibility = GlobalKey();
   final GlobalKey _keyLocalMusicFolder = GlobalKey();
   final GlobalKey _keyStorageCache = GlobalKey();
   final GlobalKey _keyStreamingQuality = GlobalKey();
@@ -270,6 +278,8 @@ class _SettingsViewState extends State<SettingsView> {
               settings[MusicPlayerController.localMusicFolderSettingKey] !=
               'false';
         }
+        _spotifyConnectControl = settings['spotify_connect_control'] != 'false';
+        _localDeviceVisibility = settings['local_device_visibility'] == 'true';
         if (settings.containsKey('cache_limit_mb')) {
           _cacheLimitMb =
               int.tryParse(settings['cache_limit_mb']!) ?? _cacheLimitMb;
@@ -283,6 +293,12 @@ class _SettingsViewState extends State<SettingsView> {
       });
     } catch (e) {
       debugPrint('Error loading settings: $e');
+      if (mounted) {
+        _updateState(() {
+          _spotifyConnectControl = false;
+          _localDeviceVisibility = false;
+        });
+      }
     }
   }
 
@@ -337,6 +353,75 @@ class _SettingsViewState extends State<SettingsView> {
         _cacheRefreshQueued = false;
         unawaited(_refreshCacheSize());
       }
+    }
+  }
+
+  Future<void> _setSpotifyConnectControl(bool enabled) async {
+    if (_spotifyConnectSaving) return;
+    _spotifyConnectSaving = true;
+    var confirmed = false;
+    try {
+      confirmed = await DeviceConnectService.instance.setSpotifyConnectControl(
+        enabled,
+      );
+    } catch (error) {
+      debugPrint('Error saving remote control setting: $error');
+    } finally {
+      _spotifyConnectSaving = false;
+    }
+    if (!mounted) return;
+    _updateState(() {
+      _spotifyConnectControl =
+          DeviceConnectService.instance.spotifyConnectControlEnabled;
+    });
+    if (!confirmed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save remote control setting.')),
+      );
+    }
+  }
+
+  Future<void> _setLocalDeviceVisibility(bool enabled) async {
+    if (_localDeviceVisibilitySaving) return;
+    _localDeviceVisibilitySaving = true;
+    var confirmed = false;
+    try {
+      confirmed = await DeviceConnectService.instance.setLocalDeviceVisibility(
+        enabled,
+      );
+    } catch (error) {
+      debugPrint('Error saving device visibility setting: $error');
+    } finally {
+      _localDeviceVisibilitySaving = false;
+    }
+    if (!mounted) return;
+    _updateState(() {
+      _localDeviceVisibility =
+          DeviceConnectService.instance.localDeviceVisibilityEnabled;
+    });
+    if (!confirmed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save device visibility setting.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _revokePairedPeer(PairedPeer peer) async {
+    var removed = false;
+    try {
+      removed = await DeviceConnectService.instance.revokePairing(
+        peer.deviceId,
+      );
+    } catch (error) {
+      debugPrint('Error removing paired device: $error');
+    }
+    if (!mounted) return;
+    if (!removed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not remove paired device.')),
+      );
     }
   }
 
@@ -808,6 +893,12 @@ class _SettingsViewState extends State<SettingsView> {
     ),
     const _SettingsCategoryItem(
       index: 4,
+      icon: Icons.devices_rounded,
+      title: 'Apps and devices',
+      subtitle: 'Device management • Local audio files',
+    ),
+    const _SettingsCategoryItem(
+      index: 5,
       icon: Icons.bar_chart_rounded,
       title: 'Media quality',
       subtitle: 'Wi-Fi streaming quality • Audio download quality',
@@ -1209,7 +1300,6 @@ class _SettingsViewState extends State<SettingsView> {
         return _DataSavingPane(
           dataSaverMode: _dataSaverMode,
           downloadOnMobile: _downloadOnMobile,
-          localMusicEnabled: _localMusicEnabled,
           cacheSizeBytes: _cacheSizeBytes,
           downloadSizeBytes: _downloadSizeBytes,
           totalDiskBytes: _totalDiskBytes,
@@ -1218,14 +1308,12 @@ class _SettingsViewState extends State<SettingsView> {
           clearingCache: _clearingCache,
           dataSaverKey: _keyDataSaver,
           downloadNetworkKey: _keyDownloadNetwork,
-          localMusicKey: _keyLocalMusicFolder,
           storageCacheKey: _keyStorageCache,
           onDataSaverChanged: (val) {
             _updateState(() => _dataSaverMode = val);
             widget.controller?.setDataSaverMode(val, save: false);
             _saveSetting('data_saver_mode', val.toString());
           },
-          onLocalMusicChanged: _setLocalMusicEnabled,
           onTapDownloadNetwork: _showDownloadNetworkPicker,
           onCacheLimitChanged: (mb) {
             _updateState(() => _cacheLimitMb = mb);
@@ -1236,6 +1324,19 @@ class _SettingsViewState extends State<SettingsView> {
           onClearCache: _clearCache,
         );
       case 4:
+        return _AppsAndDevicesPane(
+          spotifyConnectControl: _spotifyConnectControl,
+          localDeviceVisibility: _localDeviceVisibility,
+          localMusicEnabled: _localMusicEnabled,
+          spotifyConnectControlKey: _keySpotifyConnectControl,
+          localDeviceVisibilityKey: _keyLocalDeviceVisibility,
+          localMusicKey: _keyLocalMusicFolder,
+          onSpotifyConnectControlChanged: _setSpotifyConnectControl,
+          onLocalDeviceVisibilityChanged: _setLocalDeviceVisibility,
+          onLocalMusicChanged: _setLocalMusicEnabled,
+          onRevokePairedPeer: _revokePairedPeer,
+        );
+      case 5:
       default:
         return _MediaQualityPane(
           streamingQuality: _streamingQuality,
@@ -1544,13 +1645,30 @@ class _SettingsViewState extends State<SettingsView> {
       targetKey: _keyDownloadNetwork,
     ),
     _SettingsSearchEntry(
-      title: 'Local music folder',
-      subtitle: _localMusicEnabled
-          ? 'On · Music folder is scanned for new audio files'
-          : 'Off · Music folder is not scanned',
-      keywords: 'local music folder files scan import device storage offline',
-      categoryIndex: 3,
-      categoryTitle: 'Data-saving and offline',
+      title: 'Spotify Connect control',
+      subtitle:
+          'Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them.',
+      keywords: 'spotify connect control lock screen remote device',
+      categoryIndex: 4,
+      categoryTitle: 'Apps and devices',
+      targetKey: _keySpotifyConnectControl,
+    ),
+    _SettingsSearchEntry(
+      title: 'Local device visibility',
+      subtitle:
+          'Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it.',
+      keywords: 'local device visibility wifi ethernet devices menu network',
+      categoryIndex: 4,
+      categoryTitle: 'Apps and devices',
+      targetKey: _keyLocalDeviceVisibility,
+    ),
+    _SettingsSearchEntry(
+      title: 'Local audio files',
+      subtitle: 'Lets you add tracks from this device to Your Library.',
+      keywords:
+          'local audio files music folder scan import device storage offline',
+      categoryIndex: 4,
+      categoryTitle: 'Apps and devices',
       targetKey: _keyLocalMusicFolder,
     ),
     _SettingsSearchEntry(
@@ -1565,7 +1683,7 @@ class _SettingsViewState extends State<SettingsView> {
       title: 'Wi-Fi streaming quality',
       subtitle: _streamingQuality,
       keywords: 'quality streaming bitrate audio download wifi',
-      categoryIndex: 4,
+      categoryIndex: 5,
       categoryTitle: 'Media quality',
       targetKey: _keyStreamingQuality,
     ),
@@ -1573,7 +1691,7 @@ class _SettingsViewState extends State<SettingsView> {
       title: 'Audio download quality',
       subtitle: _downloadQuality,
       keywords: 'quality streaming bitrate audio download',
-      categoryIndex: 4,
+      categoryIndex: 5,
       categoryTitle: 'Media quality',
       targetKey: _keyDownloadQuality,
     ),
@@ -1965,6 +2083,53 @@ class _SettingsViewState extends State<SettingsView> {
               : 'Only applies where a cellular connection can be detected',
           enabled: AudioCapabilities.supportsCellularDataPolicy,
           onTap: _showDownloadNetworkPicker,
+        ),
+      );
+    }
+
+    if ('spotify connect control lock screen remote device'.contains(query)) {
+      if (results.isNotEmpty) {
+        results.add(Divider(height: 1, color: AppTheme.borderOf(context)));
+      }
+      results.add(
+        _SettingsSwitchTile(
+          title: 'Spotify Connect control',
+          subtitle:
+              'Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them.',
+          value: _spotifyConnectControl,
+          onChanged: _setSpotifyConnectControl,
+        ),
+      );
+    }
+
+    if ('local device visibility wifi ethernet devices menu network'.contains(
+      query,
+    )) {
+      if (results.isNotEmpty) {
+        results.add(Divider(height: 1, color: AppTheme.borderOf(context)));
+      }
+      results.add(
+        _SettingsSwitchTile(
+          title: 'Local device visibility',
+          subtitle:
+              'Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it.',
+          value: _localDeviceVisibility,
+          onChanged: _setLocalDeviceVisibility,
+        ),
+      );
+    }
+
+    if ('local audio files music folder scan import device storage offline'
+        .contains(query)) {
+      if (results.isNotEmpty) {
+        results.add(Divider(height: 1, color: AppTheme.borderOf(context)));
+      }
+      results.add(
+        _SettingsSwitchTile(
+          title: 'Local audio files',
+          subtitle: 'Lets you add tracks from this device to Your Library.',
+          value: _localMusicEnabled,
+          onChanged: _setLocalMusicEnabled,
         ),
       );
     }
@@ -3223,7 +3388,6 @@ class _DataSavingPane extends StatelessWidget {
   const _DataSavingPane({
     required this.dataSaverMode,
     required this.downloadOnMobile,
-    required this.localMusicEnabled,
     required this.cacheSizeBytes,
     required this.downloadSizeBytes,
     required this.totalDiskBytes,
@@ -3231,20 +3395,17 @@ class _DataSavingPane extends StatelessWidget {
     required this.cacheLimitMb,
     required this.clearingCache,
     required this.onDataSaverChanged,
-    required this.onLocalMusicChanged,
     required this.onTapDownloadNetwork,
     required this.onCacheLimitChanged,
     required this.onCacheLimitChangeEnd,
     required this.onClearCache,
     this.dataSaverKey,
     this.downloadNetworkKey,
-    this.localMusicKey,
     this.storageCacheKey,
   });
 
   final bool dataSaverMode;
   final bool downloadOnMobile;
-  final bool localMusicEnabled;
   final int cacheSizeBytes;
   final int downloadSizeBytes;
 
@@ -3255,10 +3416,8 @@ class _DataSavingPane extends StatelessWidget {
   final bool clearingCache;
   final Key? dataSaverKey;
   final Key? downloadNetworkKey;
-  final Key? localMusicKey;
   final Key? storageCacheKey;
   final ValueChanged<bool> onDataSaverChanged;
-  final ValueChanged<bool> onLocalMusicChanged;
   final VoidCallback onTapDownloadNetwork;
   final ValueChanged<int> onCacheLimitChanged;
   final ValueChanged<int> onCacheLimitChangeEnd;
@@ -3330,18 +3489,6 @@ class _DataSavingPane extends StatelessWidget {
                     : 'Network only · Wi-Fi and ethernet',
                 enabled: cellularSupported,
                 onTap: onTapDownloadNetwork,
-              ),
-            ),
-            Divider(height: 1, color: AppTheme.borderOf(context)),
-            KeyedSubtree(
-              key: localMusicKey,
-              child: _SettingsSwitchTile(
-                title: 'Local music folder',
-                subtitle: localMusicEnabled
-                    ? 'On · Drop music files into the Music folder to import them into Local Files'
-                    : 'Off · The Music folder is not scanned',
-                value: localMusicEnabled,
-                onChanged: onLocalMusicChanged,
               ),
             ),
           ],
@@ -3526,6 +3673,145 @@ class _DataSavingPane extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Apps and devices settings content without an outer Scaffold or AppBar.
+class _AppsAndDevicesPane extends StatelessWidget {
+  const _AppsAndDevicesPane({
+    required this.spotifyConnectControl,
+    required this.localDeviceVisibility,
+    required this.localMusicEnabled,
+    required this.onSpotifyConnectControlChanged,
+    required this.onLocalDeviceVisibilityChanged,
+    required this.onLocalMusicChanged,
+    required this.onRevokePairedPeer,
+    this.spotifyConnectControlKey,
+    this.localDeviceVisibilityKey,
+    this.localMusicKey,
+  });
+
+  final bool spotifyConnectControl;
+  final bool localDeviceVisibility;
+  final bool localMusicEnabled;
+  final ValueChanged<bool> onSpotifyConnectControlChanged;
+  final ValueChanged<bool> onLocalDeviceVisibilityChanged;
+  final ValueChanged<bool> onLocalMusicChanged;
+  final ValueChanged<PairedPeer> onRevokePairedPeer;
+  final Key? spotifyConnectControlKey;
+  final Key? localDeviceVisibilityKey;
+  final Key? localMusicKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SettingsSectionHeader(
+          icon: Icons.devices_rounded,
+          title: 'Device management',
+        ),
+        _SettingsCard(
+          children: [
+            KeyedSubtree(
+              key: spotifyConnectControlKey,
+              child: _SettingsSwitchTile(
+                title: 'Spotify Connect control',
+                subtitle:
+                    'Lets nearby devices on your local Wi-Fi or ethernet control playback here, and lets this device control them.',
+                value: spotifyConnectControl,
+                onChanged: onSpotifyConnectControlChanged,
+              ),
+            ),
+            Divider(height: 1, color: AppTheme.borderOf(context)),
+            KeyedSubtree(
+              key: localDeviceVisibilityKey,
+              child: _SettingsSwitchTile(
+                title: 'Local device visibility',
+                subtitle:
+                    'Advertises this device on your local Wi-Fi or ethernet so nearby devices can find it.',
+                value: localDeviceVisibility,
+                onChanged: onLocalDeviceVisibilityChanged,
+              ),
+            ),
+            Divider(height: 1, color: AppTheme.borderOf(context)),
+            KeyedSubtree(
+              key: localMusicKey,
+              child: _SettingsSwitchTile(
+                title: 'Local audio files',
+                subtitle:
+                    'Lets you add tracks from this device to Your Library.',
+                value: localMusicEnabled,
+                onChanged: onLocalMusicChanged,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const _SettingsSectionHeader(
+          icon: Icons.link_rounded,
+          title: 'Paired devices',
+        ),
+        _SettingsCard(
+          children: [
+            ValueListenableBuilder<List<PairedPeer>>(
+              valueListenable: DeviceConnectService.instance.pairedPeers,
+              builder: (context, peers, _) {
+                if (peers.isEmpty) {
+                  return ListTile(
+                    title: Text(
+                      'No paired devices',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: AppTheme.textPrimaryOf(context),
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Devices you approve can control playback on this device.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textMutedOf(context),
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    for (var i = 0; i < peers.length; i++) ...[
+                      if (i > 0)
+                        Divider(height: 1, color: AppTheme.borderOf(context)),
+                      ListTile(
+                        title: Text(
+                          peers[i].deviceName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: AppTheme.textPrimaryOf(context),
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Can control playback on this device',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textMutedOf(context),
+                          ),
+                        ),
+                        trailing: TextButton(
+                          key: Key('revoke-pairing-${peers[i].deviceId}'),
+                          onPressed: () => onRevokePairedPeer(peers[i]),
+                          child: const Text('Remove'),
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              },
             ),
           ],
         ),

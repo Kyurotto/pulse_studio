@@ -4,6 +4,8 @@
 <dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock Pulse Studio.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pulse Studio discovers and controls nearby devices on your local network.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<!-- Expose Documents/Music in the Files app so users can drop music in. -->

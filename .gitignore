@@ -45,8 +45,6 @@ google_oauth.local.json
 
 # Firebase service account credentials for the Windows desktop Google flow.
 # Never commit the real service account credentials; copy the example file instead.
-package-lock.json
-package.json
 
 # Android Studio will place build artifacts here
 /android/app/debug
@@ -62,3 +60,14 @@ package.json
 *.db-wal
 *.db-shm
 node_modules
+
+# Root Node tooling (Playwright E2E); keep nested package manifests ignored.
+package.json
+package-lock.json
+!/package.json
+!/package-lock.json
+
+# Playwright
+playwright-report/
+test-results/
+
