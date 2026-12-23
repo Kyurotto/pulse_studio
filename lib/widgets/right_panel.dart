@@ -679,18 +679,18 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                 width: double.infinity,
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF281E0C),
+                                  color: AppTheme.accentSoftOf(context),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                    color: const Color(
-                                      0xFFF59E0B,
+                                    color: AppTheme.accentAmberOf(
+                                      context,
                                     ).withValues(alpha: 0.35),
                                     width: 1,
                                   ),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withValues(
-                                        alpha: 0.3,
+                                        alpha: AppTheme.isDark(context) ? 0.3 : 0.06,
                                       ),
                                       blurRadius: 10,
                                       offset: const Offset(0, 3),
@@ -706,27 +706,27 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                       children: [
                                         Row(
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.lyrics_rounded,
                                               size: 15,
-                                              color: Color(0xFFFBBF24),
+                                              color: AppTheme.accentAmberOf(context),
                                             ),
                                             const SizedBox(width: 8),
-                                            const Text(
+                                            Text(
                                               'Lyrics preview',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.bold,
                                                 letterSpacing: 0.6,
-                                                color: Colors.white,
+                                                color: AppTheme.textPrimaryOf(context),
                                               ),
                                             ),
                                           ],
                                         ),
-                                        const Icon(
+                                        Icon(
                                           Icons.open_in_full_rounded,
                                           size: 14,
-                                          color: Colors.white70,
+                                          color: AppTheme.textSecondaryOf(context),
                                         ),
                                       ],
                                     ),
@@ -817,32 +817,32 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          const SizedBox(
+                                          SizedBox(
                                             width: 14,
                                             height: 14,
                                             child: CircularProgressIndicator(
                                               strokeWidth: 2,
-                                              color: Color(0xFFFBBF24),
+                                              color: AppTheme.accentAmberOf(context),
                                             ),
                                           ),
                                           const SizedBox(width: 8),
-                                          const Flexible(
+                                          Flexible(
                                             child: Text(
                                               'Loading lyrics…',
                                               style: TextStyle(
                                                 fontSize: 12,
-                                                color: Color(0xFFD1B78B),
+                                                color: AppTheme.textSecondaryOf(context),
                                               ),
                                             ),
                                           ),
                                         ],
                                       )
                                     else
-                                      const Text(
+                                      Text(
                                         'No lyrics or active track loaded',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: Color(0xFFD1B78B),
+                                          color: AppTheme.textSecondaryOf(context),
                                           fontStyle: FontStyle.italic,
                                         ),
                                       ),
@@ -873,7 +873,7 @@ class _RightActivityPanelState extends State<RightActivityPanel>
     required VoidCallback? onTap,
     bool isActive = false,
   }) {
-    final activeColor = AppTheme.accentGreen;
+    final activeColor = AppTheme.accentGreenOf(context);
     return Material(
       color: Colors.transparent,
       child: InkWell(

@@ -33,25 +33,17 @@ class HeroBanner extends StatelessWidget {
           constraints: BoxConstraints(minHeight: isCompact ? 180 : 220),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF3B1E78),
-                Color(0xFF1E1B4B),
-                Color(0xFF0F172A),
-              ],
-            ),
+            gradient: AppTheme.heroGradient,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF3B1E78).withValues(alpha: 0.35),
+                color: AppTheme.primary.withValues(alpha: 0.14),
                 blurRadius: 28,
                 offset: const Offset(0, 10),
               ),
             ],
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.1),
-              width: 1.2,
+              color: AppTheme.borderActive,
+              width: 1,
             ),
           ),
           child: Stack(
@@ -67,7 +59,7 @@ class HeroBanner extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        AppTheme.secondary.withValues(alpha: 0.25),
+                        AppTheme.primary.withValues(alpha: 0.18),
                         Colors.transparent,
                       ],
                     ),
@@ -84,7 +76,7 @@ class HeroBanner extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        AppTheme.accentPink.withValues(alpha: 0.2),
+                        AppTheme.accentPink.withValues(alpha: 0.12),
                         Colors.transparent,
                       ],
                     ),
@@ -141,8 +133,8 @@ class HeroBanner extends StatelessWidget {
                               if (currentSong != null) ...[
                                 ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: const Color(0xFF0F172A),
+                                    backgroundColor: AppTheme.primary,
+                                    foregroundColor: AppTheme.background,
                                     padding: EdgeInsets.symmetric(
                                       horizontal: isCompact ? 16 : 22,
                                       vertical: isCompact ? 10 : 14,
@@ -150,7 +142,7 @@ class HeroBanner extends StatelessWidget {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
-                                    elevation: 4,
+                                    elevation: 0,
                                   ),
                                   icon: Icon(
                                     isCurrentPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
@@ -205,7 +197,7 @@ class HeroBanner extends StatelessWidget {
                                 ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppTheme.primary,
-                                    foregroundColor: Colors.white,
+                                    foregroundColor: AppTheme.background,
                                     padding: EdgeInsets.symmetric(
                                       horizontal: isCompact ? 16 : 22,
                                       vertical: isCompact ? 10 : 14,
@@ -235,7 +227,7 @@ class HeroBanner extends StatelessWidget {
                           borderRadius: BorderRadius.circular(20),
                           gradient: LinearGradient(
                             colors: currentSong?.gradientColors ??
-                                [const Color(0xFF6366F1), const Color(0xFF8B5CF6)],
+                                const [AppTheme.accentSoft, AppTheme.cardSurface],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),

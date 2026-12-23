@@ -103,9 +103,9 @@ class SidebarNav extends StatelessWidget {
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.campaign_outlined,
-                      color: Color(0xFF1DB954),
+                      color: AppTheme.primaryOf(ctx),
                       size: 26,
                     ),
                     const SizedBox(width: 10),
@@ -246,9 +246,7 @@ class SidebarNav extends StatelessWidget {
         color: isDrawer
             ? (CustomBackgroundService.instance.hasBackground
                   ? Colors.transparent
-                  : (AppTheme.isDark(context)
-                        ? const Color(0xFF121212)
-                        : AppTheme.lightSurface))
+                  : AppTheme.surfaceOf(context))
             : AppTheme.panelSurfaceOf(context),
         border: isDrawer
             ? null
@@ -266,9 +264,7 @@ class SidebarNav extends StatelessWidget {
               // Top Profile Card (Spotify Style)
               Container(
                 decoration: BoxDecoration(
-                  color: AppTheme.isDark(context)
-                      ? const Color(0xFF242424)
-                      : AppTheme.lightCardSurface,
+                  color: AppTheme.cardSurfaceOf(context),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: AppTheme.borderOf(context),
@@ -302,15 +298,15 @@ class SidebarNav extends StatelessWidget {
                             Container(
                               width: 48,
                               height: 48,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF1DB954),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryOf(context),
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
                               child: Text(
                                 initial,
-                                style: const TextStyle(
-                                  color: Colors.black,
+                                style: TextStyle(
+                                  color: AppTheme.onPrimaryOf(context),
                                   fontSize: 22,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -386,9 +382,7 @@ class SidebarNav extends StatelessWidget {
                               width: 32,
                               height: 32,
                               decoration: BoxDecoration(
-                                color: AppTheme.isDark(context)
-                                    ? const Color(0xFF333333)
-                                    : AppTheme.borderOf(context),
+                                color: AppTheme.cardSurfaceHoverOf(context),
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
