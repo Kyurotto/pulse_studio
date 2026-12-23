@@ -20,13 +20,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   const bool already_running =
       single_instance != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS;
   if (already_running) {
-    if (HWND existing =
-            ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Pulse Studio")) {
-      ::PostMessageW(existing,
-                     ::RegisterWindowMessageW(L"PulseStudioShowWindow"), 0, 0);
+    const UINT show_message =
+        ::RegisterWindowMessageW(L"PulseStudioShowWindow");
+    // Retry briefly in case the existing instance is still creating its window
+    // or tearing down right before closing its mutex handle.
+    bool signaled = false;
+    for (int attempt = 0; attempt < 30; ++attempt) {
+      if (HWND existing =
+              ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Pulse Studio")) {
+        if (show_message != 0 &&
+            ::PostMessageW(existing, show_message, 0, 0) != 0) {
+          signaled = true;
+          break;
+        }
+      }
+      ::Sleep(100);
     }
     ::CloseHandle(single_instance);
-    return EXIT_SUCCESS;
+    return signaled ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
   // Initialize COM, so that it is available for use in the library and/or

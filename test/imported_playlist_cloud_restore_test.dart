@@ -172,4 +172,70 @@ void main() {
     );
     expect(loaded.map((p) => p['id']), isNot(contains('p1')));
   });
+
+  test('stale cloud tombstone does not hide a newer local radio re-import', () async {
+    const userId = 'uid-reimport';
+    const radioId = 'radio-dyn-reimport';
+    final storedId = LocalDatabase.storedPlaylistId(radioId, userId);
+
+    await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+      id: radioId,
+      userId: userId,
+      title: 'Reimported Radio',
+      updatedAtMillis: 5000,
+      isDeleted: false,
+      songs: songsFor(1),
+    );
+
+    // Older tombstone from a prior delete (even under the legacy suffixed id).
+    final applied = await LocalDatabase.instance
+        .upsertImportedPlaylistFromCloud(
+          id: storedId,
+          userId: userId,
+          title: 'Reimported Radio',
+          updatedAtMillis: 2000,
+          isDeleted: true,
+          songs: const [],
+        );
+
+    expect(applied, isFalse);
+    expect(
+      await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
+      isNull,
+    );
+    final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+      userId,
+    );
+    expect(loaded.map((p) => p['id']), contains(radioId));
+  });
+
+  test('newer cloud tombstone hides an older active radio copy', () async {
+    const userId = 'uid-tombstone';
+    const radioId = 'radio-dyn-tombstone';
+
+    await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+      id: radioId,
+      userId: userId,
+      title: 'Deleted Radio',
+      updatedAtMillis: 2000,
+      isDeleted: false,
+      songs: songsFor(1),
+    );
+
+    final applied = await LocalDatabase.instance
+        .upsertImportedPlaylistFromCloud(
+          id: radioId,
+          userId: userId,
+          title: 'Deleted Radio',
+          updatedAtMillis: 5000,
+          isDeleted: true,
+          songs: const [],
+        );
+
+    expect(applied, isTrue);
+    final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+      userId,
+    );
+    expect(loaded.map((p) => p['id']), isNot(contains(radioId)));
+  });
 }

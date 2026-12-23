@@ -5951,9 +5951,11 @@ class MusicPlayerController extends ChangeNotifier {
   /// Ids of stale-prefix tracks that exist as user downloads in the persistent
   /// offline directories. One-time cleanup must not delete these files or
   /// clear their stored audio.
-  Future<Set<String>> _stalePersistentDownloadIds() async {
+  Future<({Set<String> ids, bool hadError})>
+  _stalePersistentDownloadIds() async {
     final ids = <String>{};
-    if (kIsWeb) return ids;
+    var hadError = false;
+    if (kIsWeb) return (ids: ids, hadError: false);
     final extensions = _audioExtensions.toSet();
     for (final dir in await _offlineCandidateDirs()) {
       try {
@@ -5970,18 +5972,24 @@ class MusicPlayerController extends ChangeNotifier {
           final id = name.substring(0, dot);
           if (_isStaleAudioCatalogId(id)) ids.add(id);
         }
-      } catch (_) {}
+      } catch (e) {
+        hadError = true;
+        debugPrint('[MusicPlayerController] v8 download scan error: $e');
+      }
     }
-    return ids;
+    return (ids: ids, hadError: hadError);
   }
 
   /// Deletes temporary cached audio for stale catalog ids. Matches by id
   /// prefix so orphaned cache files with no DB row are purged too. Persistent
   /// user downloads are always skipped.
-  Future<bool> _purgeCatalogAudioFiles(Set<String> knownIds) async {
+  Future<({bool purged, bool hadError})> _purgeCatalogAudioFiles(
+    Set<String> knownIds,
+  ) async {
     final extensions = _audioExtensions.toSet();
     final seenDirs = <String>{};
     var purged = false;
+    var hadError = false;
     for (final dir in await _offlineCandidateDirs()) {
       if (!seenDirs.add(dir.path)) continue;
       try {
@@ -5999,11 +6007,19 @@ class MusicPlayerController extends ChangeNotifier {
           try {
             await entity.delete();
             purged = true;
-          } catch (_) {}
+          } catch (e) {
+            hadError = true;
+            debugPrint(
+              '[MusicPlayerController] v8 delete failed for ${entity.path}: $e',
+            );
+          }
         }
-      } catch (_) {}
+      } catch (e) {
+        hadError = true;
+        debugPrint('[MusicPlayerController] v8 cache scan error: $e');
+      }
     }
-    return purged;
+    return (purged: purged, hadError: hadError);
   }
 
   /// One-time cleanup v8: every catalog/radio/preset/dynamic/imported row and
@@ -6036,17 +6052,20 @@ class MusicPlayerController extends ChangeNotifier {
       if (song.id.isNotEmpty) knownIds.add(song.id);
     }
 
-    final preservedDownloadIds = await _stalePersistentDownloadIds();
+    final preservedScan = await _stalePersistentDownloadIds();
+    final preservedDownloadIds = preservedScan.ids;
     final clearedDbIds = await LocalDatabase.instance
         .clearImportedSongAudioForPrefixes(
           _staleAudioIdPrefixes,
           preserveAudioUrl: _isPersistentDownloadPath,
           preserveIds: preservedDownloadIds,
         );
-    knownIds.addAll(clearedDbIds);
+    if (clearedDbIds != null) {
+      knownIds.addAll(clearedDbIds);
+    }
     knownIds.removeWhere((id) => !_isStaleAudioCatalogId(id));
 
-    final purgedFile = await _purgeCatalogAudioFiles(knownIds);
+    final purgeResult = await _purgeCatalogAudioFiles(knownIds);
 
     var memoryChanged = false;
     for (final song in {..._allSongs, ..._queue}) {
@@ -6078,10 +6097,16 @@ class MusicPlayerController extends ChangeNotifier {
       _clearLocatingExhausted(id);
       _clearAbandonedRemoteStream(id);
     }
-    if (purgedFile) {
+    if (purgeResult.purged) {
       LocalDatabase.invalidateCachedAudioFileMemo();
     }
-    await LocalDatabase.instance.saveSetting('original_refilter_v8', 'done');
+    // Only mark v8 complete when DB clear and filesystem cleanup succeeded so
+    // the next startup retries any incomplete invalidation.
+    if (clearedDbIds != null &&
+        !preservedScan.hadError &&
+        !purgeResult.hadError) {
+      await LocalDatabase.instance.saveSetting('original_refilter_v8', 'done');
+    }
     if (memoryChanged) {
       _markSongsChanged();
       if (!_disposed) notifyListeners();
@@ -7342,25 +7367,30 @@ class MusicPlayerController extends ChangeNotifier {
     final cached = await _findCachedAudioFile(song.id);
     if (cached != null && cached.existsSync()) {
       if (await _isCompleteOfflineFile(song.id, cached)) {
-        // If file is only in temporary streaming cache, promote it to persistent offline downloads
-        if (!_isPersistentDownloadPath(cached.path) &&
-            await _promoteCachedAudioToPersistent(song, source: cached)) {
+        // If file is only in temporary streaming cache, promote it to persistent offline downloads.
+        // Never report download success with a temporary path if promotion failed (e.g. purged by v8).
+        if (!_isPersistentDownloadPath(cached.path)) {
+          if (await _promoteCachedAudioToPersistent(song, source: cached)) {
+            return true;
+          }
+          _invalidateOfflineLookup(song.id);
+        } else {
+          _downloadedSongIds.add(song.id);
+          if (song.audioUrl != cached.path) {
+            song.audioUrl = cached.path;
+            song.isPreview = false;
+            song.isYouTubeAudio = false;
+            _syncSongPathToQueueAndDb(song);
+            notifyListeners();
+          }
           return true;
         }
-        _downloadedSongIds.add(song.id);
-        if (song.audioUrl != cached.path) {
-          song.audioUrl = cached.path;
-          song.isPreview = false;
-          song.isYouTubeAudio = false;
-          _syncSongPathToQueueAndDb(song);
-          notifyListeners();
-        }
-        return true;
+      } else {
+        try {
+          await cached.delete();
+        } catch (_) {}
+        _invalidateOfflineLookup(song.id);
       }
-      try {
-        await cached.delete();
-      } catch (_) {}
-      _invalidateOfflineLookup(song.id);
     }
 
     // A quarantined remote stream cannot produce a permanent download. Local
@@ -8441,12 +8471,8 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  static String _downloadPlaylistId(String title) {
-    final slug = _normalizeKey(
-      title,
-    ).replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
-    return 'download-${slug.isEmpty ? DateTime.now().microsecondsSinceEpoch : slug}';
-  }
+  static String _downloadPlaylistId(String title) =>
+      LocalDatabase.downloadSnapshotId(title);
 
   static Map<String, dynamic> _songToImportedMap(Song s) {
     return <String, dynamic>{
