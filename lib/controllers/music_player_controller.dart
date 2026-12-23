@@ -1645,6 +1645,7 @@ class MusicPlayerController extends ChangeNotifier {
             LocalDatabase.instance.updateImportedPlaylistImageUrl(
               p.id,
               curated,
+              userId: _activePlaylistUserId,
             ),
           );
         }
@@ -1739,6 +1740,7 @@ class MusicPlayerController extends ChangeNotifier {
               LocalDatabase.instance.updateImportedPlaylistImageUrl(
                 playlist.id,
                 curated,
+                userId: _activePlaylistUserId,
               ),
             );
           }
@@ -1970,6 +1972,7 @@ class MusicPlayerController extends ChangeNotifier {
         LocalDatabase.instance.updateImportedPlaylistImageUrl(
           playlist.id,
           playlist.imageUrl,
+          userId: _activePlaylistUserId,
         ),
       );
     }
@@ -1990,6 +1993,7 @@ class MusicPlayerController extends ChangeNotifier {
             await LocalDatabase.instance.updateImportedPlaylistImageUrl(
               targetPl.id,
               thumb,
+              userId: _activePlaylistUserId,
             );
             notifyListeners();
           }
@@ -2172,6 +2176,7 @@ class MusicPlayerController extends ChangeNotifier {
         LocalDatabase.instance.updateImportedPlaylistImageUrl(
           playlist.id,
           playlist.imageUrl,
+          userId: _activePlaylistUserId,
         ),
       );
     }
@@ -2429,6 +2434,15 @@ class MusicPlayerController extends ChangeNotifier {
   String? _loadedUserId;
   bool _localMusicFolderEnabled = true;
   String? get loadedUserId => _loadedUserId;
+
+  /// Account whose stored radio playlist rows are updated. Falls back to the
+  /// signed-in account when playlists load before [_loadedUserId] is set.
+  String? get _activePlaylistUserId {
+    final loaded = _loadedUserId;
+    if (loaded != null && loaded.isNotEmpty) return loaded;
+    final current = AuthService.instance.currentUserId;
+    return current.isNotEmpty ? current : null;
+  }
 
   /// Restores all saved imported playlists and songs for [userId] (or the current user).
   Future<void> loadSavedPlaylists({String? userId}) async {
@@ -2897,6 +2911,7 @@ class MusicPlayerController extends ChangeNotifier {
             LocalDatabase.instance.updateImportedPlaylistImageUrl(
               playlistId,
               currentPlCover,
+              userId: uid,
             ),
           );
         } else {
@@ -2918,6 +2933,7 @@ class MusicPlayerController extends ChangeNotifier {
                 await LocalDatabase.instance.updateImportedPlaylistImageUrl(
                   playlistId,
                   thumb,
+                  userId: uid,
                 );
                 notifyListeners();
               }
@@ -3408,9 +3424,13 @@ class MusicPlayerController extends ChangeNotifier {
 
     notifyListeners();
     try {
+      final effectiveUserId = (userId != null && userId.isNotEmpty)
+          ? userId
+          : _activePlaylistUserId;
       await LocalDatabase.instance.deleteImportedSongFromPlaylist(
         playlistId: playlistId,
         songId: songId,
+        userId: effectiveUserId,
       );
     } catch (e) {
       debugPrint('[MusicPlayerController] deleteSongFromPlaylist DB error: $e');
@@ -5928,8 +5948,37 @@ class MusicPlayerController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Ids of stale-prefix tracks that exist as user downloads in the persistent
+  /// offline directories. One-time cleanup must not delete these files or
+  /// clear their stored audio.
+  Future<Set<String>> _stalePersistentDownloadIds() async {
+    final ids = <String>{};
+    if (kIsWeb) return ids;
+    final extensions = _audioExtensions.toSet();
+    for (final dir in await _offlineCandidateDirs()) {
+      try {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          if (!_isPersistentDownloadPath(entity.path)) continue;
+          final name = p.basename(entity.path);
+          final dot = name.lastIndexOf('.');
+          if (dot <= 0) continue;
+          if (!extensions.contains(name.substring(dot).toLowerCase())) {
+            continue;
+          }
+          final id = name.substring(0, dot);
+          if (_isStaleAudioCatalogId(id)) ids.add(id);
+        }
+      } catch (_) {}
+    }
+    return ids;
+  }
+
+  /// Deletes temporary cached audio for stale catalog ids. Matches by id
+  /// prefix so orphaned cache files with no DB row are purged too. Persistent
+  /// user downloads are always skipped.
   Future<bool> _purgeCatalogAudioFiles(Set<String> knownIds) async {
-    if (knownIds.isEmpty) return false;
     final extensions = _audioExtensions.toSet();
     final seenDirs = <String>{};
     var purged = false;
@@ -5939,12 +5988,14 @@ class MusicPlayerController extends ChangeNotifier {
         if (!await dir.exists()) continue;
         await for (final entity in dir.list(followLinks: false)) {
           if (entity is! File) continue;
+          if (_isPersistentDownloadPath(entity.path)) continue;
           final name = p.basename(entity.path);
           final dot = name.lastIndexOf('.');
           if (dot <= 0) continue;
           final ext = name.substring(dot).toLowerCase();
           if (!extensions.contains(ext)) continue;
-          if (!knownIds.contains(name.substring(0, dot))) continue;
+          final id = name.substring(0, dot);
+          if (!knownIds.contains(id) && !_isStaleAudioCatalogId(id)) continue;
           try {
             await entity.delete();
             purged = true;
@@ -5985,8 +6036,13 @@ class MusicPlayerController extends ChangeNotifier {
       if (song.id.isNotEmpty) knownIds.add(song.id);
     }
 
+    final preservedDownloadIds = await _stalePersistentDownloadIds();
     final clearedDbIds = await LocalDatabase.instance
-        .clearImportedSongAudioForPrefixes(_staleAudioIdPrefixes);
+        .clearImportedSongAudioForPrefixes(
+          _staleAudioIdPrefixes,
+          preserveAudioUrl: _isPersistentDownloadPath,
+          preserveIds: preservedDownloadIds,
+        );
     knownIds.addAll(clearedDbIds);
     knownIds.removeWhere((id) => !_isStaleAudioCatalogId(id));
 
@@ -5995,8 +6051,10 @@ class MusicPlayerController extends ChangeNotifier {
     var memoryChanged = false;
     for (final song in {..._allSongs, ..._queue}) {
       if (!_isStaleAudioCatalogId(song.id)) continue;
+      if (preservedDownloadIds.contains(song.id)) continue;
       if (song.audioUrl.startsWith('assets/') ||
-          song.audioUrl.startsWith('asset:/')) {
+          song.audioUrl.startsWith('asset:/') ||
+          _isPersistentDownloadPath(song.audioUrl)) {
         continue;
       }
       if (song.audioUrl.isNotEmpty ||
@@ -6011,6 +6069,7 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
     for (final id in knownIds) {
+      if (preservedDownloadIds.contains(id)) continue;
       _invalidateOfflineLookup(id);
       _downloadedSongIds.remove(id);
       _enrichedIds.remove(id);
@@ -8243,7 +8302,24 @@ class MusicPlayerController extends ChangeNotifier {
 
       MusicPlaylist target;
       if (playlist != null) {
-        target = playlistById(playlist.id) ?? playlist;
+        var saved = playlistById(playlist.id) ?? playlist;
+        if (LocalDatabase.isDynamicRadioPlaylistId(saved.id)) {
+          // The live New Releases station is rebuilt and its old rows are
+          // skipped on load. Save downloaded tracks under a stable library id
+          // so the playlist the listener downloaded restores after restart.
+          final stableId = _downloadPlaylistId(saved.title);
+          saved =
+              playlistById(stableId) ??
+              MusicPlaylist(
+                id: stableId,
+                title: saved.title,
+                subtitle: saved.subtitle,
+                gradient: saved.gradient,
+                songIds: List<String>.of(saved.songIds),
+                imageUrl: saved.imageUrl,
+              );
+        }
+        target = saved;
         if (_deletedPlaylistIds.contains(target.id) ||
             _deletedPlaylistIds.contains(_normalizeKey(target.title)) ||
             await LocalDatabase.instance.isPlaylistDeleted(

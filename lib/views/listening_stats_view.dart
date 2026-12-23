@@ -13,9 +13,12 @@ import '../widgets/song_artwork_widget.dart';
 /// Weekly listening dashboard modeled after the staggered Bento layout:
 /// "This week" cards, "Past weeks" history rows, and detail bottom sheets.
 class ListeningStatsView extends StatefulWidget {
-  const ListeningStatsView({super.key, this.controller});
+  const ListeningStatsView({super.key, this.controller, this.userId});
 
   final MusicPlayerController? controller;
+
+  /// Account whose stats are shown. Defaults to the signed-in account.
+  final String? userId;
 
   static Route<void> route({MusicPlayerController? controller}) {
     return MaterialPageRoute<void>(
@@ -52,8 +55,10 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
     _load();
   }
 
+  String get _userId => widget.userId ?? AuthService.instance.currentUserId;
+
   Future<void> _load() async {
-    final userId = AuthService.instance.currentUserId;
+    final userId = _userId;
     final stats = userId.isEmpty
         ? ListeningStats.empty
         : await LocalDatabase.instance.getListeningStats(userId: userId);
@@ -62,6 +67,64 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
       _stats = stats;
       _loading = false;
     });
+  }
+
+  Future<void> _clearHistory() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppTheme.surfaceOf(dialogContext),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: AppTheme.borderOf(dialogContext)),
+        ),
+        title: Text(
+          'Clear listening history?',
+          style: TextStyle(color: AppTheme.textPrimaryOf(dialogContext)),
+        ),
+        content: Text(
+          'This removes all saved plays and Listening Stats for this account. '
+          'Your downloaded songs and playlists are not deleted.',
+          style: TextStyle(color: AppTheme.textSecondaryOf(dialogContext)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: AppTheme.textSecondaryOf(dialogContext)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(
+              'Clear',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final userId = _userId;
+    if (userId.isEmpty) return;
+    final cleared = await LocalDatabase.instance.clearListeningHistory(
+      userId: userId,
+    );
+    if (!mounted) return;
+    if (cleared) {
+      await _load();
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          cleared
+              ? 'Listening history cleared.'
+              : 'Could not clear listening history. Try again.',
+        ),
+      ),
+    );
   }
 
   void _play(String songId) {
@@ -277,6 +340,16 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
           ),
         ),
         actions: [
+          if (hasAnyHistory)
+            IconButton(
+              tooltip: 'Clear listening history',
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 22,
+                color: AppTheme.textPrimaryOf(context),
+              ),
+              onPressed: _clearHistory,
+            ),
           IconButton(
             tooltip: 'Share listening stats',
             icon: Icon(

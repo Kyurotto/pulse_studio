@@ -107,6 +107,34 @@ class LocalDatabase {
   static bool isDynamicRadioPlaylistId(String id) =>
       id == 'new-releases' || id == 'radio-new-releases';
 
+  /// Separator between a shared radio playlist id and the owning account id in
+  /// SQLite. Radio station ids are identical for every account, so stored rows
+  /// use a user-scoped key to keep accounts from colliding on the playlist id.
+  static const String _radioScopeMarker = '__u_';
+
+  /// Stored SQLite id for [playlistId] owned by [userId]. Radio/Explore
+  /// playlists of signed-in accounts get a deterministic per-account suffix;
+  /// guest playlists and ordinary library playlists keep their id.
+  static String storedPlaylistId(String playlistId, String? userId) {
+    final logicalId = logicalPlaylistId(playlistId);
+    if (userId == null ||
+        userId.isEmpty ||
+        guestUserIds.contains(userId) ||
+        !isExploreRadioPlaylistId(logicalId)) {
+      return logicalId;
+    }
+    return '$logicalId$_radioScopeMarker$userId';
+  }
+
+  /// Removes the per-account suffix added by [storedPlaylistId].
+  static String logicalPlaylistId(String playlistId) {
+    final index = playlistId.indexOf(_radioScopeMarker);
+    if (index <= 0) return playlistId;
+    final base = playlistId.substring(0, index);
+    if (!isExploreRadioPlaylistId(base)) return playlistId;
+    return base;
+  }
+
   Database? _database;
   String? _databaseFilePath;
   String? get databaseFilePath => _databaseFilePath;
@@ -267,7 +295,80 @@ class LocalDatabase {
     if (kIsWeb) {
       await restoreWebDatabase(db);
     }
+    await _migrateRadioPlaylistIds(db);
     _syncToWorkspace();
+  }
+
+  /// Moves legacy radio/Explore playlist rows to their owner-scoped stored ids
+  /// so two accounts on the same device no longer collide on
+  /// `imported_playlists.id`. Safe to run on every startup.
+  Future<void> _migrateRadioPlaylistIds(Database db) async {
+    try {
+      final rows = await db.query(
+        'imported_playlists',
+        columns: ['id', 'user_id'],
+      );
+      for (final row in rows) {
+        final storedId = row['id'] as String? ?? '';
+        final owner = row['user_id'] as String? ?? '';
+        if (storedId.isEmpty || owner.isEmpty) continue;
+        if (guestUserIds.contains(owner)) continue;
+        final logicalId = logicalPlaylistId(storedId);
+        if (!isExploreRadioPlaylistId(logicalId)) continue;
+        final scopedId = storedPlaylistId(logicalId, owner);
+        if (scopedId == storedId) continue;
+        await db.transaction((txn) async {
+          final source = await txn.query(
+            'imported_playlists',
+            where: 'id = ?',
+            whereArgs: [storedId],
+            limit: 1,
+          );
+          if (source.isEmpty) return;
+          final existing = await txn.query(
+            'imported_playlists',
+            columns: ['id'],
+            where: 'id = ?',
+            whereArgs: [scopedId],
+            limit: 1,
+          );
+          if (existing.isEmpty) {
+            final copy = Map<String, dynamic>.from(source.first);
+            copy['id'] = scopedId;
+            await txn.insert('imported_playlists', copy);
+          }
+          final links = await txn.query(
+            'imported_playlist_songs',
+            where: 'playlist_id = ?',
+            whereArgs: [storedId],
+          );
+          for (final link in links) {
+            await txn.insert('imported_playlist_songs', {
+              'playlist_id': scopedId,
+              'song_id': link['song_id'],
+              'position': link['position'],
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await txn.delete(
+            'imported_playlist_songs',
+            where: 'playlist_id = ?',
+            whereArgs: [storedId],
+          );
+          await txn.delete(
+            'imported_playlists',
+            where: 'id = ?',
+            whereArgs: [storedId],
+          );
+        });
+      }
+    } catch (e) {
+      debugPrint('[LocalDatabase] radio playlist id migration error: $e');
+    }
+  }
+
+  @visibleForTesting
+  Future<void> migrateRadioPlaylistIdsForTesting() async {
+    await _migrateRadioPlaylistIds(await database);
   }
 
   Future<void> _cleanImportedPlaylistsAndPreviews(Database db) async {
@@ -1529,15 +1630,22 @@ class LocalDatabase {
     }
   }
 
-  Future<void> clearListeningHistory({required String userId}) async {
+  /// Deletes every play that belongs to [userId]. Returns false when the
+  /// delete fails so the caller can show an error and let the user retry.
+  Future<bool> clearListeningHistory({required String userId}) async {
     try {
       final db = await database;
+      await _createListeningHistoryTable(db);
       await db.delete(
         'listening_history',
         where: 'user_id = ?',
         whereArgs: [userId],
       );
-    } catch (_) {}
+      return true;
+    } catch (e) {
+      debugPrint('[LocalDatabase] clearListeningHistory error: $e');
+      return false;
+    }
   }
 
   Future<int> saveTrack({
@@ -1953,24 +2061,32 @@ class LocalDatabase {
     String? title,
     String? userId,
   }) async {
+    final logicalId = logicalPlaylistId(playlistId);
+    final isRadio = isExploreRadioPlaylistId(logicalId);
+    // Radio rows are stored per account, so their tombstones are scoped too.
+    // Title/artist markers are shared by every same-titled playlist and must
+    // not hide a radio station for another account.
+    final targetId = isRadio
+        ? storedPlaylistId(logicalId, userId)
+        : playlistId;
     final db = await database;
     try {
       final rows = await db.query(
         'imported_playlists',
         columns: ['is_deleted'],
         where: 'id = ?',
-        whereArgs: [playlistId],
+        whereArgs: [targetId],
         limit: 1,
       );
       if (rows.isNotEmpty) {
         final isDel = rows.first['is_deleted'] as int? ?? 0;
         if (isDel == 1) return true;
         // If explicitly active in DB, only an exact playlistId deleted setting can mark it deleted.
-        if (await getSetting('deleted_playlist_$playlistId') == 'true') {
+        if (await getSetting('deleted_playlist_$targetId') == 'true') {
           return true;
         }
-        final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
-        if (cleanId != playlistId &&
+        final cleanId = targetId.replaceAll(RegExp(r'-[356]$'), '');
+        if (cleanId != targetId &&
             await getSetting('deleted_playlist_$cleanId') == 'true') {
           return true;
         }
@@ -1979,7 +2095,8 @@ class LocalDatabase {
     } catch (_) {}
 
     // Fallback for non-table or virtual playlists
-    if (await getSetting('deleted_playlist_$playlistId') == 'true') return true;
+    if (await getSetting('deleted_playlist_$targetId') == 'true') return true;
+    if (isRadio) return false;
     final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
     if (cleanId != playlistId &&
         await getSetting('deleted_playlist_$cleanId') == 'true') {
@@ -2048,22 +2165,28 @@ class LocalDatabase {
     String? title,
     String? userId,
   }) async {
+    final logicalId = logicalPlaylistId(playlistId);
+    final isRadio = isExploreRadioPlaylistId(logicalId);
+    final targetId = isRadio
+        ? storedPlaylistId(logicalId, userId)
+        : playlistId;
     final db = await database;
     try {
       await db.update(
         'imported_playlists',
         {'is_deleted': 0, 'updated_at': DateTime.now().millisecondsSinceEpoch},
         where: 'id = ?',
-        whereArgs: [playlistId],
+        whereArgs: [targetId],
       );
     } catch (_) {}
 
     final keysToRemove = <String>{
-      'deleted_playlist_$playlistId',
-      'deleted_playlist_${playlistId.replaceAll(RegExp(r'-[356]$'), '')}',
+      'deleted_playlist_$targetId',
+      if (!isRadio)
+        'deleted_playlist_${logicalId.replaceAll(RegExp(r'-[356]$'), '')}',
     };
 
-    if (title != null && title.isNotEmpty) {
+    if (!isRadio && title != null && title.isNotEmpty) {
       final titleKey = title.toLowerCase().trim();
       keysToRemove.add('deleted_playlist_$titleKey');
       for (final uid in const ['default_user', '1', '3', '5', '6']) {
@@ -2163,8 +2286,9 @@ class LocalDatabase {
   /// Updates only the image_url of an imported playlist.
   Future<void> updateImportedPlaylistImageUrl(
     String playlistId,
-    String imageUrl,
-  ) async {
+    String imageUrl, {
+    String? userId,
+  }) async {
     try {
       final db = await database;
       await db.update(
@@ -2174,7 +2298,7 @@ class LocalDatabase {
           'updated_at': DateTime.now().millisecondsSinceEpoch,
         },
         where: 'id = ?',
-        whereArgs: [playlistId],
+        whereArgs: [storedPlaylistId(playlistId, userId)],
       );
     } catch (_) {}
   }
@@ -2197,6 +2321,7 @@ class LocalDatabase {
     int? updatedAtOverride,
   }) async {
     final db = await database;
+    final storedId = storedPlaylistId(id, userId);
     final now = updatedAtOverride ?? DateTime.now().millisecondsSinceEpoch;
     final createdAt = createdAtOverride ?? now;
 
@@ -2205,7 +2330,7 @@ class LocalDatabase {
       'imported_playlists',
       columns: ['id', 'user_id', 'spotify_url', 'image_url'],
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [storedId],
       limit: 1,
     );
     String? existingSpotifyUrl;
@@ -2232,7 +2357,7 @@ class LocalDatabase {
 
     await db.transaction((txn) async {
       await txn.insert('imported_playlists', {
-        'id': id,
+        'id': storedId,
         'user_id': userId,
         'title': title,
         'subtitle': subtitle ?? 'Imported from Spotify',
@@ -2285,7 +2410,7 @@ class LocalDatabase {
         }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         await txn.insert('imported_playlist_songs', {
-          'playlist_id': id,
+          'playlist_id': storedId,
           'song_id': songId,
           'position': i,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -2368,9 +2493,14 @@ class LocalDatabase {
   /// Clears stored audio metadata for imported rows whose id starts with any
   /// of [prefixes] and returns every matching row id so cached files can be
   /// removed too.
+  ///
+  /// Rows whose stored audio is a user download are left untouched: ids in
+  /// [preserveIds] and rows whose `audio_url` passes [preserveAudioUrl].
   Future<List<String>> clearImportedSongAudioForPrefixes(
-    List<String> prefixes,
-  ) async {
+    List<String> prefixes, {
+    bool Function(String audioUrl)? preserveAudioUrl,
+    Set<String> preserveIds = const {},
+  }) async {
     if (prefixes.isEmpty) return const [];
     final db = await database;
     try {
@@ -2378,27 +2508,41 @@ class LocalDatabase {
       final args = prefixes.map((p) => '$p%').toList();
       final rows = await db.query(
         'imported_songs',
-        columns: ['id'],
+        columns: ['id', 'audio_url'],
         where: '($prefixClause)',
         whereArgs: args,
       );
-      await db.update(
-        'imported_songs',
-        {
-          'audio_url': '',
-          'is_preview': 0,
-          'is_youtube_audio': 0,
-          'youtube_video_id': '',
-          'updated_at': DateTime.now().millisecondsSinceEpoch,
-        },
-        where:
-            '($prefixClause) AND ('
-            "COALESCE(audio_url, '') != '' OR "
-            'COALESCE(is_preview, 0) != 0 OR '
-            'COALESCE(is_youtube_audio, 0) != 0 OR '
-            "COALESCE(youtube_video_id, '') != '')",
-        whereArgs: args,
-      );
+      final targets = <String>[];
+      for (final row in rows) {
+        final id = row['id'] as String;
+        final audioUrl = (row['audio_url'] as String? ?? '').trim();
+        if (preserveIds.contains(id)) continue;
+        if (audioUrl.isNotEmpty &&
+            preserveAudioUrl != null &&
+            preserveAudioUrl(audioUrl)) {
+          continue;
+        }
+        targets.add(id);
+      }
+      if (targets.isNotEmpty) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final batch = db.batch();
+        for (final id in targets) {
+          batch.update(
+            'imported_songs',
+            {
+              'audio_url': '',
+              'is_preview': 0,
+              'is_youtube_audio': 0,
+              'youtube_video_id': '',
+              'updated_at': now,
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        await batch.commit(noResult: true);
+      }
       return rows.map((r) => r['id'] as String).toList();
     } catch (_) {
       return const [];
@@ -2536,12 +2680,13 @@ class LocalDatabase {
     // Filter active playlists without individual DB queries
     final activePlaylists = <Map<String, dynamic>>[];
     for (final playlist in playlists) {
-      final playlistId = playlist['id'] as String;
+      final storedId = playlist['id'] as String;
+      final playlistId = logicalPlaylistId(storedId);
       final isDel = (playlist['is_deleted'] as int? ?? 0) == 1;
       if (isDel) continue;
       if (isDynamicRadioPlaylistId(playlistId)) continue;
 
-      if (_isPlaylistDeletedFast(playlistId, allSettings)) {
+      if (_isPlaylistDeletedFast(storedId, allSettings)) {
         continue;
       }
       activePlaylists.add(playlist);
@@ -2637,7 +2782,8 @@ class LocalDatabase {
     }
 
     for (final playlist in activePlaylists) {
-      final playlistId = playlist['id'] as String;
+      final storedId = playlist['id'] as String;
+      final playlistId = logicalPlaylistId(storedId);
       final rawTitle = playlist['title'] as String? ?? '';
       final titleKey = rawTitle.toLowerCase().trim();
       // Only collapse duplicate rows of the same kind. A library import titled
@@ -2645,7 +2791,7 @@ class LocalDatabase {
       // titles match, and keeping the keys apart prevents the import from
       // being swallowed by the older radio row on every reload.
       final mergeKey = '${isExploreRadioPlaylistId(playlistId)}|$titleKey';
-      final songs = songsByPlaylist[playlistId] ?? <Map<String, dynamic>>[];
+      final songs = songsByPlaylist[storedId] ?? <Map<String, dynamic>>[];
 
       List<int>? gradientColors;
       final rawColors = playlist['gradient_colors'] as String?;
@@ -2741,6 +2887,21 @@ class LocalDatabase {
     final db = await database;
     final callerId = (userId ?? '').isEmpty ? 'default_user' : userId!;
     final callerIsGuest = guestUserIds.contains(callerId);
+
+    final logicalId = logicalPlaylistId(playlistId);
+    if (isExploreRadioPlaylistId(logicalId)) {
+      final storedId = storedPlaylistId(logicalId, callerId);
+      final deleted = await _deleteRadioPlaylist(
+        db,
+        storedId,
+        callerId,
+        callerIsGuest,
+      );
+      if (!deleted) return;
+      await _markPlaylistTombstoneInCloud(storedId);
+      _syncToWorkspace();
+      return;
+    }
 
     final rows = await db.query(
       'imported_playlists',
@@ -2860,6 +3021,45 @@ class LocalDatabase {
     _syncToWorkspace();
   }
 
+  /// Deletes one account's stored copy of a shared radio playlist. Other
+  /// accounts on the same device keep their own copy and markers.
+  Future<bool> _deleteRadioPlaylist(
+    Database db,
+    String storedId,
+    String callerId,
+    bool callerIsGuest,
+  ) async {
+    final rows = await db.query(
+      'imported_playlists',
+      columns: ['id', 'user_id'],
+      where: 'id = ?',
+      whereArgs: [storedId],
+      limit: 1,
+    );
+    if (rows.isNotEmpty) {
+      final owner = rows.first['user_id'] as String? ?? '';
+      final ownerIsGuest = guestUserIds.contains(owner);
+      if (owner != callerId && !ownerIsGuest && !callerIsGuest) {
+        debugPrint(
+          '[LocalDatabase] Refusing to delete playlist owned by $owner',
+        );
+        return false;
+      }
+    }
+    await setSetting('deleted_playlist_$storedId', 'true');
+    await db.delete(
+      'imported_playlists',
+      where: 'id = ?',
+      whereArgs: [storedId],
+    );
+    await db.delete(
+      'imported_playlist_songs',
+      where: 'playlist_id = ?',
+      whereArgs: [storedId],
+    );
+    return true;
+  }
+
   /// Soft-deletes a playlist so it is hidden from the dashboard and library.
   Future<void> markImportedPlaylistDeleted(
     String playlistId, {
@@ -2870,12 +3070,13 @@ class LocalDatabase {
   Future<void> deleteImportedSongFromPlaylist({
     required String playlistId,
     required String songId,
+    String? userId,
   }) async {
     final db = await database;
     await db.delete(
       'imported_playlist_songs',
       where: 'playlist_id = ? AND song_id = ?',
-      whereArgs: [playlistId, songId],
+      whereArgs: [storedPlaylistId(playlistId, userId), songId],
     );
     _syncToWorkspace();
   }
@@ -3601,27 +3802,28 @@ class LocalDatabase {
     required List<Map<String, dynamic>> songs,
   }) async {
     final db = await database;
+    final storedId = storedPlaylistId(id, userId);
 
     if (isDeleted) {
-      await setSetting('deleted_playlist_$id', 'true');
+      await setSetting('deleted_playlist_$storedId', 'true');
       await db.update(
         'imported_playlists',
         {'is_deleted': 1, 'updated_at': updatedAtMillis},
         where: 'id = ?',
-        whereArgs: [id],
+        whereArgs: [storedId],
       );
       await _syncToWorkspace();
       return true;
     }
 
     // A local deletion is authoritative: never bring it back from the cloud.
-    if (await getSetting('deleted_playlist_$id') == 'true') return false;
+    if (await getSetting('deleted_playlist_$storedId') == 'true') return false;
 
     final existing = await db.query(
       'imported_playlists',
       columns: ['created_at', 'updated_at'],
       where: 'id = ?',
-      whereArgs: [id],
+      whereArgs: [storedId],
       limit: 1,
     );
     var createdAt = createdAtMillis ?? updatedAtMillis;

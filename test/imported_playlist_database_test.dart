@@ -232,6 +232,108 @@ void main() {
   );
 
   test(
+    'radio playlists are stored per account without cross-account collisions',
+    () async {
+      const userA = 'uid-alice';
+      const userB = 'uid-bob';
+      const playlistId = 'radio-dyn-flow-g';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: playlistId,
+        userId: userA,
+        title: 'Flow G Radio',
+        songs: [
+          {'id': 'radio-a-1', 'title': 'Track A', 'artist': 'Flow G'},
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: playlistId,
+        userId: userB,
+        title: 'Flow G Radio',
+        songs: [
+          {'id': 'radio-b-1', 'title': 'Track B', 'artist': 'Flow G'},
+        ],
+      );
+
+      final a = await LocalDatabase.instance.getImportedPlaylistsForUser(userA);
+      final b = await LocalDatabase.instance.getImportedPlaylistsForUser(userB);
+      final aRadio = a.where((p) => p['id'] == playlistId).toList();
+      final bRadio = b.where((p) => p['id'] == playlistId).toList();
+      expect(aRadio, hasLength(1));
+      expect(bRadio, hasLength(1));
+      expect(
+        (aRadio.single['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-a-1'},
+      );
+      expect(
+        (bRadio.single['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-b-1'},
+      );
+
+      // Deleting one account's radio copy must not remove the other's.
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        playlistId,
+        userId: userA,
+      );
+      final aAfter = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userA,
+      );
+      final bAfter = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userB,
+      );
+      expect(aAfter.where((p) => p['id'] == playlistId), isEmpty);
+      expect(bAfter.where((p) => p['id'] == playlistId), hasLength(1));
+    },
+  );
+
+  test(
+    'legacy unscoped radio rows migrate to the owner-scoped stored id',
+    () async {
+      const owner = 'uid-legacy';
+      const legacyId = 'radio-dyn-legacy';
+      const songId = 'radio-legacy-song';
+      await db.insert('imported_playlists', {
+        'id': legacyId,
+        'user_id': owner,
+        'title': 'Legacy Radio',
+        'created_at': 1,
+        'updated_at': 1,
+      });
+      await LocalDatabase.instance.ensureImportedSong(
+        id: songId,
+        title: 'Legacy Song',
+        artist: 'Artist',
+      );
+      await db.insert('imported_playlist_songs', {
+        'playlist_id': legacyId,
+        'song_id': songId,
+        'position': 0,
+      });
+
+      await LocalDatabase.instance.migrateRadioPlaylistIdsForTesting();
+
+      final rawRows = await db.query(
+        'imported_playlists',
+        columns: ['id'],
+        where: 'user_id = ?',
+        whereArgs: [owner],
+      );
+      expect(
+        rawRows.map((r) => r['id']).toList(),
+        [LocalDatabase.storedPlaylistId(legacyId, owner)],
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      final restored = playlists.singleWhere((p) => p['id'] == legacyId);
+      expect(
+        (restored['songs'] as List).map((s) => s['id']).toSet(),
+        {songId},
+      );
+    },
+  );
+
+  test(
     'library import with the same title as an Explore radio stays visible',
     () async {
       // Reproduces "I imported a Spotify playlist, but after reopening the app
