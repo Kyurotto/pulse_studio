@@ -308,10 +308,10 @@ class _SpotifyLyricsSheetState extends State<SpotifyLyricsSheet> {
         final isPlaying = widget.controller.isPlaying;
         final primaryColor = currentSong.gradientColors.isNotEmpty
             ? currentSong.gradientColors.first
-            : const Color(0xFF6366F1);
+            : AppTheme.accentSoft;
         final secondaryColor = currentSong.gradientColors.length > 1
             ? currentSong.gradientColors.last
-            : const Color(0xFF1E1B4B);
+            : AppTheme.background;
 
         return Container(
           height: sheetHeight,

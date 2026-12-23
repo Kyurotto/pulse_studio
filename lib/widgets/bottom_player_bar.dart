@@ -28,12 +28,7 @@ class BottomPlayerBar extends StatelessWidget {
 
         return Container(
           decoration: BoxDecoration(
-            color: AppTheme.glassOf(
-              context,
-              AppTheme.isDark(context)
-                  ? const Color(0xFF0F131D)
-                  : AppTheme.lightSurface,
-            ),
+            color: AppTheme.panelSurfaceOf(context),
             border: Border(
               top: BorderSide(color: AppTheme.borderOf(context), width: 1),
             ),
@@ -96,8 +91,8 @@ class BottomPlayerBar extends StatelessWidget {
           ),
         LinearProgressIndicator(
           value: progress,
-          backgroundColor: Colors.white10,
-          valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.primary),
+          backgroundColor: AppTheme.borderOf(context),
+          valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryOf(context)),
           minHeight: 2.5,
         ),
         Padding(
@@ -198,8 +193,8 @@ class BottomPlayerBar extends StatelessWidget {
                       : Icons.favorite_border_rounded,
                   size: 20,
                   color: (song?.isLiked ?? false)
-                      ? AppTheme.accentPink
-                      : AppTheme.textSecondary,
+                      ? AppTheme.accentPinkOf(context)
+                      : AppTheme.textSecondaryOf(context),
                 ),
                 onPressed: song != null
                     ? () => controller.toggleLike(song.id)
@@ -212,14 +207,15 @@ class BottomPlayerBar extends StatelessWidget {
                   shape: BoxShape.circle,
                   gradient: song != null
                       ? AppTheme.primaryGradient
-                      : const LinearGradient(
-                          colors: [Color(0xFF334155), Color(0xFF1E293B)],
-                        ),
+                      : null,
+                  color: song == null ? AppTheme.cardSurfaceHoverOf(context) : null,
                 ),
                 child: IconButton(
                   icon: Icon(
                     isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: Colors.white,
+                    color: song != null
+                        ? AppTheme.background
+                        : AppTheme.textMutedOf(context),
                     size: 24,
                   ),
                   onPressed: song != null ? controller.togglePlayPause : null,
@@ -264,7 +260,10 @@ class BottomPlayerBar extends StatelessWidget {
                             gradient: LinearGradient(
                               colors:
                                   song?.gradientColors ??
-                                  const [Color(0xFF334155), Color(0xFF1E293B)],
+                                  [
+                                    AppTheme.cardSurfaceHoverOf(context),
+                                    AppTheme.cardSurfaceOf(context),
+                                  ],
                             ),
                             boxShadow: song != null
                                 ? [
@@ -409,8 +408,8 @@ class BottomPlayerBar extends StatelessWidget {
                         : Icons.favorite_border_rounded,
                     size: 20,
                     color: (song?.isLiked ?? false)
-                        ? AppTheme.accentPink
-                        : AppTheme.textMuted,
+                        ? AppTheme.accentPinkOf(context)
+                        : AppTheme.textMutedOf(context),
                   ),
                   splashRadius: 18,
                   onPressed: song != null
@@ -432,8 +431,8 @@ class BottomPlayerBar extends StatelessWidget {
                         Icons.shuffle_rounded,
                         size: 18,
                         color: controller.isShuffle
-                            ? AppTheme.secondary
-                            : AppTheme.textMuted,
+                            ? AppTheme.primaryOf(context)
+                            : AppTheme.textMutedOf(context),
                       ),
                       splashRadius: 18,
                       tooltip: 'Shuffle',
@@ -457,14 +456,15 @@ class BottomPlayerBar extends StatelessWidget {
                         shape: BoxShape.circle,
                         gradient: song != null
                             ? AppTheme.primaryGradient
-                            : const LinearGradient(
-                                colors: [Color(0xFF334155), Color(0xFF1E293B)],
-                              ),
+                            : null,
+                        color: song == null
+                            ? AppTheme.cardSurfaceHoverOf(context)
+                            : null,
                         boxShadow: song != null
                             ? [
                                 BoxShadow(
                                   color: AppTheme.primary.withValues(
-                                    alpha: 0.45,
+                                    alpha: 0.32,
                                   ),
                                   blurRadius: 12,
                                   offset: const Offset(0, 2),
@@ -614,8 +614,8 @@ class BottomPlayerBar extends StatelessWidget {
                               : Icons.volume_up_rounded),
                     size: 20,
                     color: controller.isMuted
-                        ? AppTheme.accentPink
-                        : AppTheme.textSecondary,
+                        ? AppTheme.accentPinkOf(context)
+                        : AppTheme.textSecondaryOf(context),
                   ),
                   splashRadius: 18,
                   onPressed: controller.toggleMute,

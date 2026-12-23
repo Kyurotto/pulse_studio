@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -170,6 +171,59 @@ void main() {
       expect(restoredSong!.audioUrl, audioFile.path);
       expect(restoredSong.isPreview, isFalse);
       expect(restarted.isSongDownloaded(downloaded.id), isTrue);
+
+      restarted.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'downloaded New Releases playlist restores under a stable library id',
+    () async {
+      final downloaded = radioSong(
+        'radio-newrelease-testvideo',
+        'Fresh Track',
+      );
+      final audioFile = File(p.join(cacheDir.path, '${downloaded.id}.webm'));
+      createdFiles.add(audioFile);
+      await audioFile.writeAsBytes(List<int>.filled(60000, 5), flush: true);
+
+      final station = RadioStation(
+        id: RadioDiscoveryService.newReleaseStationId,
+        title: 'New Releases',
+        artistName: '',
+        subtitle: 'Fresh Tagalog and English drops this month',
+        backgroundColor: const Color(0xFF7C3AED),
+        gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+        songs: [downloaded],
+      );
+      // The station playlist id is `radio-new-releases`, which saved-playlist
+      // loading skips because the live station changes over time.
+      final playlist = station.toPlaylist();
+      expect(playlist.id, 'radio-new-releases');
+
+      final controller = MusicPlayerController();
+      final available = await controller.downloadPlaylistSong(
+        downloaded,
+        playlist: playlist,
+        songs: station.songs,
+      );
+      expect(available, isTrue);
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final userId = AuthService.instance.currentUserId.isEmpty
+          ? 'default_user'
+          : AuthService.instance.currentUserId;
+      final restarted = MusicPlayerController();
+      await restarted.loadSavedPlaylists(userId: userId);
+
+      expect(restarted.playlistById('radio-new-releases'), isNull);
+      final restored = restarted.playlistById('download-new-releases');
+      expect(restored, isNotNull);
+      expect(restored!.title, 'New Releases');
+      expect(restored.songIds, contains(downloaded.id));
+      expect(restarted.songById(downloaded.id)?.audioUrl, audioFile.path);
 
       restarted.dispose();
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -669,6 +723,117 @@ void main() {
       expect(
         controller.exploreRadioPlaylists.any((p) => p.id == radioPlaylist.id),
         isTrue,
+      );
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'original_refilter_v8 clears stale cache, keeps downloads, and purges orphans',
+    () async {
+      final tempCacheDir = Directory(
+        p.join(Directory.systemTemp.path, 'pulse_streaming_cache'),
+      );
+      await tempCacheDir.create(recursive: true);
+      final staleRadioFile = File(
+        p.join(tempCacheDir.path, 'radio-bnb-1.webm'),
+      );
+      final staleDynFile = File(
+        p.join(tempCacheDir.path, 'radio-dyn-stale.webm'),
+      );
+      final staleImportFile = File(
+        p.join(tempCacheDir.path, 'spotify-imported-1.webm'),
+      );
+      final downloadedFile = File(
+        p.join(cacheDir.path, 'radio-downloaded-1.webm'),
+      );
+      final localFile = File(p.join(cacheDir.path, 'local-keep.webm'));
+      for (final f in [
+        staleRadioFile,
+        staleDynFile,
+        staleImportFile,
+        downloadedFile,
+        localFile,
+      ]) {
+        createdFiles.add(f);
+        await f.writeAsBytes(List<int>.filled(60000, 9), flush: true);
+      }
+
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'spotify-imported-1',
+        title: 'Imported Track',
+        artist: 'Artist',
+        audioUrl: staleImportFile.path,
+        isPreview: true,
+        isYouTubeAudio: true,
+        youtubeVideoId: 'stale-video-id',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'radio-downloaded-1',
+        title: 'Downloaded Track',
+        artist: 'Artist',
+        audioUrl: downloadedFile.path,
+        isYouTubeAudio: true,
+        youtubeVideoId: 'downloaded-video-id',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'local-keep',
+        title: 'Local Track',
+        artist: 'Local Artist',
+        audioUrl: localFile.path,
+      );
+      await LocalDatabase.instance.saveSetting(
+        'cached_trending_radios',
+        jsonEncode([
+          {
+            'id': 'station-stale',
+            'title': 'Stale Station',
+            'artistName': 'Ben&Ben',
+            'subtitle': '',
+            'backgroundColor': 0xFF1E3A8A,
+            'gradientColors': [0xFF1E3A8A, 0xFF3B82F6],
+            'songs': [
+              {
+                'id': 'radio-dyn-stale',
+                'title': 'Stale',
+                'artist': 'Ben&Ben',
+              },
+            ],
+          },
+        ]),
+      );
+
+      final controller = MusicPlayerController();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await controller.runOriginalRefilterV8ForTesting();
+
+      final importedRow = await LocalDatabase.instance.getImportedSong(
+        'spotify-imported-1',
+      );
+      expect(importedRow!['audio_url'], '');
+      expect(importedRow['is_preview'], 0);
+      expect(importedRow['is_youtube_audio'], 0);
+      expect(importedRow['youtube_video_id'], '');
+      final downloadedRow = await LocalDatabase.instance.getImportedSong(
+        'radio-downloaded-1',
+      );
+      expect(downloadedRow!['audio_url'], downloadedFile.path);
+      expect(downloadedRow['youtube_video_id'], 'downloaded-video-id');
+      final localRow = await LocalDatabase.instance.getImportedSong(
+        'local-keep',
+      );
+      expect(localRow!['audio_url'], localFile.path);
+
+      expect(await staleRadioFile.exists(), isFalse);
+      expect(await staleDynFile.exists(), isFalse);
+      expect(await staleImportFile.exists(), isFalse);
+      expect(await downloadedFile.exists(), isTrue);
+      expect(await localFile.exists(), isTrue);
+      expect(
+        await LocalDatabase.instance.getSetting('original_refilter_v8'),
+        'done',
       );
 
       controller.dispose();

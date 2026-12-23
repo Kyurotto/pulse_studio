@@ -2822,12 +2822,10 @@ class _AccountPane extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
-                            colors: AppTheme.isDark(context)
-                                ? [
-                                    AppTheme.primary,
-                                    AppTheme.primary.withValues(alpha: 0.6),
-                                  ]
-                                : const [Color(0xFF6366F1), Color(0xFFA855F7)],
+                            colors: [
+                              AppTheme.primaryOf(context),
+                              AppTheme.primaryOf(context).withValues(alpha: 0.65),
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),

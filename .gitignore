@@ -50,6 +50,9 @@ google_oauth.local.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Gradle cache files (auto-generated, safe to ignore)
+**/.gradle/
+
 # Added by code-review-graph
 .code-review-graph/
 !.code-review-graph/

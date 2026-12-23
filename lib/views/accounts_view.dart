@@ -345,17 +345,15 @@ class _AccountCard extends StatelessWidget {
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [Color(0xFF8B5CF6), Color(0xFFEC4899)],
-              ),
+              color: AppTheme.primaryOf(context),
             ),
             child: Center(
               child: Text(
                 initials,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: AppTheme.onPrimaryOf(context),
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),

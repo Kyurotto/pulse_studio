@@ -1031,6 +1031,87 @@ void main() {
     });
 
     test(
+      'rejects a SoundCloud uploader named Ben for Ben&Ben',
+      () async {
+        final service = serviceFor((request) async {
+          if (request.url.host.startsWith('saavn.')) {
+            return http.Response('not found', 404);
+          }
+          if (request.url.host == 'soundcloud.com') {
+            return http.Response(
+              '<html><head><script src="https://a-v2.sndcdn.com/assets/55-app.js"></script></head></html>',
+              200,
+            );
+          }
+          if (request.url.host == 'a-v2.sndcdn.com') {
+            return http.Response(
+              'window.config={client_id:"mock_sc_client_id_123456789012"};',
+              200,
+            );
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/search/tracks') {
+            return jsonOk({
+              'collection': [
+                {
+                  'title': 'Kathang Isip',
+                  'duration': 318000,
+                  'user': {'username': 'Ben'},
+                  'media': {
+                    'transcodings': [
+                      {
+                        'url':
+                            'https://api-v2.soundcloud.com/media/stream/hls-mp4',
+                        'format': {
+                          'protocol': 'hls',
+                          'mime_type': 'audio/mp4; codecs="mp4a.40.2"',
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+          }
+          if (request.url.host == 'api-v2.soundcloud.com' &&
+              request.url.path == '/media/stream/hls-mp4') {
+            return jsonOk({
+              'url':
+                  'https://playback.media-streaming.soundcloud.cloud/x/aac_160k/y/playlist.m3u8?expires=1&Signature=abc',
+            });
+          }
+          if (request.url.host == 'itunes.apple.com') {
+            return jsonOk({
+              'results': [
+                {
+                  'trackName': 'Kathang Isip',
+                  'artistName': 'Ben&Ben',
+                  'previewUrl':
+                      'https://audio-ssl.itunes.apple.com/kathang-isip.m4a',
+                  'kind': 'song',
+                },
+              ],
+            });
+          }
+          return http.Response('not found', 404);
+        });
+
+        final enrichment = await service.enrichTrack(
+          title: 'Kathang Isip',
+          artist: 'Ben&Ben',
+          duration: const Duration(seconds: 318),
+        );
+
+        expect(
+          enrichment.previewUrl,
+          'https://audio-ssl.itunes.apple.com/kathang-isip.m4a',
+        );
+        expect(enrichment.isFullTrack, isFalse);
+        service.dispose();
+      },
+    );
+
+    test(
       'rejects SoundCloud HLS m3u8 streams and falls back to iTunes preview',
       () async {
         final service = serviceFor((request) async {

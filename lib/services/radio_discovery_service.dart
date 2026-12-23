@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../data/local_database.dart';
 import '../data/radio_station_presets.dart';
 import '../models/song_model.dart';
+import 'track_enrichment_service.dart';
 
 /// Represents a Spotify-style Radio Station with artist highlights,
 /// vibrant background styling, and a pre-curated or dynamic track list.
@@ -61,23 +62,25 @@ class RadioStation {
       'avatarUrls': avatarUrls,
       'heroImageUrl': heroImageUrl,
       'updatedAt': updatedAt?.millisecondsSinceEpoch,
-      'songs': songs.map((s) => {
-        'id': s.id,
-        'title': s.title,
-        'artist': s.artist,
-        'album': s.album,
-        'duration_ms': s.duration.inMilliseconds,
-        'genre': s.genre,
-        'imageUrl': s.imageUrl,
-        'gradientColors': s.gradientColors.map((c) => c.toARGB32()).toList(),
-        'plays': s.plays,
-        'lyrics': s.lyrics,
-        'audioUrl': s.audioUrl,
-        'isPreview': s.isPreview,
-        'isYouTubeAudio': s.isYouTubeAudio,
-        'youtubeVideoId': s.youtubeVideoId,
-        'isExplicit': s.isExplicit,
-      }).toList(),
+      'songs': songs
+          .map(
+            (s) => {
+              'id': s.id,
+              'title': s.title,
+              'artist': s.artist,
+              'album': s.album,
+              'duration_ms': s.duration.inMilliseconds,
+              'genre': s.genre,
+              'imageUrl': s.imageUrl,
+              'gradientColors': s.gradientColors
+                  .map((c) => c.toARGB32())
+                  .toList(),
+              'plays': s.plays,
+              'lyrics': s.lyrics,
+              'isExplicit': s.isExplicit,
+            },
+          )
+          .toList(),
     };
   }
 
@@ -91,7 +94,9 @@ class RadioStation {
       final rawSongColors = m['gradientColors'] as List<dynamic>? ?? [];
       final songColors = rawSongColors.isNotEmpty
           ? rawSongColors.map((c) => Color((c as num).toInt())).toList()
-          : (colors.isNotEmpty ? colors : const [Color(0xFF334155), Color(0xFF64748B)]);
+          : (colors.isNotEmpty
+                ? colors
+                : const [Color(0xFF334155), Color(0xFF64748B)]);
       return Song(
         id: m['id'] as String? ?? '',
         title: m['title'] as String? ?? '',
@@ -102,11 +107,9 @@ class RadioStation {
         imageUrl: m['imageUrl'] as String? ?? '',
         gradientColors: songColors,
         plays: m['plays'] as String? ?? '',
-        lyrics: (m['lyrics'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
-        audioUrl: m['audioUrl'] as String? ?? '',
-        isPreview: m['isPreview'] as bool? ?? false,
-        isYouTubeAudio: m['isYouTubeAudio'] as bool? ?? false,
-        youtubeVideoId: m['youtubeVideoId'] as String? ?? '',
+        lyrics: (m['lyrics'] as List<dynamic>? ?? [])
+            .map((e) => e.toString())
+            .toList(),
         isExplicit: m['isExplicit'] as bool?,
       );
     }).toList();
@@ -117,7 +120,9 @@ class RadioStation {
       artistName: map['artistName'] as String? ?? '',
       subtitle: map['subtitle'] as String? ?? '',
       backgroundColor: Color(map['backgroundColor'] as int? ?? 0xFF1E3A8A),
-      gradientColors: colors.isNotEmpty ? colors : const [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
+      gradientColors: colors.isNotEmpty
+          ? colors
+          : const [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
       avatarUrls: rawAvatars.map((e) => e.toString()).toList(),
       heroImageUrl: map['heroImageUrl'] as String? ?? '',
       updatedAt: map['updatedAt'] is num
@@ -181,7 +186,16 @@ class DailyMix {
 /// Service providing curated and dynamic "Popular radio" stations
 /// inspired by the Spotify Web Player radio feature.
 class RadioDiscoveryService {
+  static const String newReleaseStationId = 'new-releases';
+  static const String _newReleaseCacheKey = 'cached_new_release_radio_v4';
+  static const Duration newReleaseCacheTtl = Duration(hours: 12);
+  static final RegExp _newReleaseQueryPattern = RegExp(
+    r'\b(new\s*(release|releases|music|song|songs|album|albums)|latest\s*(release|releases|music|song|songs)|bagong\s*(kanta|musika|awit|release))\b',
+    caseSensitive: false,
+  );
+
   final http.Client _client;
+  final TrackEnrichmentService _enrichment;
 
   /// Maximum number of dynamically-discovered artist stations retained in
   /// memory. Discovery searches are unbounded by nature, so without a cap the
@@ -194,6 +208,7 @@ class RadioDiscoveryService {
   List<RadioStation> _cachedTrendingRadios = [];
   List<RadioStation> _cachedOpmRadios = [];
   List<RadioStation> _cachedGlobalRadios = [];
+  RadioStation? _cachedNewReleaseRadio;
   List<RadioStation> _recentStations = [];
   String _lastPlayedArtist = '';
 
@@ -201,7 +216,11 @@ class RadioDiscoveryService {
   /// loaded the persisted value; callers fall back to `Hev Abi`.
   String get lastPlayedArtist => _lastPlayedArtist;
 
-  RadioDiscoveryService({http.Client? client}) : _client = client ?? http.Client();
+  RadioDiscoveryService({
+    http.Client? client,
+    TrackEnrichmentService? enrichmentService,
+  }) : _client = client ?? http.Client(),
+       _enrichment = enrichmentService ?? TrackEnrichmentService();
   static final RadioDiscoveryService instance = RadioDiscoveryService();
 
   /// Number of artist stations currently held in the discovery cache.
@@ -256,9 +275,25 @@ class RadioDiscoveryService {
       final recentJson = await db.getSetting('cached_recent_stations');
       if (recentJson != null && recentJson.isNotEmpty) {
         final list = jsonDecode(recentJson) as List<dynamic>;
-        _recentStations = list
-            .map((e) => RadioStation.fromMap(e as Map<String, dynamic>))
-            .toList();
+        final recent = <RadioStation>[];
+        for (final e in list) {
+          final station = RadioStation.fromMap(e as Map<String, dynamic>);
+          if (station.id == newReleaseStationId) {
+            final restored = _restoreNewReleaseStation(station);
+            if (restored.songs.isNotEmpty) recent.add(restored);
+          } else {
+            recent.add(station);
+          }
+        }
+        _recentStations = recent;
+      }
+      final newReleaseJson = await db.getSetting(_newReleaseCacheKey);
+      if (newReleaseJson != null && newReleaseJson.isNotEmpty) {
+        final map = jsonDecode(newReleaseJson) as Map<String, dynamic>;
+        final restored = _restoreNewReleaseStation(RadioStation.fromMap(map));
+        // Drop the cache entirely when every persisted song is filtered out so
+        // the curated fallback shows instead of an empty row.
+        if (restored.songs.isNotEmpty) _cachedNewReleaseRadio = restored;
       }
     } catch (e) {
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
@@ -377,6 +412,287 @@ class RadioDiscoveryService {
     return stations;
   }
 
+  /// True when [query] asks for new/latest music rather than an artist.
+  static bool isNewReleaseQuery(String query) =>
+      _newReleaseQueryPattern.hasMatch(query.trim());
+
+  /// The Home "New Releases Radio" station. Falls back to curated recent
+  /// releases until the YouTube search completes or when offline.
+  RadioStation getNewReleaseStation() {
+    return _cachedNewReleaseRadio ?? _fallbackNewReleaseRadio();
+  }
+
+  /// Searches YouTube for this month's new Tagalog and English releases,
+  /// caches the resulting station and persists it for [newReleaseCacheTtl].
+  Future<RadioStation> fetchNewReleaseStation({bool force = false}) async {
+    final cached = _cachedNewReleaseRadio;
+    if (!force &&
+        cached != null &&
+        cached.songs.isNotEmpty &&
+        _isNewReleaseCacheFresh(cached)) {
+      return cached;
+    }
+    try {
+      final now = DateTime.now();
+      const months = [
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
+      ];
+      final monthYear = '${months[now.month - 1]} ${now.year}';
+      final hits = <YouTubeSearchHit>[];
+      final seen = <String>{};
+      for (final query in [
+        'OPM new songs $monthYear',
+        'new English songs $monthYear Philippines',
+      ]) {
+        final results = await _enrichment.searchYouTubeSongs(query);
+        for (final hit in results) {
+          if (_looksLikeSongHit(hit) && seen.add(hit.videoId)) hits.add(hit);
+        }
+        if (hits.length >= 20) break;
+      }
+      if (hits.isEmpty) return cached ?? _fallbackNewReleaseRadio();
+      final station = _buildNewReleaseStation(hits.take(20).toList(), now);
+      _cachedNewReleaseRadio = station;
+      unawaited(_persistNewReleaseStation(station));
+      return station;
+    } catch (e) {
+      debugPrint('[RadioDiscoveryService] fetchNewReleaseStation failed: $e');
+      return cached ?? _fallbackNewReleaseRadio();
+    }
+  }
+
+  /// Resolves any radio station (popular, new releases, OPM, global, dynamic
+  /// searches or curated) from its station id or `radio-<id>` playlist id.
+  RadioStation? findStationById(String playlistId) {
+    if (playlistId == newReleaseStationId ||
+        playlistId == 'radio-$newReleaseStationId') {
+      return getNewReleaseStation();
+    }
+    bool matches(RadioStation r) =>
+        r.id == playlistId || 'radio-${r.id}' == playlistId;
+    final candidates = <RadioStation>[
+      ?_cachedNewReleaseRadio,
+      ..._cachedTrendingRadios,
+      ..._cachedOpmRadios,
+      ..._cachedGlobalRadios,
+      ..._radioCache.values,
+      ...getPopularRadios(),
+      ...getRecommendedStations(),
+      ...getRecentStations(),
+    ];
+    for (final station in candidates) {
+      if (matches(station)) return station;
+    }
+    return null;
+  }
+
+  bool _isNewReleaseCacheFresh(RadioStation station) {
+    final updated = station.updatedAt;
+    if (updated == null) return false;
+    return DateTime.now().difference(updated) < newReleaseCacheTtl;
+  }
+
+  // Cyrillic, Hebrew, Arabic, Devanagari, Thai, CJK and Hangul are never
+  // Tagalog or English.
+  static final RegExp _nonLatinTitle = RegExp(
+    r'[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]',
+  );
+
+  // Chart, compilation and listicle uploads that YouTube Music lists as songs.
+  static final RegExp _nonSongTitle = RegExp(
+    r"\b(hits|nonstop|non-stop|mix|mixes|medley|top\s*(songs?|tracks?|\d+)|greatest|best\s*of|of\s*the\s*week|weekly|books?|reading\s*list|judge|icc|meditation|playlist|compilation|podcast|karaoke|charts?|billboard)\b",
+    caseSensitive: false,
+  );
+
+  // Uploader/compilation channels styled as artists; original artists are
+  // individual names, not hits/viral/playlist channels.
+  static final RegExp _compilationChannel = RegExp(
+    r'\b(hits|viral|nonstop|non-stop|playlist|compilation|sounds|official|channel|karaoke|charts?|various\s+artists)\b',
+    caseSensitive: false,
+  );
+
+  // Distinctive Latin-script words from Zulu/Xhosa/Southern African and
+  // Indonesian/Malay titles that pass the non-Latin guard. Only words that
+  // are not English or Tagalog are listed, so local releases stay intact.
+  static final RegExp _foreignLanguageTitle = RegExp(
+    r'\b(?:ubuhlungu|esidlule|esidule|kubo|elinye|ithuba|uthando|thando|'
+    r'ngiyakuthanda|ngiyazifela|ngiyabonga|sawubona|mzansi|tsotsi|kwaito|'
+    r'amapiano|gqom|maskandi|isicathamiya|indlovu|isibaya|umlilo|amanzi|'
+    r'inhliziyo|umphefumulo|ukuthula|inyanga|usisi|bhuti|shaya|petronella|'
+    r'yebo|snokonoko|lisuan|malasmas|'
+    r'yang|tidak|bukan|kamu|kangen|rindu|cinta|malam|siang|pagi|sore|senja|'
+    r'hujan|matahari|bintang|bulan|tanpa|dengan|untuk|kepada|sudah|belum|'
+    r'harus|ingin|jangan|bilang|pergi|pulang|datang|tinggal|menunggu|'
+    r'kehilangan|kisah|cerita|tentang|karena|tetapi|bagaimana|mengapa|'
+    r'kenapa|siapa|semua|selalu|masih|hanya|sangat|terlalu|mencintai|'
+    r'merindukan|sendiri|bersama|selamanya|bahagia|sedih|jatuh|terbang|'
+    r'melayang|berhenti|kembali|menjadi|adalah|ialah|telah|sedang|boleh|'
+    r'hidup|dunia|cahaya|tanah|rumah|jalan|kota|desa|nama|orang|teman|'
+    r'sahabat|kekasih|pacar|kakak|adik|keluarga)\b',
+    caseSensitive: false,
+  );
+
+  bool _looksLikeSongHit(YouTubeSearchHit hit) {
+    if (hit.videoId.trim().isEmpty) return false;
+    return _isNewReleaseSongTitle(
+      hit.title,
+      hit.durationSeconds,
+      artist: hit.artist,
+    );
+  }
+
+  /// True for a playable Tagalog/English song title, false for podcasts,
+  /// meditations, listicles, chart/compilation uploads and non-Latin titles.
+  bool _isNewReleaseSongTitle(
+    String title,
+    int durationSeconds, {
+    String artist = '',
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return false;
+    // Song-length guard: rejects shorts, unknown-length uploads, long
+    // meditations, podcasts and mixes.
+    if (durationSeconds < 45 || durationSeconds > 15 * 60) return false;
+    if (artist.isNotEmpty && _compilationChannel.hasMatch(artist)) {
+      return false;
+    }
+    if (_nonLatinTitle.hasMatch(trimmed) ||
+        _foreignLanguageTitle.hasMatch(trimmed) ||
+        _nonSongTitle.hasMatch(trimmed)) {
+      return false;
+    }
+    final lower = trimmed.toLowerCase();
+    for (final noise in const [
+      'playlist',
+      'compilation',
+      'mashup',
+      'reaction',
+      '#shorts',
+      'meditation',
+      'podcast',
+      'audiobook',
+      'audio book',
+      'book',
+      'white noise',
+      'rain sounds',
+      'asmr',
+      'sermon',
+      'judge',
+      'court hearing',
+    ]) {
+      if (lower.contains(noise)) return false;
+    }
+    // shortcut: language is enforced by the search queries and the non-Latin
+    // guard, not per-title detection; Latin-script titles in other languages
+    // (e.g. Zulu) can still slip through until a language detector is added.
+    return true;
+  }
+
+  RadioStation _restoreNewReleaseStation(RadioStation station) {
+    const prefix = 'radio-newrelease-';
+    final songs = <Song>[];
+    for (final song in station.songs) {
+      if (!_isNewReleaseSongTitle(
+        song.title,
+        song.duration.inSeconds,
+        artist: song.artist,
+      )) {
+        continue;
+      }
+      if (song.id.startsWith(prefix)) {
+        song.youtubeVideoId = song.id.substring(prefix.length);
+      }
+      songs.add(song);
+    }
+    return RadioStation(
+      id: station.id,
+      title: station.title,
+      artistName: station.artistName,
+      subtitle: station.subtitle,
+      backgroundColor: station.backgroundColor,
+      gradientColors: station.gradientColors,
+      avatarUrls: station.avatarUrls,
+      songs: songs,
+      heroImageUrl: station.heroImageUrl,
+      updatedAt: station.updatedAt,
+    );
+  }
+
+  RadioStation _fallbackNewReleaseRadio() {
+    return RadioStation(
+      id: newReleaseStationId,
+      title: 'New Releases',
+      artistName: '',
+      subtitle: 'Fresh Tagalog and English drops this month',
+      backgroundColor: const Color(0xFF7C3AED),
+      gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+      songs: getRecentDiscoveryReleases(),
+    );
+  }
+
+  RadioStation _buildNewReleaseStation(
+    List<YouTubeSearchHit> hits,
+    DateTime now,
+  ) {
+    const accent = Color(0xFF7C3AED);
+    final songs = <Song>[];
+    for (final hit in hits) {
+      final title = hit.title.trim();
+      final artist = hit.artist.trim().isEmpty
+          ? 'Various Artists'
+          : hit.artist.trim();
+      songs.add(
+        Song(
+          id: 'radio-newrelease-${hit.videoId}',
+          title: title,
+          artist: artist,
+          album: title,
+          duration: Duration(seconds: hit.durationSeconds),
+          genre: 'New Release',
+          imageUrl: 'https://i.ytimg.com/vi/${hit.videoId}/hqdefault.jpg',
+          gradientColors: const [accent, Color(0xFFEC4899)],
+          plays: '',
+          lyrics: const [],
+          youtubeVideoId: hit.videoId,
+          isPreview: false,
+        ),
+      );
+    }
+    final deduped = dedupeSongs(songs);
+    return RadioStation(
+      id: newReleaseStationId,
+      title: 'New Releases',
+      artistName: '',
+      subtitle: 'Fresh Tagalog and English drops this month',
+      backgroundColor: accent,
+      gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+      avatarUrls: deduped.take(3).map((s) => s.imageUrl).toList(),
+      songs: deduped,
+      heroImageUrl: deduped.isNotEmpty ? deduped.first.imageUrl : '',
+      updatedAt: now,
+    );
+  }
+
+  Future<void> _persistNewReleaseStation(RadioStation station) async {
+    try {
+      await LocalDatabase.instance.setSetting(
+        _newReleaseCacheKey,
+        jsonEncode(station.toMap()),
+      );
+    } catch (_) {}
+  }
+
   /// Generates a station from a free-text query. Returns null for an empty
   /// query, and a curated fallback station when the catalog is unavailable.
   Future<RadioStation?> searchArtistRadio(String query) async {
@@ -439,7 +755,10 @@ class RadioDiscoveryService {
   RadioStation _stationForArtist(String name) {
     final preset = findArtistPreset(name);
     if (preset != null) return _stationFromPreset(preset);
-    return buildArtistRadio(artistName: name, existingSongs: _curatedSongPool());
+    return buildArtistRadio(
+      artistName: name,
+      existingSongs: _curatedSongPool(),
+    );
   }
 
   RadioStation _stationFromPreset(RadioArtistPreset preset) {
@@ -537,13 +856,54 @@ class RadioDiscoveryService {
     ]);
   }
 
+  /// Every catalog song id that can be seeded or cached by this service.
+  /// Used by the one-time stale-audio migration to delete only app-owned
+  /// cached files.
+  Set<String> knownCatalogSongIds() {
+    final ids = <String>{};
+    void addSongs(Iterable<Song> songs) {
+      for (final song in songs) {
+        if (song.id.isNotEmpty) ids.add(song.id);
+      }
+    }
+
+    void addStations(Iterable<RadioStation> stations) {
+      for (final station in stations) {
+        addSongs(station.songs);
+      }
+    }
+
+    addStations(_radioCache.values);
+    addStations(_cachedTrendingRadios);
+    final cachedNewRelease = _cachedNewReleaseRadio;
+    if (cachedNewRelease != null) addStations([cachedNewRelease]);
+    addStations(_cachedOpmRadios);
+    addStations(_cachedGlobalRadios);
+    addStations(_recentStations);
+    addStations(_defaultRecentStations());
+    addStations(_fallbackPopularRadios());
+    addStations(_fallbackOpmRadios());
+    addStations(_fallbackGlobalRadios());
+    addStations(getRecommendedStations());
+    addSongs(_curatedSongPool());
+    for (final mix in getDailyMixes()) {
+      addSongs(mix.songs);
+    }
+    for (final mix in getTopMixes()) {
+      addSongs(mix.songs);
+    }
+    addSongs(getRecentDiscoveryReleases());
+    return ids;
+  }
+
   /// Removes duplicate tracks by id and by `title|artist`.
   static List<Song> dedupeSongs(Iterable<Song> songs) {
     final seenIds = <String>{};
     final seenNames = <String>{};
     final result = <Song>[];
     for (final song in songs) {
-      final nameKey = '${song.title.toLowerCase().trim()}|'
+      final nameKey =
+          '${song.title.toLowerCase().trim()}|'
           '${song.artist.toLowerCase().trim()}';
       if (song.id.isNotEmpty && !seenIds.add(song.id)) continue;
       if (!seenNames.add(nameKey)) continue;
@@ -1341,17 +1701,24 @@ class RadioDiscoveryService {
   /// Generates authentic Spotify pastel background colors
   Color getPastelColor(String artistName) {
     final lower = artistName.toLowerCase().trim();
-    if (lower.contains('flow g') || lower.contains('flow-g')) return const Color(0xFF8BB7F0); // Sky Blue
+    if (lower.contains('flow g') || lower.contains('flow-g'))
+      return const Color(0xFF8BB7F0); // Sky Blue
     if (lower.contains('air supply')) return const Color(0xFF8CECD4); // Mint
     if (lower.contains('lany')) return const Color(0xFFA5EAB7); // Pastel Green
-    if (lower.contains('ben&ben') || lower.contains('ben & ben')) return const Color(0xFFF7A278); // Peach/Coral
-    if (lower.contains('cup of joe')) return const Color(0xFF8DD8B5); // Sage/Mint
+    if (lower.contains('ben&ben') || lower.contains('ben & ben'))
+      return const Color(0xFFF7A278); // Peach/Coral
+    if (lower.contains('cup of joe'))
+      return const Color(0xFF8DD8B5); // Sage/Mint
     if (lower.contains('hev abi')) return const Color(0xFFD6B4E8); // Lilac
-    if (lower.contains('maroon 5') || lower.contains('maroon5')) return const Color(0xFFF87171); // Coral Red
-    if (lower.contains('sugarfree')) return const Color(0xFFFDE047); // Pastel Yellow
-    if (lower.contains('eraserheads')) return const Color(0xFFFB923C); // Pastel Orange
+    if (lower.contains('maroon 5') || lower.contains('maroon5'))
+      return const Color(0xFFF87171); // Coral Red
+    if (lower.contains('sugarfree'))
+      return const Color(0xFFFDE047); // Pastel Yellow
+    if (lower.contains('eraserheads'))
+      return const Color(0xFFFB923C); // Pastel Orange
     if (lower.contains('coldplay')) return const Color(0xFF7DD3FC); // Light Sky
-    if (lower.contains('dilaw')) return const Color(0xFFFCD34D); // Butter Yellow
+    if (lower.contains('dilaw'))
+      return const Color(0xFFFCD34D); // Butter Yellow
 
     const palette = [
       Color(0xFF8BB7F0), // Sky Blue
@@ -1368,7 +1735,10 @@ class RadioDiscoveryService {
   }
 
   /// Extracts collaborator artists from track titles, artist strings, and known presets
-  List<String> extractCollaborators(String mainArtist, List<dynamic> rawTracks) {
+  List<String> extractCollaborators(
+    String mainArtist,
+    List<dynamic> rawTracks,
+  ) {
     final lowerMain = mainArtist.toLowerCase().trim();
 
     final curated = findArtistPreset(mainArtist);
@@ -1409,12 +1779,17 @@ class RadioDiscoveryService {
       final artist = (item['artistName']?.toString() ?? '').trim();
 
       // Check "(feat. X)" or "(with X)"
-      final featMatch = RegExp(r'\((?:feat\.|with|ft\.)\s*([^)]+)\)', caseSensitive: false).firstMatch(title);
+      final featMatch = RegExp(
+        r'\((?:feat\.|with|ft\.)\s*([^)]+)\)',
+        caseSensitive: false,
+      ).firstMatch(title);
       if (featMatch != null) {
         final parts = featMatch.group(1)!.split(RegExp(r'[,&/]'));
         for (final p in parts) {
           final cleaned = p.trim();
-          if (cleaned.isNotEmpty && !cleaned.toLowerCase().contains(lowerMain) && !lowerMain.contains(cleaned.toLowerCase())) {
+          if (cleaned.isNotEmpty &&
+              !cleaned.toLowerCase().contains(lowerMain) &&
+              !lowerMain.contains(cleaned.toLowerCase())) {
             names.add(cleaned);
           }
         }
@@ -1425,7 +1800,9 @@ class RadioDiscoveryService {
         final parts = artist.split(RegExp(r'[,&/]'));
         for (final p in parts) {
           final cleaned = p.trim();
-          if (cleaned.isNotEmpty && !cleaned.toLowerCase().contains(lowerMain) && !lowerMain.contains(cleaned.toLowerCase())) {
+          if (cleaned.isNotEmpty &&
+              !cleaned.toLowerCase().contains(lowerMain) &&
+              !lowerMain.contains(cleaned.toLowerCase())) {
             names.add(cleaned);
           }
         }
@@ -1468,10 +1845,14 @@ class RadioDiscoveryService {
 
     http.Response response;
     try {
-      response = await httpClient.get(
-        uri,
-        headers: {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'},
-      ).timeout(const Duration(seconds: 10));
+      response = await httpClient
+          .get(
+            uri,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       // If offline or network error, check if we have a fallback station across all categories
       final allFallbacks = [
@@ -1490,10 +1871,14 @@ class RadioDiscoveryService {
     }
 
     if (response.statusCode != 200) {
-      throw Exception('Failed to load radio data from music catalog (HTTP ${response.statusCode})');
+      throw Exception(
+        'Failed to load radio data from music catalog (HTTP ${response.statusCode})',
+      );
     }
 
-    final Map<String, dynamic> decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    final Map<String, dynamic> decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
     final rawList = decoded['results'] as List<dynamic>? ?? [];
 
     if (rawList.isEmpty) {
@@ -1505,7 +1890,8 @@ class RadioDiscoveryService {
     for (final item in rawList) {
       if (item is Map && item['artistName'] != null) {
         final a = item['artistName'].toString().trim();
-        if (a.toLowerCase().contains(trimmed.toLowerCase()) || trimmed.toLowerCase().contains(a.toLowerCase())) {
+        if (a.toLowerCase().contains(trimmed.toLowerCase()) ||
+            trimmed.toLowerCase().contains(a.toLowerCase())) {
           resolvedArtistName = a;
           break;
         }
@@ -1520,7 +1906,10 @@ class RadioDiscoveryService {
     final seenArtworks = <String>{};
     for (final item in rawList) {
       if (item is! Map) continue;
-      final art = (item['artworkUrl100']?.toString() ?? '').replaceAll('100x100bb', '600x600bb');
+      final art = (item['artworkUrl100']?.toString() ?? '').replaceAll(
+        '100x100bb',
+        '600x600bb',
+      );
       if (art.isNotEmpty && !seenArtworks.contains(art)) {
         seenArtworks.add(art);
         avatarUrls.add(art);
@@ -1538,10 +1927,14 @@ class RadioDiscoveryService {
       if (title.isEmpty) continue;
 
       final trackId = t['trackId']?.toString() ?? '$i';
-      final trackArtist = (t['artistName']?.toString() ?? resolvedArtistName).trim();
+      final trackArtist = (t['artistName']?.toString() ?? resolvedArtistName)
+          .trim();
       final album = (t['collectionName']?.toString() ?? title).trim();
       final durationMs = (t['trackTimeMillis'] as num?)?.toInt() ?? 180000;
-      final artwork = (t['artworkUrl100']?.toString() ?? '').replaceAll('100x100bb', '600x600bb');
+      final artwork = (t['artworkUrl100']?.toString() ?? '').replaceAll(
+        '100x100bb',
+        '600x600bb',
+      );
       final preview = (t['previewUrl']?.toString() ?? '').trim();
       final genre = (t['primaryGenreName']?.toString() ?? 'Pop').trim();
 
@@ -1555,7 +1948,8 @@ class RadioDiscoveryService {
           genre: genre,
           imageUrl: artwork,
           gradientColors: [pastelColor, pastelColor.withValues(alpha: 0.85)],
-          plays: '${(10 + (title.hashCode.abs() % 900) / 10).toStringAsFixed(1)}M',
+          plays:
+              '${(10 + (title.hashCode.abs() % 900) / 10).toStringAsFixed(1)}M',
           lyrics: const [],
           isPreview: preview.isNotEmpty,
         ),
@@ -1584,14 +1978,9 @@ class RadioDiscoveryService {
     http.Client? client,
     List<String>? initialArtists,
   }) async {
-    final artists = initialArtists ?? [
-      'Flow G',
-      'Air Supply',
-      'LANY',
-      'Ben&Ben',
-      'Cup of Joe',
-      'Hev Abi',
-    ];
+    final artists =
+        initialArtists ??
+        ['Flow G', 'Air Supply', 'LANY', 'Ben&Ben', 'Cup of Joe', 'Hev Abi'];
 
     final futures = artists.map((artist) async {
       try {
@@ -1600,7 +1989,8 @@ class RadioDiscoveryService {
         // Fall back gracefully to curated station if offline
         return _fallbackPopularRadios().firstWhere(
           (s) => s.artistName.toLowerCase().contains(artist.toLowerCase()),
-          orElse: () => buildArtistRadio(artistName: artist, existingSongs: const []),
+          orElse: () =>
+              buildArtistRadio(artistName: artist, existingSongs: const []),
         );
       }
     });
@@ -2018,7 +2408,8 @@ class RadioDiscoveryService {
       } catch (_) {
         return _fallbackOpmRadios().firstWhere(
           (s) => s.artistName.toLowerCase().contains(artist.toLowerCase()),
-          orElse: () => buildArtistRadio(artistName: artist, existingSongs: const []),
+          orElse: () =>
+              buildArtistRadio(artistName: artist, existingSongs: const []),
         );
       }
     });
@@ -2429,14 +2820,21 @@ class RadioDiscoveryService {
 
   /// Fetches dynamic Global / Pop Radio stations
   Future<List<RadioStation>> fetchGlobalRadios({http.Client? client}) async {
-    final artists = ['Maroon 5', 'Bruno Mars', 'LANY', 'Coldplay', 'Ed Sheeran'];
+    final artists = [
+      'Maroon 5',
+      'Bruno Mars',
+      'LANY',
+      'Coldplay',
+      'Ed Sheeran',
+    ];
     final futures = artists.map((artist) async {
       try {
         return await searchSpotifyRadio(artist, client: client);
       } catch (_) {
         return _fallbackGlobalRadios().firstWhere(
           (s) => s.artistName.toLowerCase().contains(artist.toLowerCase()),
-          orElse: () => buildArtistRadio(artistName: artist, existingSongs: const []),
+          orElse: () =>
+              buildArtistRadio(artistName: artist, existingSongs: const []),
         );
       }
     });

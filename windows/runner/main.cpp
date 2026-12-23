@@ -13,6 +13,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // A second launch while the app is hidden to the tray should reopen the
+  // existing window instead of starting another process (and tray icon).
+  HANDLE single_instance =
+      ::CreateMutexW(nullptr, FALSE, L"Local\\PulseStudioSingleInstance");
+  const bool already_running =
+      single_instance != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS;
+  if (already_running) {
+    if (HWND existing =
+            ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Pulse Studio")) {
+      ::PostMessageW(existing,
+                     ::RegisterWindowMessageW(L"PulseStudioShowWindow"), 0, 0);
+    }
+    ::CloseHandle(single_instance);
+    return EXIT_SUCCESS;
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -38,6 +54,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  if (single_instance != nullptr) {
+    ::CloseHandle(single_instance);
+  }
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

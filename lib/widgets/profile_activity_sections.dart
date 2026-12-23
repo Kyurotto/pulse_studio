@@ -282,8 +282,8 @@ class _ArtistAvatar extends StatelessWidget {
     final initial = name.trim().isEmpty ? '' : name.trim()[0].toUpperCase();
     return CircleAvatar(
       radius: size / 2,
-      backgroundColor: const Color(0xFF1DB954).withValues(alpha: 0.2),
-      foregroundColor: AppTheme.textPrimaryOf(context),
+      backgroundColor: AppTheme.accentSoftOf(context),
+      foregroundColor: AppTheme.primaryOf(context),
       child: initial.isEmpty
           ? Icon(Icons.music_note_rounded, size: size * 0.38)
           : Text(
