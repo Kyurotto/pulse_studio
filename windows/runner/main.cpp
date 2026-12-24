@@ -37,7 +37,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       ::Sleep(100);
     }
     ::CloseHandle(single_instance);
-    return signaled ? EXIT_SUCCESS : EXIT_FAILURE;
+    single_instance = nullptr;
+    if (signaled) {
+      return EXIT_SUCCESS;
+    }
+    // No window accepted the message: the previous holder may have exited
+    // while we were looking for it. Release the held handle and retry mutex
+    // acquisition so this process can start normally as the sole instance.
+    single_instance =
+        ::CreateMutexW(nullptr, FALSE, L"Local\\PulseStudioSingleInstance");
+    if (single_instance != nullptr &&
+        ::GetLastError() == ERROR_ALREADY_EXISTS) {
+      // Another instance is still active but could not be signaled.
+      ::CloseHandle(single_instance);
+      single_instance = nullptr;
+      return EXIT_FAILURE;
+    }
   }
 
   // Initialize COM, so that it is available for use in the library and/or

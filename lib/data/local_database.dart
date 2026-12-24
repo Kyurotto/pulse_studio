@@ -2152,13 +2152,38 @@ class LocalDatabase {
             await getSetting('deleted_playlist_$cleanId') == 'true') {
           return true;
         }
+        if (isScoped && targetId != logicalId) {
+          if (await getSetting('deleted_playlist_$logicalId') == 'true') {
+            return true;
+          }
+          final cleanLogicalId = logicalId.replaceAll(
+            RegExp(r'-[356]$'),
+            '',
+          );
+          if (cleanLogicalId != logicalId &&
+              await getSetting('deleted_playlist_$cleanLogicalId') == 'true') {
+            return true;
+          }
+        }
         return false;
       }
     } catch (_) {}
 
     // Fallback for non-table or virtual playlists
     if (await getSetting('deleted_playlist_$targetId') == 'true') return true;
-    if (isScoped) return false;
+    if (isScoped) {
+      // Legacy builds wrote the marker under the unscoped logical id.
+      if (targetId != logicalId &&
+          await getSetting('deleted_playlist_$logicalId') == 'true') {
+        return true;
+      }
+      final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
+      if (cleanLogicalId != logicalId &&
+          await getSetting('deleted_playlist_$cleanLogicalId') == 'true') {
+        return true;
+      }
+      return false;
+    }
     final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
     if (cleanId != playlistId &&
         await getSetting('deleted_playlist_$cleanId') == 'true') {
@@ -2242,10 +2267,14 @@ class LocalDatabase {
       );
     } catch (_) {}
 
+    final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
     final keysToRemove = <String>{
       'deleted_playlist_$targetId',
-      if (!isScoped)
-        'deleted_playlist_${logicalId.replaceAll(RegExp(r'-[356]$'), '')}',
+      // Also clear any legacy unscoped marker so a deliberate re-import is
+      // not blocked by a deletion recorded before account-scoped ids.
+      'deleted_playlist_$logicalId',
+      if (cleanLogicalId != logicalId)
+        'deleted_playlist_$cleanLogicalId',
     };
 
     if (!isScoped && title != null && title.isNotEmpty) {
@@ -2853,9 +2882,15 @@ class LocalDatabase {
       final titleKey = rawTitle.toLowerCase().trim();
       // Only collapse duplicate rows of the same kind. A library import titled
       // "X Radio" is not the Explore radio station "X Radio" even though the
-      // titles match, and keeping the keys apart prevents the import from
-      // being swallowed by the older radio row on every reload.
-      final mergeKey = '${isExploreRadioPlaylistId(playlistId)}|$titleKey';
+      // titles match, and an offline download snapshot titled like an older
+      // library import must stay independently reopenable. Keeping the keys
+      // apart prevents the older row from swallowing the other on every reload.
+      final kind = isExploreRadioPlaylistId(playlistId)
+          ? 'radio'
+          : isDownloadSnapshotPlaylistId(playlistId)
+          ? 'snapshot'
+          : 'library';
+      final mergeKey = '$kind|$titleKey';
       final songs = songsByPlaylist[storedId] ?? <Map<String, dynamic>>[];
 
       List<int>? gradientColors;
@@ -2923,6 +2958,17 @@ class LocalDatabase {
     if (cleanId != playlistId &&
         allSettings['deleted_playlist_$cleanId'] == 'true') {
       return true;
+    }
+    // Legacy builds stored radio/snapshot delete markers under the unscoped
+    // logical id; keep honouring them after the account-scoped id migration.
+    final unscopedId = logicalPlaylistId(playlistId);
+    if (unscopedId != playlistId) {
+      if (allSettings['deleted_playlist_$unscopedId'] == 'true') return true;
+      final unscopedClean = unscopedId.replaceAll(RegExp(r'-[356]$'), '');
+      if (unscopedClean != unscopedId &&
+          allSettings['deleted_playlist_$unscopedClean'] == 'true') {
+        return true;
+      }
     }
     return false;
   }
@@ -3919,6 +3965,22 @@ class LocalDatabase {
 
     // A local deletion is authoritative: never bring it back from the cloud.
     if (await getSetting('deleted_playlist_$storedId') == 'true') return false;
+    // Legacy builds wrote radio/snapshot delete markers under the unscoped
+    // logical id. Honour that marker after the account-scoped id migration so
+    // an old local delete cannot revive a surviving live cloud copy, and move
+    // it to the scoped key so future checks agree.
+    final logicalId = logicalPlaylistId(id);
+    if (storedId != logicalId) {
+      final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
+      final legacyDeleted =
+          await getSetting('deleted_playlist_$logicalId') == 'true' ||
+          (cleanLogicalId != logicalId &&
+              await getSetting('deleted_playlist_$cleanLogicalId') == 'true');
+      if (legacyDeleted) {
+        await setSetting('deleted_playlist_$storedId', 'true');
+        return false;
+      }
+    }
 
     final existing = await db.query(
       'imported_playlists',

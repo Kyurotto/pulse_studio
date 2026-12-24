@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -836,6 +837,118 @@ void main() {
         'done',
       );
 
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'original_refilter_v8 discards an HLS download that started before cleanup',
+    () async {
+      const songId = 'radio-hls-race';
+      final streamingDir = Directory(
+        p.join(Directory.systemTemp.path, 'pulse_streaming_cache'),
+      );
+      await streamingDir.create(recursive: true);
+      final target = File(p.join(streamingDir.path, '$songId.m4a'));
+      final temp = File(p.join(streamingDir.path, '$songId.hls.tmp'));
+      createdFiles.addAll([target, temp]);
+      await LocalDatabase.instance.ensureImportedSong(
+        id: songId,
+        title: 'Race Track',
+        artist: 'Artist',
+      );
+
+      final started = Completer<void>();
+      final release = Completer<void>();
+      MusicPlayerController.debugHlsDownloadOverride = ({
+        required playlistUrl,
+        required target,
+      }) async {
+        await target.writeAsBytes(List<int>.filled(60000, 7), flush: true);
+        started.complete();
+        await release.future;
+        return 60000;
+      };
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final song = radioSong(
+        songId,
+        'Race Track',
+        audioUrl: 'https://playback.media-streaming.soundcloud.cloud/a.m3u8',
+      );
+      final materializing = controller.materializeHlsAudioForTesting(song);
+      await started.future;
+      await controller.runOriginalRefilterV8ForTesting();
+      release.complete();
+
+      expect(await materializing, isFalse);
+      expect(await target.exists(), isFalse);
+      expect(await temp.exists(), isFalse);
+      expect(song.audioUrl, isNot(target.path));
+      final row = await LocalDatabase.instance.getImportedSong(songId);
+      expect(row?['audio_url'] ?? '', isNot(target.path));
+
+      MusicPlayerController.debugHlsDownloadOverride = null;
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'original_refilter_v8 gates a new HLS materialisation until cleanup finishes',
+    () async {
+      const songId = 'radio-hls-gated';
+      final streamingDir = Directory(
+        p.join(Directory.systemTemp.path, 'pulse_streaming_cache'),
+      );
+      await streamingDir.create(recursive: true);
+      final target = File(p.join(streamingDir.path, '$songId.m4a'));
+      createdFiles.add(target);
+      await LocalDatabase.instance.ensureImportedSong(
+        id: songId,
+        title: 'Gated Track',
+        artist: 'Artist',
+      );
+
+      final releaseSettings = Completer<void>();
+      LocalDatabase.debugGetAllSettingsOverride = () async {
+        LocalDatabase.debugGetAllSettingsOverride = null;
+        await releaseSettings.future;
+        return <String, String>{};
+      };
+      MusicPlayerController.debugHlsDownloadOverride = ({
+        required playlistUrl,
+        required target,
+      }) async {
+        await target.writeAsBytes(List<int>.filled(60000, 7), flush: true);
+        return 60000;
+      };
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final cleanup = controller.runOriginalRefilterV8ForTesting();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      final song = radioSong(
+        songId,
+        'Gated Track',
+        audioUrl: 'https://playback.media-streaming.soundcloud.cloud/b.m3u8',
+      );
+      final materializing = controller.materializeHlsAudioForTesting(song);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(await target.exists(), isFalse);
+
+      releaseSettings.complete();
+      await cleanup;
+      expect(await materializing, isTrue);
+      expect(await target.exists(), isTrue);
+      expect(song.audioUrl, target.path);
+      final row = await LocalDatabase.instance.getImportedSong(songId);
+      expect(row!['audio_url'], target.path);
+
+      MusicPlayerController.debugHlsDownloadOverride = null;
+      LocalDatabase.debugGetAllSettingsOverride = null;
       controller.dispose();
       await Future<void>.delayed(const Duration(milliseconds: 50));
     },

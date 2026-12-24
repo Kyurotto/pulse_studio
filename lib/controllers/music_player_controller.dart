@@ -2846,11 +2846,15 @@ class MusicPlayerController extends ChangeNotifier {
           }
           _playlists.removeWhere((p) => p.id == playlistId);
         } else {
+          final isSnapshot =
+              LocalDatabase.isDownloadSnapshotPlaylistId(playlistId);
           final existingPlaylistIdx = _playlists.indexWhere(
             (p) =>
                 p.id == playlistId ||
-                _normalizeKey(p.title) == _normalizeKey(title) ||
-                isSameArtistPlaylist(p.title, title),
+                (!isSnapshot &&
+                    !LocalDatabase.isDownloadSnapshotPlaylistId(p.id) &&
+                    (_normalizeKey(p.title) == _normalizeKey(title) ||
+                        isSameArtistPlaylist(p.title, title))),
           );
           if (existingPlaylistIdx >= 0) {
             final existing = _playlists[existingPlaylistIdx];
@@ -4793,7 +4797,9 @@ class MusicPlayerController extends ChangeNotifier {
       // Validate a known YouTube source before trusting cached audio: an old
       // non-original match (live/slowed/cover) may still sit in the cache, and
       // cache-first playback kept replaying it even after matching improved.
-      final savedDbSong = await LocalDatabase.instance.getImportedSong(song.id);
+      final savedDbRead = await _readImportedSongForEnrichment(song.id);
+      final savedDbSong = savedDbRead.row;
+      final savedDbGeneration = savedDbRead.generation;
       var rejectedYouTubeId = false;
       if (online) {
         final dbYtId = (savedDbSong?['youtube_video_id'] as String? ?? '')
@@ -4813,17 +4819,23 @@ class MusicPlayerController extends ChangeNotifier {
                 )
                 .timeout(const Duration(seconds: 8));
             if (ytEnrichment.hasAudio) {
-              final changed = _applyEnrichment(song, ytEnrichment);
-              song.isEnrichingLyrics = false;
-              if (changed) notifyListeners();
-              return;
-            }
-            rejectedYouTubeId = true;
-            // Only a resolved-but-wrong video is discarded. A failed lookup
-            // (bot check, 403, timeout) used to purge the stored URL and the
-            // downloaded file, wiping every download source in the library.
-            if (ytEnrichment.rejectedSource) {
-              await _purgeCachedAudioForSong(song, clearYouTubeId: true);
+              // Cleanup started while the lookup was running: the stored id
+              // may be pre-cleanup state. Drop the result and resolve fresh.
+              if (_originalRefilterV8Generation == savedDbGeneration) {
+                final changed = _applyEnrichment(song, ytEnrichment);
+                song.isEnrichingLyrics = false;
+                if (changed) notifyListeners();
+                return;
+              }
+            } else {
+              rejectedYouTubeId = true;
+              // Only a resolved-but-wrong video is discarded. A failed lookup
+              // (bot check, 403, timeout) used to purge the stored URL and the
+              // downloaded file, wiping every download source in the library.
+              if (ytEnrichment.rejectedSource &&
+                  _originalRefilterV8Generation == savedDbGeneration) {
+                await _purgeCachedAudioForSong(song, clearYouTubeId: true);
+              }
             }
           } catch (_) {}
         }
@@ -4867,10 +4879,14 @@ class MusicPlayerController extends ChangeNotifier {
         return;
       }
 
-      // Check if this song was already located as a full track in the local database:
-      if (savedDbSong != null) {
-        final dbAudio = (savedDbSong['audio_url'] as String? ?? '').trim();
-        final dbPreview = (savedDbSong['is_preview'] as int? ?? 0) == 1;
+      // Check if this song was already located as a full track in the local
+      // database. Re-read after the awaits above (and wait for any in-flight
+      // v8 cleanup) so audio observed before cleanup cannot be restored.
+      final dbRead = await _readImportedSongForEnrichment(song.id);
+      final dbRow = dbRead.row;
+      if (dbRow != null && dbRead.generation == _originalRefilterV8Generation) {
+        final dbAudio = (dbRow['audio_url'] as String? ?? '').trim();
+        final dbPreview = (dbRow['is_preview'] as int? ?? 0) == 1;
         if (!dbPreview &&
             dbAudio.isNotEmpty &&
             !(rejectedYouTubeId && online) &&
@@ -4885,7 +4901,7 @@ class MusicPlayerController extends ChangeNotifier {
           // raw row. Casting that string to List<dynamic> threw before the
           // fast path could run, aborting enrichment for every song that had
           // saved lyrics.
-          final rawLyrics = savedDbSong['lyrics'];
+          final rawLyrics = dbRow['lyrics'];
           final dbLyrics = rawLyrics is List
               ? rawLyrics.map((e) => e.toString()).toList()
               : _decodeDbLyrics(rawLyrics is String ? rawLyrics : null);
@@ -4970,6 +4986,14 @@ class MusicPlayerController extends ChangeNotifier {
   final Map<String, ({bool persistent, Future<bool> future})>
   _materializingHls = <String, ({bool persistent, Future<bool> future})>{};
 
+  /// Cache paths owned by an in-flight HLS publish. The one-time v8 purge
+  /// skips these so it cannot delete a file while the worker hands its path
+  /// to playback and SQLite.
+  final Set<String> _publishingHlsPaths = <String>{};
+
+  static String _normalizeCachePath(String path) =>
+      p.normalize(path).replaceAll('\\', '/').toLowerCase();
+
   /// Background enrichment resolves many HLS tracks at once. Letting every
   /// one download concurrently saturates a mobile connection and makes whole
   /// tracks fail mid-way, so at most three are materialised in parallel.
@@ -5001,6 +5025,9 @@ class MusicPlayerController extends ChangeNotifier {
     if (!SoundCloudHlsDownloader.isHlsPlaylistUrl(playlistUrl)) {
       return false;
     }
+    // New materialisations start only after an in-flight v8 cleanup finishes,
+    // so their file belongs to the post-cleanup cache generation.
+    await _waitForOriginalRefilterV8();
     final inFlight = _materializingHls[song.id];
     if (inFlight != null) {
       final ok = await inFlight.future;
@@ -5071,21 +5098,43 @@ class MusicPlayerController extends ChangeNotifier {
   /// Failed HLS materialisation counts, used for the bounded retry above.
   final Map<String, int> _hlsMaterialiseFailures = <String, int>{};
 
+  /// Test seam: replaces the network HLS download used by
+  /// [_downloadHlsToFile] so tests can pause a download across a v8 cleanup.
+  @visibleForTesting
+  static Future<int> Function({
+    required String playlistUrl,
+    required File target,
+  })?
+  debugHlsDownloadOverride;
+
+  @visibleForTesting
+  Future<bool> materializeHlsAudioForTesting(
+    Song song, {
+    bool persistent = false,
+  }) => _materializeHlsAudio(song, persistent: persistent);
+
   Future<bool> _downloadHlsToFile(
     Song song,
     String playlistUrl, {
     required bool persistent,
   }) async {
     final downloader = SoundCloudHlsDownloader();
+    // Cache generation this download belongs to. A v8 cleanup bump means the
+    // downloaded source predates the cleanup and must not be published after
+    // its completion marker.
+    final downloadGeneration = _originalRefilterV8Generation;
     try {
       final offlineDir = persistent
           ? await _getPersistentOfflineDirectory()
           : await _getStreamingCacheDirectory();
       final tempFile = File(p.join(offlineDir.path, '${song.id}.hls.tmp'));
-      final bytes = await downloader.download(
-        playlistUrl: playlistUrl,
-        target: tempFile,
-      );
+      final override = debugHlsDownloadOverride;
+      final bytes = override != null
+          ? await override(playlistUrl: playlistUrl, target: tempFile)
+          : await downloader.download(
+              playlistUrl: playlistUrl,
+              target: tempFile,
+            );
       if (bytes < _minimumAudioFileBytes) {
         debugPrint(
           '[MusicPlayerController] HLS download incomplete for ${song.title} '
@@ -5094,58 +5143,91 @@ class MusicPlayerController extends ChangeNotifier {
         return false;
       }
 
-      final targetFile = File(p.join(offlineDir.path, '${song.id}.m4a'));
-      if (await targetFile.exists()) {
+      if (_originalRefilterV8Generation != downloadGeneration) {
+        // Cleanup started during the download: wait for it and discard the
+        // pre-cleanup temp file instead of renaming it into the cache.
+        await _waitForOriginalRefilterV8();
         try {
-          await targetFile.delete();
+          if (await tempFile.exists()) await tempFile.delete();
         } catch (_) {}
+        return false;
       }
-      await tempFile.rename(targetFile.path);
 
-      _invalidateOfflineLookup(song.id);
-      if (persistent) _downloadedSongIds.add(song.id);
-      LocalDatabase.notifyAudioCacheChanged();
-
-      song.audioUrl = targetFile.path;
-      song.isPreview = false;
-      song.isYouTubeAudio = false;
-      _syncSongPathToQueueAndDb(song);
-      _locatingStatusVersion++;
-      notifyListeners();
-      debugPrint(
-        '[MusicPlayerController] Materialised HLS audio ${song.title} '
-        '($bytes bytes) to: ${targetFile.path}',
-      );
-
+      final targetFile = File(p.join(offlineDir.path, '${song.id}.m4a'));
+      final normalizedTarget = _normalizeCachePath(targetFile.path);
+      _publishingHlsPaths.add(normalizedTarget);
       try {
-        final db = LocalDatabase.instance;
-        await db.ensureImportedSong(
-          id: song.id,
-          title: song.title,
-          artist: song.artist,
-          album: song.album,
-          durationMs: song.duration.inMilliseconds,
-          imageUrl: song.imageUrl,
-          lyrics: song.lyrics,
-          genre: song.genre,
-          isPreview: false,
-          isYouTubeAudio: false,
-          youtubeVideoId: song.youtubeVideoId,
-          isExplicit: song.isExplicit,
+        if (await targetFile.exists()) {
+          try {
+            await targetFile.delete();
+          } catch (_) {}
+        }
+        await tempFile.rename(targetFile.path);
+
+        if (_originalRefilterV8Generation != downloadGeneration) {
+          // Cleanup started during the rename: wait it out and drop the file.
+          await _waitForOriginalRefilterV8();
+          try {
+            if (await targetFile.exists()) await targetFile.delete();
+          } catch (_) {}
+          return false;
+        }
+
+        _invalidateOfflineLookup(song.id);
+        if (persistent) _downloadedSongIds.add(song.id);
+        LocalDatabase.notifyAudioCacheChanged();
+
+        song.audioUrl = targetFile.path;
+        song.isPreview = false;
+        song.isYouTubeAudio = false;
+        _syncSongPathToQueueAndDb(song);
+        _locatingStatusVersion++;
+        notifyListeners();
+        debugPrint(
+          '[MusicPlayerController] Materialised HLS audio ${song.title} '
+          '($bytes bytes) to: ${targetFile.path}',
         );
-        await db.updateImportedSong(
-          id: song.id,
-          audioUrl: targetFile.path,
-          isPreview: false,
-          isYouTubeAudio: false,
-          durationMs: song.duration.inMilliseconds,
-          imageUrl: song.imageUrl,
-          lyrics: song.lyrics,
-        );
-      } catch (e) {
-        debugPrint('[MusicPlayerController] persist HLS error: $e');
+
+        try {
+          final db = LocalDatabase.instance;
+          await db.ensureImportedSong(
+            id: song.id,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            durationMs: song.duration.inMilliseconds,
+            imageUrl: song.imageUrl,
+            lyrics: song.lyrics,
+            genre: song.genre,
+            isPreview: false,
+            isYouTubeAudio: false,
+            youtubeVideoId: song.youtubeVideoId,
+            isExplicit: song.isExplicit,
+          );
+          await db.updateImportedSong(
+            id: song.id,
+            audioUrl: targetFile.path,
+            isPreview: false,
+            isYouTubeAudio: false,
+            durationMs: song.duration.inMilliseconds,
+            imageUrl: song.imageUrl,
+            lyrics: song.lyrics,
+          );
+        } catch (e) {
+          debugPrint('[MusicPlayerController] persist HLS error: $e');
+        }
+
+        if (_originalRefilterV8Generation != downloadGeneration) {
+          // Cleanup started while the path was being persisted: let it finish,
+          // then remove the file and clear the now-stale path in memory/DB.
+          await _waitForOriginalRefilterV8();
+          await _discardPublishedHlsAudio(song, targetFile);
+          return false;
+        }
+        return true;
+      } finally {
+        _publishingHlsPaths.remove(normalizedTarget);
       }
-      return true;
     } catch (e) {
       debugPrint(
         '[MusicPlayerController] HLS materialise error for ${song.title}: $e',
@@ -5154,6 +5236,35 @@ class MusicPlayerController extends ChangeNotifier {
     } finally {
       downloader.dispose();
     }
+  }
+
+  /// Removes a materialised cache file whose publish raced a v8 cleanup and
+  /// clears its path from playback state and SQLite when it still points there.
+  Future<void> _discardPublishedHlsAudio(Song song, File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+    _invalidateOfflineLookup(song.id);
+    _downloadedSongIds.remove(song.id);
+    if (song.audioUrl == file.path) {
+      song.audioUrl = '';
+      song.isPreview = false;
+      song.isYouTubeAudio = false;
+      _syncSongPathToQueueAndDb(song);
+      notifyListeners();
+    }
+    try {
+      final row = await LocalDatabase.instance.getImportedSong(song.id);
+      final stored = (row?['audio_url'] as String? ?? '').trim();
+      if (stored == file.path) {
+        await LocalDatabase.instance.updateImportedSong(
+          id: song.id,
+          audioUrl: '',
+          isPreview: false,
+          isYouTubeAudio: false,
+        );
+      }
+    } catch (_) {}
   }
 
   /// Shared audio/lyrics attach used by import enrichment and the lyrics
@@ -5997,6 +6108,9 @@ class MusicPlayerController extends ChangeNotifier {
         await for (final entity in dir.list(followLinks: false)) {
           if (entity is! File) continue;
           if (_isPersistentDownloadPath(entity.path)) continue;
+          if (_publishingHlsPaths.contains(_normalizeCachePath(entity.path))) {
+            continue;
+          }
           final name = p.basename(entity.path);
           final dot = name.lastIndexOf('.');
           if (dot <= 0) continue;
@@ -6028,13 +6142,33 @@ class MusicPlayerController extends ChangeNotifier {
   /// and delete only app-owned cached files for known catalog ids, then let
   /// the original-recording guard resolve them again. Local files and bundled
   /// assets are untouched.
-  Future<void> _runOriginalRefilterV8({bool force = false}) async {
+  /// In-flight v8 cleanup. Enrichment awaits it and compares the generation
+  /// so a pass that read database state before cleanup cannot restore it.
+  static Future<void>? _originalRefilterV8Future;
+  static int _originalRefilterV8Generation = 0;
+
+  Future<void> _runOriginalRefilterV8({bool force = false}) {
+    final pending = _originalRefilterV8Future;
+    if (pending != null) return pending;
+    late final Future<void> future;
+    future = _runOriginalRefilterV8Impl(force: force).whenComplete(() {
+      if (identical(_originalRefilterV8Future, future)) {
+        _originalRefilterV8Future = null;
+      }
+    });
+    _originalRefilterV8Future = future;
+    return future;
+  }
+
+  Future<void> _runOriginalRefilterV8Impl({bool force = false}) async {
     if (!force) {
       final done =
           (await LocalDatabase.instance.getSetting('original_refilter_v8')) ==
           'done';
       if (done) return;
     }
+    // Mark every enrichment pass that already read the database as stale.
+    _originalRefilterV8Generation++;
 
     final allSettings = await LocalDatabase.instance.getAllSettings();
     final knownIds = <String>{
@@ -6110,6 +6244,39 @@ class MusicPlayerController extends ChangeNotifier {
     if (memoryChanged) {
       _markSongsChanged();
       if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Waits until any in-flight v8 cleanup has finished.
+  static Future<void> _waitForOriginalRefilterV8() async {
+    while (true) {
+      final pending = _originalRefilterV8Future;
+      if (pending == null) return;
+      try {
+        await pending;
+      } catch (_) {}
+    }
+  }
+
+  /// Reads an imported song row for enrichment after any in-flight v8 cleanup
+  /// has finished, so pre-cleanup audio cannot be reused or persisted.
+  Future<({Map<String, dynamic>? row, int generation})>
+  _readImportedSongForEnrichment(String songId) async {
+    while (true) {
+      final pending = _originalRefilterV8Future;
+      if (pending != null) {
+        try {
+          await pending;
+        } catch (_) {}
+        continue;
+      }
+      final generation = _originalRefilterV8Generation;
+      final row = await LocalDatabase.instance.getImportedSong(songId);
+      if (_originalRefilterV8Future != null ||
+          _originalRefilterV8Generation != generation) {
+        continue;
+      }
+      return (row: row, generation: generation);
     }
   }
 

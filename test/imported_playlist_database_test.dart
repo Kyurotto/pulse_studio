@@ -558,6 +558,66 @@ void main() {
     },
   );
 
+  test(
+    'download snapshot keeps its own entry when an older import has the same title',
+    () async {
+      const owner = 'uid-snapshot-title';
+      const oldImportId = 'playlist-old-new-releases';
+      const snapshotId = 'download-new-releases';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: oldImportId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'spotify-old-newrel',
+            'title': 'Old Track',
+            'artist': 'Old Artist',
+          },
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-new-newrel',
+            'title': 'New Track',
+            'artist': 'New Artist',
+          },
+        ],
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      final importEntry = playlists.singleWhere((p) => p['id'] == oldImportId);
+      final snapshotEntry = playlists.singleWhere(
+        (p) => p['id'] == snapshotId,
+      );
+      expect(
+        (importEntry['songs'] as List).map((s) => s['id']).toSet(),
+        {'spotify-old-newrel'},
+      );
+      expect(
+        (snapshotEntry['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-new-newrel'},
+      );
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await controller.loadSavedPlaylists(userId: owner);
+      final oldImport = controller.playlistById(oldImportId);
+      final snapshot = controller.playlistById(snapshotId);
+      expect(oldImport, isNotNull);
+      expect(snapshot, isNotNull);
+      expect(oldImport!.songIds, isNot(contains('radio-new-newrel')));
+      expect(snapshot!.songIds, contains('radio-new-newrel'));
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
   test('getUnresolvedImportedSongs returns silent and preview tracks of every user', () async {
     Map<String, Object?> song(
       String id,
