@@ -206,8 +206,10 @@ class _ProfileHero extends StatelessWidget {
                     end: Alignment.bottomCenter,
                     stops: const [0, 0.62, 1],
                     colors: [
-                      const Color(0xFF1DB954),
-                      const Color(0xFF145C3A),
+                      AppTheme.primaryOf(context).withValues(
+                        alpha: AppTheme.isDark(context) ? 0.34 : 0.18,
+                      ),
+                      AppTheme.accentSoftOf(context),
                       AppTheme.backgroundOf(context),
                     ],
                   ),
@@ -234,8 +236,8 @@ class _ProfileHero extends StatelessWidget {
                         children: [
                           CircleAvatar(
                             radius: avatarSize / 2,
-                            backgroundColor: const Color(0xFF1DB954),
-                            foregroundColor: Colors.black,
+                            backgroundColor: AppTheme.primaryOf(context),
+                            foregroundColor: AppTheme.onPrimaryOf(context),
                             child: Text(
                               initials,
                               style: TextStyle(

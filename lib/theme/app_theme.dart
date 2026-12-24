@@ -3,9 +3,10 @@ import '../data/local_database.dart';
 import '../services/custom_background_service.dart';
 
 /// App theme constants and styles for the Music Player Dashboard.
-/// Designed with the Hallmark 'Atmospheric' & 'Modern Minimal' genres in mind:
-/// Deep, muted backgrounds in dark mode, crisp clean surfaces in light mode,
-/// subtle borders, high-contrast typography, and restrained accent colors.
+/// Designed with the Hallmark 'Atmospheric' (dark) & 'Modern Minimal' (light)
+/// palette: deep obsidian / warm paper canvases, elevated tonal surfaces,
+/// subtle borders, high-contrast typography, and one cohesive warm studio
+/// amber signature accent.
 class AppTheme {
   // ThemeMode notifier & persistence
   static final ValueNotifier<ThemeMode> themeModeNotifier =
@@ -51,41 +52,43 @@ class AppTheme {
     } catch (_) {}
   }
 
-  // Dark Palette Constants (Atmospheric)
-  static const Color background = Color(0xFF0A0A0A);
-  static const Color surface = Color(0xFF111111);
-  static const Color cardSurface = Color(0xFF161616);
-  static const Color cardSurfaceHover = Color(0xFF1E1E1E);
-  static const Color border = Color(0xFF262626);
-  static const Color borderActive = Color(0xFF3A3A3A);
+  // Dark Palette Constants (Atmospheric — Obsidian & Warm Studio Amber)
+  static const Color background = Color(0xFF0B0B0D);
+  static const Color surface = Color(0xFF121216);
+  static const Color cardSurface = Color(0xFF18181D);
+  static const Color cardSurfaceHover = Color(0xFF202027);
+  static const Color border = Color(0xFF26262E);
+  static const Color borderActive = Color(0xFF383844);
 
-  static const Color primary = Color(0xFFE2E2E2);
-  static const Color secondary = Color(0xFF888888);
-  static const Color accentPink = Color(0xFFD4B1B8);
-  static const Color accentAmber = Color(0xFFD2BCA0);
-  static const Color accentGreen = Color(0xFF9FBFA5);
+  static const Color primary = Color(0xFFE6A957);
+  static const Color accentSoft = Color(0xFF2B2216);
+  static const Color secondary = Color(0xFF8F8F9D);
+  static const Color accentPink = Color(0xFFD98C99);
+  static const Color accentAmber = Color(0xFFE6A957);
+  static const Color accentGreen = Color(0xFF79B892);
 
-  static const Color textPrimary = Color(0xFFEBEBEB);
-  static const Color textSecondary = Color(0xFFA1A1A1);
-  static const Color textMuted = Color(0xFF6B6B6B);
+  static const Color textPrimary = Color(0xFFF2F1EE);
+  static const Color textSecondary = Color(0xFFA3A3AF);
+  static const Color textMuted = Color(0xFF6E6E7A);
 
-  // Light Palette Constants (Modern Minimal)
-  static const Color lightBackground = Color(0xFFF8F9FA);
+  // Light Palette Constants (Modern Minimal — Warm Paper & Burnished Amber)
+  static const Color lightBackground = Color(0xFFF7F6F3);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightCardSurface = Color(0xFFF1F3F5);
-  static const Color lightCardSurfaceHover = Color(0xFFE9ECEF);
-  static const Color lightBorder = Color(0xFFE2E8F0);
-  static const Color lightBorderActive = Color(0xFFCBD5E1);
+  static const Color lightCardSurface = Color(0xFFEFECE6);
+  static const Color lightCardSurfaceHover = Color(0xFFE6E2DA);
+  static const Color lightBorder = Color(0xFFDFDCD4);
+  static const Color lightBorderActive = Color(0xFFC9C4B8);
 
-  static const Color lightPrimary = Color(0xFF18181B);
-  static const Color lightSecondary = Color(0xFF64748B);
-  static const Color lightAccentPink = Color(0xFFBE185D);
-  static const Color lightAccentAmber = Color(0xFFB45309);
-  static const Color lightAccentGreen = Color(0xFF15803D);
+  static const Color lightPrimary = Color(0xFF9A5D12);
+  static const Color lightAccentSoft = Color(0xFFF5EADB);
+  static const Color lightSecondary = Color(0xFF64615A);
+  static const Color lightAccentPink = Color(0xFFB4435C);
+  static const Color lightAccentAmber = Color(0xFF9A5D12);
+  static const Color lightAccentGreen = Color(0xFF266D4A);
 
-  static const Color lightTextPrimary = Color(0xFF0F172A);
-  static const Color lightTextSecondary = Color(0xFF475569);
-  static const Color lightTextMuted = Color(0xFF94A3B8);
+  static const Color lightTextPrimary = Color(0xFF171614);
+  static const Color lightTextSecondary = Color(0xFF524E47);
+  static const Color lightTextMuted = Color(0xFF8A857C);
 
   // Context-aware color resolvers
   static Color backgroundOf(BuildContext context) =>
@@ -154,14 +157,24 @@ class AppTheme {
       isDark(context) ? textMuted : lightTextMuted;
   static Color primaryOf(BuildContext context) =>
       isDark(context) ? primary : lightPrimary;
+  static Color onPrimaryOf(BuildContext context) =>
+      isDark(context) ? background : Colors.white;
+  static Color accentSoftOf(BuildContext context) =>
+      isDark(context) ? accentSoft : lightAccentSoft;
+  static Color accentPinkOf(BuildContext context) =>
+      isDark(context) ? accentPink : lightAccentPink;
+  static Color accentAmberOf(BuildContext context) =>
+      isDark(context) ? accentAmber : lightAccentAmber;
+  static Color accentGreenOf(BuildContext context) =>
+      isDark(context) ? accentGreen : lightAccentGreen;
   static Color secondaryOf(BuildContext context) =>
       isDark(context) ? secondary : lightSecondary;
 
   // Skeleton / Shimmer colors
-  static const Color skeletonBaseDark = Color(0xFF1F1F1F);
-  static const Color skeletonHighlightDark = Color(0xFF2E2E2E);
-  static const Color skeletonBaseLight = Color(0xFFE2E8F0);
-  static const Color skeletonHighlightLight = Color(0xFFF1F5F9);
+  static const Color skeletonBaseDark = Color(0xFF1C1C22);
+  static const Color skeletonHighlightDark = Color(0xFF282830);
+  static const Color skeletonBaseLight = Color(0xFFE6E2DA);
+  static const Color skeletonHighlightLight = Color(0xFFF2EFE9);
 
   static Color skeletonBaseOf(BuildContext context) =>
       isDark(context) ? skeletonBaseDark : skeletonBaseLight;
@@ -170,23 +183,23 @@ class AppTheme {
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF2A2A2A), Color(0xFF1A1A1A)],
+    colors: [Color(0xFFE6A957), Color(0xFFC98734)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient heroGradient = LinearGradient(
     colors: [
-      Color(0xFF18181B),
-      Color(0xFF111111),
-      Color(0xFF0A0A0A),
+      Color(0xFF241B12),
+      Color(0xFF151316),
+      Color(0xFF0B0B0D),
     ],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
 
   static const LinearGradient cardGlowGradient = LinearGradient(
-    colors: [Color(0xFF1C1C1C), Color(0xFF111111)],
+    colors: [Color(0xFF1C1B20), Color(0xFF121216)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -198,9 +211,9 @@ class AppTheme {
       primaryColor: primary,
       colorScheme: const ColorScheme.dark(
         primary: primary,
-        onPrimary: Colors.black,
+        onPrimary: background,
         secondary: secondary,
-        onSecondary: Colors.white,
+        onSecondary: textPrimary,
         surface: surface,
         onSurface: textPrimary,
       ),
@@ -217,7 +230,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
-          foregroundColor: Colors.black,
+          foregroundColor: background,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           textStyle: const TextStyle(fontWeight: FontWeight.w500, letterSpacing: -0.2),
@@ -247,7 +260,7 @@ class AppTheme {
         activeTrackColor: primary,
         inactiveTrackColor: border,
         thumbColor: primary,
-        overlayColor: Color(0x1AE2E2E2),
+        overlayColor: Color(0x26E6A957),
         trackHeight: 2,
         thumbShape: RoundSliderThumbShape(enabledThumbRadius: 5),
       ),
@@ -320,7 +333,7 @@ class AppTheme {
         activeTrackColor: lightPrimary,
         inactiveTrackColor: lightBorder,
         thumbColor: lightPrimary,
-        overlayColor: Color(0x1A18181B),
+        overlayColor: Color(0x1F9A5D12),
         trackHeight: 2,
         thumbShape: RoundSliderThumbShape(enabledThumbRadius: 5),
       ),
