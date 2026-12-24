@@ -41,6 +41,15 @@ Reads accept legacy `Timestamp` values for `updated_at`/`created_at`.
 - Rules: `request.auth.uid == uid` on `/users/{uid}` and its subcollections;
   `/user_activity/{uid}` likewise.
 
+## Rollback note
+
+Per-account stored IDs (`__u_<userId>` on Explore radio and `download-*`
+playlists) let same-titled copies coexist across accounts. Older builds that
+delete by title without an owner filter can therefore mark another account's
+row deleted, and returning to this build does not clear that flag. Avoid
+downgrade writes on shared devices, or remove/resolve the affected rows before
+returning to this build.
+
 ## Desktop identity bridge (done)
 Root cause of Windows↔Android invisibility: the Windows Google button only
 created a *local* SQLite account and never attached a Firebase identity, while

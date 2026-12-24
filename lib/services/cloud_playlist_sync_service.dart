@@ -39,6 +39,14 @@ class CloudPlaylistSyncService {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _watchSub;
   String? _watchUid;
 
+  /// Test seam: returns raw remote documents instead of querying Firestore so
+  /// [restoreForUser]'s logical-id selection can be tested without Firebase.
+  @visibleForTesting
+  static Future<List<({String id, Map<String, dynamic> data})>> Function(
+    String uid,
+  )?
+  debugFetchRemoteDocsOverride;
+
   Future<(FirebaseFirestore, User)?> _session() async {
     if (!_available) return null;
 
@@ -71,48 +79,94 @@ class CloudPlaylistSyncService {
     String localUserId, {
     bool pushLocal = true,
   }) async {
-    if (localUserId.isEmpty || !_available) {
+    if (localUserId.isEmpty) {
       return const CloudSyncOutcome.localOnly();
     }
 
-    final session = await _session();
-    if (session == null) return const CloudSyncOutcome.localOnly();
-    final (firestore, user) = session;
+    final fetchOverride = debugFetchRemoteDocsOverride;
+    final List<({String id, Map<String, dynamic> data})> docs;
+    if (fetchOverride != null) {
+      try {
+        docs = await fetchOverride(localUserId);
+      } catch (e) {
+        debugPrint('[CloudPlaylistSync] restore failed: $e');
+        return CloudSyncOutcome.pending(e);
+      }
+    } else {
+      if (!_available) return const CloudSyncOutcome.localOnly();
+      final session = await _session();
+      if (session == null) return const CloudSyncOutcome.localOnly();
+      final (firestore, user) = session;
 
-    final collection = firestore
-        .collection('users')
-        .doc(user.uid)
-        .collection('imported_playlists');
+      final collection = firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('imported_playlists');
+
+      try {
+        final snapshot = await collection.get();
+        docs = snapshot.docs
+            .map((doc) => (id: doc.id, data: doc.data()))
+            .toList();
+      } catch (e) {
+        debugPrint('[CloudPlaylistSync] restore failed: $e');
+        return CloudSyncOutcome.pending(e);
+      }
+    }
 
     try {
-      final snapshot = await collection.get();
       final remoteIds = <String>{};
       final remoteUpdated = <String, int>{};
 
-      for (final doc in snapshot.docs) {
+      // Older builds wrote radio tombstones under an account-suffixed doc id
+      // while online saves used the logical id. Pick the newest doc per logical
+      // id so a stale tombstone cannot hide a later re-import.
+      final latestByLogicalId =
+          <String, ({String id, Map<String, dynamic> data})>{};
+      for (final doc in docs) {
         // Local files point at device-only paths; keep them off Firestore.
         if (doc.id == 'local-files') continue;
-        final data = doc.data();
-        remoteIds.add(doc.id);
-        remoteUpdated[doc.id] = _millis(data['updated_at']);
+        final logicalId = LocalDatabase.logicalPlaylistId(doc.id);
+        final updated = _millis(doc.data['updated_at']);
+        final prev = latestByLogicalId[logicalId];
+        if (prev == null) {
+          latestByLogicalId[logicalId] = doc;
+          continue;
+        }
+        final prevUpdated = _millis(prev.data['updated_at']);
+        final isNewer = updated > prevUpdated;
+        final sameTimeTombstone =
+            updated == prevUpdated && doc.data['is_deleted'] == true;
+        if (isNewer || sameTimeTombstone) {
+          latestByLogicalId[logicalId] = doc;
+        }
+      }
+
+      for (final entry in latestByLogicalId.entries) {
+        final logicalId = entry.key;
+        final doc = entry.value;
+        final data = doc.data;
+        final updated = _millis(data['updated_at']);
+        remoteIds.add(logicalId);
+        remoteUpdated[logicalId] = updated;
         try {
           await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-            id: doc.id,
+            id: logicalId,
             userId: localUserId,
             title: (data['title'] as String?)?.trim().isNotEmpty == true
                 ? data['title'] as String
-                : doc.id,
+                : logicalId,
             subtitle: data['subtitle'] as String?,
             spotifyUrl: data['spotify_url'] as String?,
             imageUrl: data['image_url'] as String?,
             gradientColors: _intList(data['gradient_colors']),
-            updatedAtMillis: _millis(data['updated_at']),
+            updatedAtMillis: updated,
             createdAtMillis: _millis(data['created_at']),
             isDeleted: data['is_deleted'] == true,
             songs: _songs(data['tracks']),
           );
         } catch (e) {
-          debugPrint('[CloudPlaylistSync] merge ${doc.id} failed: $e');
+          debugPrint('[CloudPlaylistSync] merge $logicalId failed: $e');
         }
       }
 
@@ -126,9 +180,10 @@ class CloudPlaylistSyncService {
           // Local files point at device-only paths; keep them off Firestore.
           if (id == 'local-files') continue;
           if ((meta['is_deleted'] as int? ?? 0) == 1) continue;
+          final logicalId = LocalDatabase.logicalPlaylistId(id);
           final localUpdated = meta['updated_at'] as int? ?? 0;
-          final missing = !remoteIds.contains(id);
-          final newer = localUpdated > (remoteUpdated[id] ?? 0);
+          final missing = !remoteIds.contains(logicalId);
+          final newer = localUpdated > (remoteUpdated[logicalId] ?? 0);
           if (missing || newer) {
             try {
               await LocalDatabase.instance.resyncImportedPlaylistToCloud(

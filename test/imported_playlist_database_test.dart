@@ -21,6 +21,7 @@ void main() {
     // already happened in a real install.
     await LocalDatabase.instance.saveSetting('songs_table_cleared_v1', 'done');
     await LocalDatabase.instance.saveSetting('original_refilter_v5', 'done');
+    await LocalDatabase.instance.saveSetting('original_refilter_v6', 'done');
   });
 
   tearDown(() async {
@@ -334,6 +335,186 @@ void main() {
   );
 
   test(
+    'legacy New Releases live-ID row migrates to an owner-scoped download snapshot',
+    () async {
+      const owner = 'uid-newrel';
+      const oldSongId = 'radio-newrel-old';
+      const existingSongId = 'radio-newrel-existing';
+      await db.insert('imported_playlists', {
+        'id': 'radio-new-releases__u_$owner',
+        'user_id': owner,
+        'title': 'New Releases',
+        'is_deleted': 0,
+        'created_at': 1,
+        'updated_at': 1,
+      });
+      await LocalDatabase.instance.ensureImportedSong(
+        id: oldSongId,
+        title: 'Old New Release',
+        artist: 'Artist',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: existingSongId,
+        title: 'Current New Release',
+        artist: 'Artist',
+      );
+      await db.insert('imported_playlist_songs', {
+        'playlist_id': 'radio-new-releases__u_$owner',
+        'song_id': oldSongId,
+        'position': 0,
+      });
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'download-new-releases',
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {'id': existingSongId, 'title': 'Current New Release', 'artist': 'Artist'},
+        ],
+      );
+
+      await LocalDatabase.instance.migrateRadioPlaylistIdsForTesting();
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      final snapshot = playlists.singleWhere(
+        (p) => p['id'] == 'download-new-releases',
+      );
+      expect(
+        (snapshot['songs'] as List).map((s) => s['id']).toList(),
+        [existingSongId, oldSongId],
+      );
+      final oldRows = await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['radio-new-releases__u_$owner'],
+      );
+      expect(oldRows, isEmpty);
+    },
+  );
+
+  test(
+    'download snapshot playlists are scoped per account without collisions',
+    () async {
+      const userA = 'uid-snap-a';
+      const userB = 'uid-snap-b';
+      const snapshotId = 'download-new-releases';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: userA,
+        title: 'New Releases',
+        songs: [
+          {'id': 'radio-snap-a', 'title': 'A Track', 'artist': 'Artist A'},
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: userB,
+        title: 'New Releases',
+        songs: [
+          {'id': 'radio-snap-b', 'title': 'B Track', 'artist': 'Artist B'},
+        ],
+      );
+
+      final a = await LocalDatabase.instance.getImportedPlaylistsForUser(userA);
+      final b = await LocalDatabase.instance.getImportedPlaylistsForUser(userB);
+      expect(
+        (a.singleWhere((p) => p['id'] == snapshotId)['songs'] as List)
+            .map((s) => s['id'])
+            .toSet(),
+        {'radio-snap-a'},
+      );
+      expect(
+        (b.singleWhere((p) => p['id'] == snapshotId)['songs'] as List)
+            .map((s) => s['id'])
+            .toSet(),
+        {'radio-snap-b'},
+      );
+
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        snapshotId,
+        userId: userA,
+      );
+      final aAfter = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userA,
+      );
+      final bAfter = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userB,
+      );
+      expect(aAfter.where((p) => p['id'] == snapshotId), isEmpty);
+      expect(bAfter.where((p) => p['id'] == snapshotId), hasLength(1));
+    },
+  );
+
+  test(
+    'deleting a same-titled non-radio playlist does not delete another account copy',
+    () async {
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'pl-same-a',
+        userId: 'uid-del-a',
+        title: 'Shared Title',
+        songs: const [],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'pl-same-b',
+        userId: 'uid-del-b',
+        title: 'Shared Title',
+        songs: const [],
+      );
+
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        'pl-same-a',
+        userId: 'uid-del-a',
+      );
+
+      final b = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'uid-del-b',
+      );
+      expect(b.any((p) => p['id'] == 'pl-same-b'), isTrue);
+    },
+  );
+
+  test(
+    'clearImportedSongAudioForPrefixes skips rows whose audio_url became persistent',
+    () async {
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'radio-keep-perm',
+        title: 'Keep Track',
+        artist: 'Artist',
+        audioUrl: '/downloads/radio-keep-perm.webm',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'radio-clear-tmp',
+        title: 'Temp Track',
+        artist: 'Artist',
+        audioUrl: '/cache/radio-clear-tmp.webm',
+      );
+
+      final cleared = await LocalDatabase.instance
+          .clearImportedSongAudioForPrefixes(
+            const ['radio-'],
+            preserveAudioUrl: (url) => url.contains('/downloads/'),
+          );
+
+      expect(cleared, isNotNull);
+      expect(cleared, contains('radio-clear-tmp'));
+      expect(cleared, isNot(contains('radio-keep-perm')));
+      expect(
+        (await LocalDatabase.instance.getImportedSong(
+          'radio-keep-perm',
+        ))!['audio_url'],
+        '/downloads/radio-keep-perm.webm',
+      );
+      expect(
+        (await LocalDatabase.instance.getImportedSong(
+          'radio-clear-tmp',
+        ))!['audio_url'],
+        '',
+      );
+    },
+  );
+
+  test(
     'library import with the same title as an Explore radio stays visible',
     () async {
       // Reproduces "I imported a Spotify playlist, but after reopening the app
@@ -374,6 +555,157 @@ void main() {
             'A library import must never be collapsed into an Explore radio '
             'just because the titles match',
       );
+    },
+  );
+
+  test(
+    'download snapshot keeps its own entry when an older import has the same title',
+    () async {
+      const owner = 'uid-snapshot-title';
+      const oldImportId = 'playlist-old-new-releases';
+      const snapshotId = 'download-new-releases';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: oldImportId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'spotify-old-newrel',
+            'title': 'Old Track',
+            'artist': 'Old Artist',
+          },
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-new-newrel',
+            'title': 'New Track',
+            'artist': 'New Artist',
+          },
+        ],
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      final importEntry = playlists.singleWhere((p) => p['id'] == oldImportId);
+      final snapshotEntry = playlists.singleWhere(
+        (p) => p['id'] == snapshotId,
+      );
+      expect(
+        (importEntry['songs'] as List).map((s) => s['id']).toSet(),
+        {'spotify-old-newrel'},
+      );
+      expect(
+        (snapshotEntry['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-new-newrel'},
+      );
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await controller.loadSavedPlaylists(userId: owner);
+      final oldImport = controller.playlistById(oldImportId);
+      final snapshot = controller.playlistById(snapshotId);
+      expect(oldImport, isNotNull);
+      expect(snapshot, isNotNull);
+      expect(oldImport!.songIds, isNot(contains('radio-new-newrel')));
+      expect(snapshot!.songIds, contains('radio-new-newrel'));
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'deleting a library import keeps a same-titled download snapshot',
+    () async {
+      const owner = 'uid-del-snapshot';
+      const importId = 'playlist-new-releases-import';
+      const snapshotId = 'download-new-releases';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: importId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'spotify-import-track',
+            'title': 'Import Track',
+            'artist': 'Import Artist',
+          },
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-snapshot-track',
+            'title': 'Snapshot Track',
+            'artist': 'Radio Artist',
+          },
+        ],
+      );
+
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        importId,
+        userId: owner,
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      expect(playlists.map((p) => p['id']), isNot(contains(importId)));
+      final snapshot = playlists.singleWhere((p) => p['id'] == snapshotId);
+      expect(
+        (snapshot['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-snapshot-track'},
+      );
+    },
+  );
+
+  test(
+    'importing a same-titled playlist creates a separate import from a snapshot',
+    () async {
+      const owner = 'uid-import-snapshot';
+      const snapshotId = 'download-new-releases';
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-snapshot-only',
+            'title': 'Snapshot Track',
+            'artist': 'Radio Artist',
+          },
+        ],
+      );
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await controller.loadSavedPlaylists(userId: owner);
+
+      final imported = controller.importSpotifyTracks(
+        playlistName: 'New Releases',
+        tracks: const [
+          SpotifyImportedTrack(
+            spotifyId: 'spotify-separate-import',
+            title: 'Imported Track',
+            artist: 'Import Artist',
+            album: 'Import Album',
+            duration: Duration(minutes: 3),
+          ),
+        ],
+      );
+      expect(imported.playlistId, isNot(snapshotId));
+      expect(
+        controller.playlistById(snapshotId)!.songIds,
+        isNot(contains('spotify-separate-import')),
+      );
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     },
   );
 

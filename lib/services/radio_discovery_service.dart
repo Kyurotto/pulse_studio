@@ -1701,24 +1701,31 @@ class RadioDiscoveryService {
   /// Generates authentic Spotify pastel background colors
   Color getPastelColor(String artistName) {
     final lower = artistName.toLowerCase().trim();
-    if (lower.contains('flow g') || lower.contains('flow-g'))
+    if (lower.contains('flow g') || lower.contains('flow-g')) {
       return const Color(0xFF8BB7F0); // Sky Blue
+    }
     if (lower.contains('air supply')) return const Color(0xFF8CECD4); // Mint
     if (lower.contains('lany')) return const Color(0xFFA5EAB7); // Pastel Green
-    if (lower.contains('ben&ben') || lower.contains('ben & ben'))
+    if (lower.contains('ben&ben') || lower.contains('ben & ben')) {
       return const Color(0xFFF7A278); // Peach/Coral
-    if (lower.contains('cup of joe'))
+    }
+    if (lower.contains('cup of joe')) {
       return const Color(0xFF8DD8B5); // Sage/Mint
+    }
     if (lower.contains('hev abi')) return const Color(0xFFD6B4E8); // Lilac
-    if (lower.contains('maroon 5') || lower.contains('maroon5'))
+    if (lower.contains('maroon 5') || lower.contains('maroon5')) {
       return const Color(0xFFF87171); // Coral Red
-    if (lower.contains('sugarfree'))
+    }
+    if (lower.contains('sugarfree')) {
       return const Color(0xFFFDE047); // Pastel Yellow
-    if (lower.contains('eraserheads'))
+    }
+    if (lower.contains('eraserheads')) {
       return const Color(0xFFFB923C); // Pastel Orange
+    }
     if (lower.contains('coldplay')) return const Color(0xFF7DD3FC); // Light Sky
-    if (lower.contains('dilaw'))
+    if (lower.contains('dilaw')) {
       return const Color(0xFFFCD34D); // Butter Yellow
+    }
 
     const palette = [
       Color(0xFF8BB7F0), // Sky Blue
