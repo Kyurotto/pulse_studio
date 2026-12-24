@@ -15,42 +15,40 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   // A second launch while the app is hidden to the tray should reopen the
   // existing window instead of starting another process (and tray icon).
+  // Hold mutex ownership for the whole process lifetime so a retrying launch
+  // can be elected as the successor instead of treating an existing handle as
+  // proof that another instance will create a window.
   HANDLE single_instance =
-      ::CreateMutexW(nullptr, FALSE, L"Local\\PulseStudioSingleInstance");
-  const bool already_running =
-      single_instance != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS;
-  if (already_running) {
+      ::CreateMutexW(nullptr, TRUE, L"Local\\PulseStudioSingleInstance");
+  if (single_instance == nullptr) {
+    return EXIT_FAILURE;
+  }
+  bool is_owner = ::GetLastError() != ERROR_ALREADY_EXISTS;
+  if (!is_owner) {
     const UINT show_message =
         ::RegisterWindowMessageW(L"PulseStudioShowWindow");
     // Retry briefly in case the existing instance is still creating its window
-    // or tearing down right before closing its mutex handle.
-    bool signaled = false;
-    for (int attempt = 0; attempt < 30; ++attempt) {
+    // or tearing down right before releasing its mutex ownership. One waiter
+    // acquires ownership (`WAIT_ABANDONED`) and continues startup.
+    const ULONGLONG deadline = ::GetTickCount64() + 5000;
+    while (::GetTickCount64() < deadline) {
       if (HWND existing =
               ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Pulse Studio")) {
         if (show_message != 0 &&
             ::PostMessageW(existing, show_message, 0, 0) != 0) {
-          signaled = true;
-          break;
+          ::CloseHandle(single_instance);
+          return EXIT_SUCCESS;
         }
       }
-      ::Sleep(100);
+      const DWORD mutex_wait = ::WaitForSingleObject(single_instance, 100);
+      if (mutex_wait == WAIT_OBJECT_0 || mutex_wait == WAIT_ABANDONED) {
+        is_owner = true;
+        break;
+      }
     }
-    ::CloseHandle(single_instance);
-    single_instance = nullptr;
-    if (signaled) {
-      return EXIT_SUCCESS;
-    }
-    // No window accepted the message: the previous holder may have exited
-    // while we were looking for it. Release the held handle and retry mutex
-    // acquisition so this process can start normally as the sole instance.
-    single_instance =
-        ::CreateMutexW(nullptr, FALSE, L"Local\\PulseStudioSingleInstance");
-    if (single_instance != nullptr &&
-        ::GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (!is_owner) {
       // Another instance is still active but could not be signaled.
       ::CloseHandle(single_instance);
-      single_instance = nullptr;
       return EXIT_FAILURE;
     }
   }
@@ -81,6 +79,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   if (single_instance != nullptr) {
+    ::ReleaseMutex(single_instance);
     ::CloseHandle(single_instance);
   }
   ::CoUninitialize();

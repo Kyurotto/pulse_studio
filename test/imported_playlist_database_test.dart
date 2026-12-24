@@ -618,6 +618,97 @@ void main() {
     },
   );
 
+  test(
+    'deleting a library import keeps a same-titled download snapshot',
+    () async {
+      const owner = 'uid-del-snapshot';
+      const importId = 'playlist-new-releases-import';
+      const snapshotId = 'download-new-releases';
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: importId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'spotify-import-track',
+            'title': 'Import Track',
+            'artist': 'Import Artist',
+          },
+        ],
+      );
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-snapshot-track',
+            'title': 'Snapshot Track',
+            'artist': 'Radio Artist',
+          },
+        ],
+      );
+
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        importId,
+        userId: owner,
+      );
+
+      final playlists = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(owner);
+      expect(playlists.map((p) => p['id']), isNot(contains(importId)));
+      final snapshot = playlists.singleWhere((p) => p['id'] == snapshotId);
+      expect(
+        (snapshot['songs'] as List).map((s) => s['id']).toSet(),
+        {'radio-snapshot-track'},
+      );
+    },
+  );
+
+  test(
+    'importing a same-titled playlist creates a separate import from a snapshot',
+    () async {
+      const owner = 'uid-import-snapshot';
+      const snapshotId = 'download-new-releases';
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: snapshotId,
+        userId: owner,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-snapshot-only',
+            'title': 'Snapshot Track',
+            'artist': 'Radio Artist',
+          },
+        ],
+      );
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await controller.loadSavedPlaylists(userId: owner);
+
+      final imported = controller.importSpotifyTracks(
+        playlistName: 'New Releases',
+        tracks: const [
+          SpotifyImportedTrack(
+            spotifyId: 'spotify-separate-import',
+            title: 'Imported Track',
+            artist: 'Import Artist',
+            album: 'Import Album',
+            duration: Duration(minutes: 3),
+          ),
+        ],
+      );
+      expect(imported.playlistId, isNot(snapshotId));
+      expect(
+        controller.playlistById(snapshotId)!.songIds,
+        isNot(contains('spotify-separate-import')),
+      );
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
   test('getUnresolvedImportedSongs returns silent and preview tracks of every user', () async {
     Map<String, Object?> song(
       String id,

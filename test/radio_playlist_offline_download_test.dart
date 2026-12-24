@@ -912,12 +912,6 @@ void main() {
         artist: 'Artist',
       );
 
-      final releaseSettings = Completer<void>();
-      LocalDatabase.debugGetAllSettingsOverride = () async {
-        LocalDatabase.debugGetAllSettingsOverride = null;
-        await releaseSettings.future;
-        return <String, String>{};
-      };
       MusicPlayerController.debugHlsDownloadOverride = ({
         required playlistUrl,
         required target,
@@ -927,9 +921,20 @@ void main() {
       };
 
       final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      // Let controller startup finish so _loadPersistedRetryState cannot
+      // consume the one-shot settings override below.
       await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      final cleanupEntered = Completer<void>();
+      final releaseSettings = Completer<void>();
+      LocalDatabase.debugGetAllSettingsOverride = () async {
+        LocalDatabase.debugGetAllSettingsOverride = null;
+        if (!cleanupEntered.isCompleted) cleanupEntered.complete();
+        await releaseSettings.future;
+        return <String, String>{};
+      };
       final cleanup = controller.runOriginalRefilterV8ForTesting();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await cleanupEntered.future;
       final song = radioSong(
         songId,
         'Gated Track',

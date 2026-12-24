@@ -285,9 +285,11 @@ void main() {
       final loaded = await LocalDatabase.instance
           .getImportedPlaylistsForUser(userId);
       expect(loaded.map((p) => p['id']), isNot(contains(radioId)));
+      // The legacy marker must not be copied to this account's scoped key:
+      // it does not record which account originally deleted the playlist.
       expect(
         await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
-        'true',
+        isNull,
       );
 
       // A deliberate local re-import clears the legacy marker and restores.

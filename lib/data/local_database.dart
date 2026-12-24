@@ -3050,12 +3050,14 @@ class LocalDatabase {
 
       final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
 
-      // 1. Mark is_deleted = 1 across matching records owned by this user or guest donors
+      // 1. Mark is_deleted = 1 across matching records owned by this user or guest donors.
+      // Title matches skip download snapshots so a library import never erases a
+      // separate same-titled snapshot.
       await db.update(
         'imported_playlists',
         {'is_deleted': 1, 'updated_at': DateTime.now().millisecondsSinceEpoch},
         where:
-            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ?)) '
+            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ? AND id NOT LIKE \'download-%\')) '
             'AND (user_id = ? OR user_id IN (\'default_user\', \'1\'))',
         whereArgs: [playlistId, '$cleanId-%', titleKey, titleKey, owner],
       );
@@ -3107,14 +3109,14 @@ class LocalDatabase {
         'imported_playlists',
         columns: ['id'],
         where:
-            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ?)) '
+            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ? AND id NOT LIKE \'download-%\')) '
             'AND (user_id = ? OR user_id IN (\'default_user\', \'1\'))',
         whereArgs: [playlistId, '$cleanId-%', titleKey, titleKey, owner],
       );
       await db.delete(
         'imported_playlists',
         where:
-            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ?)) '
+            '(id = ? OR id LIKE ? OR (? != \'\' AND LOWER(TRIM(title)) = ? AND id NOT LIKE \'download-%\')) '
             'AND (user_id = ? OR user_id IN (\'default_user\', \'1\'))',
         whereArgs: [playlistId, '$cleanId-%', titleKey, titleKey, owner],
       );
@@ -3966,9 +3968,9 @@ class LocalDatabase {
     // A local deletion is authoritative: never bring it back from the cloud.
     if (await getSetting('deleted_playlist_$storedId') == 'true') return false;
     // Legacy builds wrote radio/snapshot delete markers under the unscoped
-    // logical id. Honour that marker after the account-scoped id migration so
-    // an old local delete cannot revive a surviving live cloud copy, and move
-    // it to the scoped key so future checks agree.
+    // logical id without recording which account deleted them. Honour the
+    // shared marker so an old local delete cannot revive a surviving live
+    // cloud copy, but do not copy it to a scoped key for the current account.
     final logicalId = logicalPlaylistId(id);
     if (storedId != logicalId) {
       final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
@@ -3977,7 +3979,6 @@ class LocalDatabase {
           (cleanLogicalId != logicalId &&
               await getSetting('deleted_playlist_$cleanLogicalId') == 'true');
       if (legacyDeleted) {
-        await setSetting('deleted_playlist_$storedId', 'true');
         return false;
       }
     }

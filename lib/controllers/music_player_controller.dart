@@ -1854,9 +1854,11 @@ class MusicPlayerController extends ChangeNotifier {
     if (trimmedName.isEmpty ||
         _playlists.any(
           (playlist) =>
-              playlist.title.toLowerCase() == trimmedName.toLowerCase() ||
-              _normalizeKey(playlist.title) == _normalizeKey(trimmedName) ||
-              isSameArtistPlaylist(playlist.title, trimmedName),
+              !LocalDatabase.isDownloadSnapshotPlaylistId(playlist.id) &&
+              (playlist.title.toLowerCase() == trimmedName.toLowerCase() ||
+                  _normalizeKey(playlist.title) ==
+                      _normalizeKey(trimmedName) ||
+                  isSameArtistPlaylist(playlist.title, trimmedName)),
         )) {
       return false;
     }
@@ -1923,18 +1925,32 @@ class MusicPlayerController extends ChangeNotifier {
     var playlist = targetPlaylistId == null
         ? null
         : playlistById(targetPlaylistId);
-    playlist ??= _playlistByTitle(playlistName);
+    playlist ??= _playlistByTitle(
+      playlistName,
+      excludeDownloadSnapshots: true,
+    );
     playlist ??= _playlists
-        .where((p) => isSameArtistPlaylist(p.title, playlistName))
+        .where(
+          (p) =>
+              !LocalDatabase.isDownloadSnapshotPlaylistId(p.id) &&
+              isSameArtistPlaylist(p.title, playlistName),
+        )
         .firstOrNull;
     if (playlist == null) {
       final created = createPlaylist(playlistName);
       if (created) {
         playlist = _playlists.last;
       } else {
-        playlist = _playlistByTitle(playlistName);
+        playlist = _playlistByTitle(
+          playlistName,
+          excludeDownloadSnapshots: true,
+        );
         playlist ??= _playlists
-            .where((p) => isSameArtistPlaylist(p.title, playlistName))
+            .where(
+              (p) =>
+                  !LocalDatabase.isDownloadSnapshotPlaylistId(p.id) &&
+                  isSameArtistPlaylist(p.title, playlistName),
+            )
             .firstOrNull;
       }
     }
@@ -2153,7 +2169,10 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
-    var playlist = _playlistByTitle(station.title);
+    var playlist = _playlistByTitle(
+      station.title,
+      excludeDownloadSnapshots: true,
+    );
     if (playlist == null) {
       final newId = _newPlaylistId();
       playlist = MusicPlaylist(
@@ -3330,22 +3349,22 @@ class MusicPlayerController extends ChangeNotifier {
     if (index < 0) return false;
     final deletedPlaylist = _playlists.removeAt(index);
     final deletedTitle = deletedPlaylist.title;
+    final isSnapshot = LocalDatabase.isDownloadSnapshotPlaylistId(playlistId);
     _deletedPlaylistIds.add(playlistId);
-    _deletedPlaylistIds.add(_normalizeKey(deletedTitle));
+    if (!isSnapshot) {
+      _deletedPlaylistIds.add(_normalizeKey(deletedTitle));
+    }
 
-    // Also remove any duplicate or same-artist playlist variations from memory
-    _playlists.removeWhere(
-      (p) =>
-          p.id == playlistId ||
-          _normalizeKey(p.title) == _normalizeKey(deletedTitle) ||
-          isSameArtistPlaylist(p.title, deletedTitle),
-    );
-    _exploreRadioPlaylists.removeWhere(
-      (p) =>
-          p.id == playlistId ||
-          _normalizeKey(p.title) == _normalizeKey(deletedTitle) ||
-          isSameArtistPlaylist(p.title, deletedTitle),
-    );
+    // Also remove duplicate or same-artist variations of the same kind from
+    // memory. A download snapshot stays independent of a same-titled import.
+    bool matchesDeleted(MusicPlaylist p) =>
+        p.id == playlistId ||
+        (!isSnapshot &&
+            !LocalDatabase.isDownloadSnapshotPlaylistId(p.id) &&
+            (_normalizeKey(p.title) == _normalizeKey(deletedTitle) ||
+                isSameArtistPlaylist(p.title, deletedTitle)));
+    _playlists.removeWhere(matchesDeleted);
+    _exploreRadioPlaylists.removeWhere(matchesDeleted);
 
     // Remove songs that are no longer part of any playlist from _allSongs
     // so they do NOT appear on the dashboard or library screen.
@@ -3694,10 +3713,17 @@ class MusicPlayerController extends ChangeNotifier {
     }());
   }
 
-  MusicPlaylist? _playlistByTitle(String title) {
+  MusicPlaylist? _playlistByTitle(
+    String title, {
+    bool excludeDownloadSnapshots = false,
+  }) {
     final needle = _normalizeKey(title);
     if (needle.isEmpty) return null;
     for (final playlist in _playlists) {
+      if (excludeDownloadSnapshots &&
+          LocalDatabase.isDownloadSnapshotPlaylistId(playlist.id)) {
+        continue;
+      }
       if (_normalizeKey(playlist.title) == needle) return playlist;
     }
     return null;
@@ -5163,13 +5189,17 @@ class MusicPlayerController extends ChangeNotifier {
           } catch (_) {}
         }
         await tempFile.rename(targetFile.path);
+        final publishedStat = await targetFile.stat();
 
         if (_originalRefilterV8Generation != downloadGeneration) {
           // Cleanup started during the rename: wait it out and drop the file.
           await _waitForOriginalRefilterV8();
-          try {
-            if (await targetFile.exists()) await targetFile.delete();
-          } catch (_) {}
+          await _discardPublishedHlsAudio(
+            song,
+            targetFile,
+            publishedLength: publishedStat.size,
+            publishedModified: publishedStat.modified,
+          );
           return false;
         }
 
@@ -5221,7 +5251,12 @@ class MusicPlayerController extends ChangeNotifier {
           // Cleanup started while the path was being persisted: let it finish,
           // then remove the file and clear the now-stale path in memory/DB.
           await _waitForOriginalRefilterV8();
-          await _discardPublishedHlsAudio(song, targetFile);
+          await _discardPublishedHlsAudio(
+            song,
+            targetFile,
+            publishedLength: publishedStat.size,
+            publishedModified: publishedStat.modified,
+          );
           return false;
         }
         return true;
@@ -5238,11 +5273,33 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Waits until an in-flight HLS publish for [songId] has finished.
+  Future<void> _waitForInFlightHlsPublish(String songId) async {
+    while (true) {
+      final inFlight = _materializingHls[songId];
+      if (inFlight == null) return;
+      await inFlight.future;
+    }
+  }
+
   /// Removes a materialised cache file whose publish raced a v8 cleanup and
   /// clears its path from playback state and SQLite when it still points there.
-  Future<void> _discardPublishedHlsAudio(Song song, File file) async {
+  /// Leaves the file alone if another writer replaced it after publish.
+  Future<void> _discardPublishedHlsAudio(
+    Song song,
+    File file, {
+    required int publishedLength,
+    required DateTime publishedModified,
+  }) async {
     try {
-      if (await file.exists()) await file.delete();
+      if (await file.exists()) {
+        final stat = await file.stat();
+        if (stat.size != publishedLength ||
+            stat.modified != publishedModified) {
+          return;
+        }
+        await file.delete();
+      }
     } catch (_) {}
     _invalidateOfflineLookup(song.id);
     _downloadedSongIds.remove(song.id);
@@ -7530,8 +7587,16 @@ class MusicPlayerController extends ChangeNotifier {
       );
     }
 
-    // 1. Check if a valid local offline file already exists.
-    final cached = await _findCachedAudioFile(song.id);
+    // 1. Check if a valid local offline file already exists. If a persistent
+    // HLS publish is still in flight, wait for its outcome before adopting the
+    // file so a v8 discard cannot delete an already-reported download.
+    var cached = await _findCachedAudioFile(song.id);
+    if (cached != null &&
+        _isPersistentDownloadPath(cached.path) &&
+        _publishingHlsPaths.contains(_normalizeCachePath(cached.path))) {
+      await _waitForInFlightHlsPublish(song.id);
+      cached = await _findCachedAudioFile(song.id);
+    }
     if (cached != null && cached.existsSync()) {
       if (await _isCompleteOfflineFile(song.id, cached)) {
         // If file is only in temporary streaming cache, promote it to persistent offline downloads.
@@ -8517,8 +8582,12 @@ class MusicPlayerController extends ChangeNotifier {
               );
         }
         target = saved;
+        final isSnapshot = LocalDatabase.isDownloadSnapshotPlaylistId(
+          target.id,
+        );
         if (_deletedPlaylistIds.contains(target.id) ||
-            _deletedPlaylistIds.contains(_normalizeKey(target.title)) ||
+            (!isSnapshot &&
+                _deletedPlaylistIds.contains(_normalizeKey(target.title))) ||
             await LocalDatabase.instance.isPlaylistDeleted(
               target.id,
               title: target.title,
@@ -8537,7 +8606,6 @@ class MusicPlayerController extends ChangeNotifier {
       } else {
         final cleanTitle = (title ?? '').trim();
         if (cleanTitle.isEmpty) return;
-        if (_deletedPlaylistIds.contains(_normalizeKey(cleanTitle))) return;
         final existing = _playlistByTitle(cleanTitle);
         if (existing != null) {
           target = existing;
@@ -8552,7 +8620,6 @@ class MusicPlayerController extends ChangeNotifier {
             gradient: _gradientFor(cleanTitle).colors,
           );
           if (_deletedPlaylistIds.contains(target.id) ||
-              _deletedPlaylistIds.contains(_normalizeKey(target.title)) ||
               await LocalDatabase.instance.isPlaylistDeleted(
                 target.id,
                 title: target.title,
