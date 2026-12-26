@@ -8604,24 +8604,7 @@ class MusicPlayerController extends ChangeNotifier {
 
       MusicPlaylist target;
       if (playlist != null) {
-        var saved = playlistById(playlist.id) ?? playlist;
-        if (LocalDatabase.isDynamicRadioPlaylistId(saved.id)) {
-          // The live New Releases station is rebuilt and its old rows are
-          // skipped on load. Save downloaded tracks under a stable library id
-          // so the playlist the listener downloaded restores after restart.
-          final stableId = _downloadPlaylistId(saved.title);
-          saved =
-              playlistById(stableId) ??
-              MusicPlaylist(
-                id: stableId,
-                title: saved.title,
-                subtitle: saved.subtitle,
-                gradient: saved.gradient,
-                songIds: List<String>.of(saved.songIds),
-                imageUrl: saved.imageUrl,
-              );
-        }
-        target = saved;
+        target = playlistById(playlist.id) ?? playlist;
         final isSnapshot = LocalDatabase.isDownloadSnapshotPlaylistId(
           target.id,
         );
@@ -11434,9 +11417,6 @@ class MusicPlayerController extends ChangeNotifier {
 
       final restoredQueue = <Song>[];
       final rawSavedIndex = (decoded['currentIndex'] as num?)?.toInt() ?? 0;
-      var skippedBeforeIndex = 0;
-      var removedStale = false;
-      var queueIndex = 0;
       for (final item in rawQueue) {
         Map<String, dynamic>? map;
         if (item is Map<String, dynamic>) {
@@ -11445,31 +11425,10 @@ class MusicPlayerController extends ChangeNotifier {
           map = Map<String, dynamic>.from(item);
         }
         if (map == null) continue;
-        final song = _songFromPlaybackJson(map);
-        // Restored New Releases queues predate the Tagalog/US English filter;
-        // skip tracks it rejects instead of playing stale OPM/foreign clips.
-        if (song.id.startsWith('radio-newrelease-') &&
-            !RadioDiscoveryService.isAllowedNewReleaseSong(
-              song.title,
-              song.duration.inSeconds,
-              artist: song.artist,
-            )) {
-          removedStale = true;
-          if (queueIndex < rawSavedIndex) skippedBeforeIndex++;
-          queueIndex++;
-          continue;
-        }
-        restoredQueue.add(song);
-        queueIndex++;
-      }
-      if (restoredQueue.isEmpty) {
-        if (removedStale) {
-          await LocalDatabase.instance.saveSetting(_lastPlaybackStateKey, '');
-        }
-        return;
+        restoredQueue.add(_songFromPlaybackJson(map));
       }
 
-      final savedIndex = rawSavedIndex - skippedBeforeIndex;
+      final savedIndex = rawSavedIndex;
       final savedPosMs = (decoded['positionMs'] as num?)?.toInt() ?? 0;
 
       _queue = restoredQueue;

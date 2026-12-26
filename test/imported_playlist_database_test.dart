@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/auth/auth_service.dart';
@@ -129,110 +131,165 @@ void main() {
   });
 
   test(
-    'purgeStaleNewReleaseSongs removes rejected New Releases rows and links only',
+    'removed New Releases live rows, caches and orphan songs are purged',
     () async {
-      const userId = 'user-newrelease-purge';
-      Map<String, dynamic> row(
-        String id,
-        String title,
-        String artist,
-        int durationMs,
-      ) => {
-        'id': id,
-        'title': title,
-        'artist': artist,
-        'duration_ms': durationMs,
-      };
+      const keepUser = 'uid-keep';
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'radio-newrelease-orphan',
+        title: 'Old Drop',
+        artist: 'Old Artist',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'recent-5',
+        title: 'Old Curated',
+        artist: 'Old Artist',
+      );
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'spotify-keep',
+        title: 'Keep Me',
+        artist: 'Keep Artist',
+      );
+      await db.insert('imported_playlists', {
+        'id': 'new-releases',
+        'user_id': 'uid-old',
+        'title': 'New Releases',
+        'is_deleted': 0,
+        'created_at': 1,
+        'updated_at': 1,
+      });
+      await db.insert('imported_playlist_songs', {
+        'playlist_id': 'new-releases',
+        'song_id': 'radio-newrelease-orphan',
+        'position': 0,
+      });
+      await db.insert('imported_playlists', {
+        'id': 'radio-new-releases__u_uid-old',
+        'user_id': 'uid-old',
+        'title': 'New Releases',
+        'is_deleted': 0,
+        'created_at': 1,
+        'updated_at': 1,
+      });
 
       await LocalDatabase.instance.saveImportedPlaylistOffline(
         id: 'download-new-releases',
-        userId: userId,
+        userId: keepUser,
         title: 'New Releases',
         songs: [
-          row(
-            'radio-newrelease-opm',
-            'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Popular Music Mix',
-            'Sunset OPM Hits',
-            3299000,
-          ),
-          row('radio-newrelease-zulu', 'Elinye Ithuba', 'Khuzani', 310000),
-          row(
-            'radio-newrelease-id',
-            'Sebby Sambom Tolak Tuduhan Penyebar Hoaks',
-            'Sebby Sambom',
-            240000,
-          ),
-          row('radio-newrelease-med', 'Full Moon Meditation', 'Zen', 600000),
-          row('radio-newrelease-zero', 'Bagong Awit', 'Artist Z', 0),
-          row('radio-newrelease-keep', 'Bagong Kanta', 'Artist A', 240000),
-          row(
-            'recent-1',
-            'Makasarili Malambing',
-            'Kristina Dawn, Hev Abi',
-            224000,
-          ),
+          {
+            'id': 'radio-newrelease-keep',
+            'title': 'Keep Drop',
+            'artist': 'Keep Artist',
+            'duration_ms': 200000,
+          },
+          {
+            'id': 'recent-1',
+            'title': 'Keep Curated',
+            'artist': 'Keep Artist',
+            'duration_ms': 200000,
+          },
         ],
       );
-      // A non-radio song row must never be touched even if its title matches.
-      await LocalDatabase.instance.ensureImportedSong(
-        id: 'spotify-keep-opm',
-        title: 'OPM Hits 2026',
-        artist: 'User Playlist',
-        durationMs: 3299000,
+      await LocalDatabase.instance.saveSetting(
+        'cached_new_release_radio_v8',
+        '{}',
       );
-
-      final removed = await LocalDatabase.instance
-          .purgeStaleNewReleaseSongs();
-      expect(removed.toSet(), {
-        'radio-newrelease-opm',
-        'radio-newrelease-zulu',
-        'radio-newrelease-id',
-        'radio-newrelease-med',
-        'radio-newrelease-zero',
-      });
-
-      final staleIds = {
-        'radio-newrelease-opm',
-        'radio-newrelease-zulu',
-        'radio-newrelease-id',
-        'radio-newrelease-med',
-        'radio-newrelease-zero',
-      };
-      final songIds = (await db.query('imported_songs', columns: ['id']))
-          .map((r) => r['id'] as String)
-          .toSet();
-      expect(songIds.intersection(staleIds), isEmpty);
-      expect(
-        songIds,
-        containsAll({
-          'radio-newrelease-keep',
-          'recent-1',
-          'spotify-keep-opm',
+      await LocalDatabase.instance.saveSetting(
+        'cached_new_release_radio_v4',
+        '{}',
+      );
+      await LocalDatabase.instance.saveSetting(
+        'cached_recent_stations',
+        jsonEncode([
+          {'id': 'new-releases', 'title': 'New Releases'},
+          {'id': 'artist-keep', 'title': 'Keep Station'},
+        ]),
+      );
+      await LocalDatabase.instance.saveSetting(
+        'last_playback_state_v1',
+        jsonEncode({
+          'currentIndex': 1,
+          'positionMs': 0,
+          'queue': [
+            {'id': 'radio-newrelease-orphan', 'title': 'Old Drop'},
+            {'id': 'spotify-keep', 'title': 'Keep Me'},
+            {'id': 'recent-5', 'title': 'Old Curated'},
+          ],
         }),
       );
-      final linkIds = (await db.query(
+
+      await LocalDatabase.instance.purgeRemovedNewReleaseDataForTesting();
+
+      final playlistIds = (await db.query(
+        'imported_playlists',
+        columns: ['id'],
+      )).map((r) => r['id'] as String).toSet();
+      expect(playlistIds, {'download-new-releases__u_$keepUser'});
+
+      final songIds = (await db.query(
+        'imported_songs',
+        columns: ['id'],
+      )).map((r) => r['id'] as String).toSet();
+      expect(
+        songIds,
+        containsAll({'spotify-keep', 'radio-newrelease-keep', 'recent-1'}),
+      );
+      expect(songIds, isNot(contains('radio-newrelease-orphan')));
+      expect(songIds, isNot(contains('recent-5')));
+
+      final linkRows = await db.query(
         'imported_playlist_songs',
-        columns: ['song_id'],
-      )).map((r) => r['song_id'] as String).toSet();
-      expect(linkIds.intersection(staleIds), isEmpty);
-      expect(linkIds, containsAll({'radio-newrelease-keep', 'recent-1'}));
-
-      final saved = await LocalDatabase.instance.getImportedPlaylistsForUser(
-        userId,
+        columns: ['playlist_id', 'song_id'],
       );
-      final newReleases = saved.firstWhere(
-        (p) =>
-            LocalDatabase.logicalPlaylistId(p['id'] as String) ==
-            'download-new-releases',
+      expect(
+        linkRows.map((r) => r['playlist_id']).toSet(),
+        {'download-new-releases__u_$keepUser'},
       );
-      final savedIds = (newReleases['songs'] as List<dynamic>)
-          .cast<Map<String, dynamic>>()
-          .map((s) => s['id'])
-          .toSet();
-      expect(savedIds, {'radio-newrelease-keep', 'recent-1'});
+      expect(
+        linkRows.map((r) => r['song_id']).toSet(),
+        {'radio-newrelease-keep', 'recent-1'},
+      );
 
-      // Idempotent on the next startup once nothing stale remains.
-      expect(await LocalDatabase.instance.purgeStaleNewReleaseSongs(), isEmpty);
+      expect(
+        await LocalDatabase.instance.getSetting('cached_new_release_radio_v8'),
+        isNull,
+      );
+      expect(
+        await LocalDatabase.instance.getSetting('cached_new_release_radio_v4'),
+        isNull,
+      );
+      final recent =
+          jsonDecode(
+                (await LocalDatabase.instance.getSetting(
+                  'cached_recent_stations',
+                ))!,
+              )
+              as List;
+      expect(recent.map((e) => (e as Map)['id']), ['artist-keep']);
+
+      final savedState =
+          jsonDecode(
+                (await LocalDatabase.instance.getSetting(
+                  'last_playback_state_v1',
+                ))!,
+              )
+              as Map<String, dynamic>;
+      expect(
+        (savedState['queue'] as List).map((e) => (e as Map)['id']),
+        ['spotify-keep'],
+      );
+      expect(savedState['currentIndex'], 0);
+
+      await LocalDatabase.instance.purgeRemovedNewReleaseDataForTesting();
+      expect(
+        await db.query(
+          'imported_playlists',
+          columns: ['id'],
+          where: 'id = ?',
+          whereArgs: ['download-new-releases__u_$keepUser'],
+        ),
+        hasLength(1),
+      );
     },
   );
 
@@ -302,41 +359,6 @@ void main() {
             'Deliberate re-import must clear the owner-specific tombstone, '
             'not only the hard-coded default_user/3/5/6 keys',
       );
-    },
-  );
-
-  test(
-    'dynamic New Releases playlist rows are skipped instead of shadowing the live station',
-    () async {
-      const userId = '2';
-      const staleSongs = [
-        {
-          'id': 'radio-newrelease-junk',
-          'title': 'Ubuhlungu Esidlule Kubo',
-          'artist': 'AMATYCOOLER',
-          'duration_ms': 180000,
-        },
-      ];
-
-      await LocalDatabase.instance.saveImportedPlaylistOffline(
-        id: 'radio-new-releases',
-        userId: userId,
-        title: 'New Releases',
-        songs: staleSongs,
-      );
-      await LocalDatabase.instance.saveImportedPlaylistOffline(
-        id: 'radio-hev-abi',
-        userId: userId,
-        title: 'Hev Abi Radio',
-        songs: staleSongs,
-      );
-
-      final playlists = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(userId);
-      final ids = playlists.map((p) => p['id']).toSet();
-
-      expect(ids, isNot(contains('radio-new-releases')));
-      expect(ids, contains('radio-hev-abi'));
     },
   );
 
@@ -439,64 +461,6 @@ void main() {
         (restored['songs'] as List).map((s) => s['id']).toSet(),
         {songId},
       );
-    },
-  );
-
-  test(
-    'legacy New Releases live-ID row migrates to an owner-scoped download snapshot',
-    () async {
-      const owner = 'uid-newrel';
-      const oldSongId = 'radio-newrel-old';
-      const existingSongId = 'radio-newrel-existing';
-      await db.insert('imported_playlists', {
-        'id': 'radio-new-releases__u_$owner',
-        'user_id': owner,
-        'title': 'New Releases',
-        'is_deleted': 0,
-        'created_at': 1,
-        'updated_at': 1,
-      });
-      await LocalDatabase.instance.ensureImportedSong(
-        id: oldSongId,
-        title: 'Old New Release',
-        artist: 'Artist',
-      );
-      await LocalDatabase.instance.ensureImportedSong(
-        id: existingSongId,
-        title: 'Current New Release',
-        artist: 'Artist',
-      );
-      await db.insert('imported_playlist_songs', {
-        'playlist_id': 'radio-new-releases__u_$owner',
-        'song_id': oldSongId,
-        'position': 0,
-      });
-      await LocalDatabase.instance.saveImportedPlaylistOffline(
-        id: 'download-new-releases',
-        userId: owner,
-        title: 'New Releases',
-        songs: [
-          {'id': existingSongId, 'title': 'Current New Release', 'artist': 'Artist'},
-        ],
-      );
-
-      await LocalDatabase.instance.migrateRadioPlaylistIdsForTesting();
-
-      final playlists = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(owner);
-      final snapshot = playlists.singleWhere(
-        (p) => p['id'] == 'download-new-releases',
-      );
-      expect(
-        (snapshot['songs'] as List).map((s) => s['id']).toList(),
-        [existingSongId, oldSongId],
-      );
-      final oldRows = await db.query(
-        'imported_playlists',
-        where: 'id = ?',
-        whereArgs: ['radio-new-releases__u_$owner'],
-      );
-      expect(oldRows, isEmpty);
     },
   );
 
