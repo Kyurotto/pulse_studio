@@ -2847,40 +2847,44 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
               '${allPlaylists.length} ${allPlaylists.length == 1 ? 'playlist' : 'playlists'}',
           actions: [
             if (isMobile)
-              ElevatedButton.icon(
+              Tooltip(
+                message: 'Import Spotify link',
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.cardSurfaceOf(context),
+                    foregroundColor: AppTheme.textPrimaryOf(context),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: AppTheme.borderOf(context)),
+                    ),
+                  ),
+                  onPressed: _importFromSpotify,
+                  child: const Icon(Icons.download_rounded, size: 16),
+                ),
+              ),
+            Tooltip(
+              message: 'Create playlist',
+              child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.cardSurfaceOf(context),
-                  foregroundColor: AppTheme.textPrimaryOf(context),
+                  backgroundColor: AppTheme.primaryOf(context),
+                  foregroundColor: AppTheme.isDark(context)
+                      ? Colors.black
+                      : Colors.white,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                    horizontal: 16,
                     vertical: 12,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: AppTheme.borderOf(context)),
                   ),
                 ),
-                onPressed: _importFromSpotify,
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Import Spotify link'),
+                onPressed: _showCreatePlaylistDialog,
+                child: const Icon(Icons.add_rounded, size: 16),
               ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryOf(context),
-                foregroundColor: AppTheme.isDark(context)
-                    ? Colors.black
-                    : Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: _showCreatePlaylistDialog,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Create playlist'),
             ),
           ],
         ),
