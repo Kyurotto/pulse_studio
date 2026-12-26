@@ -291,7 +291,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       final category = await LocalDatabase.instance.getSetting(
         'dashboard_category',
       );
-      if (mounted && category != null && category.isNotEmpty) {
+      if (mounted &&
+          category != null &&
+          _dashboardCategories.contains(category)) {
         setState(() => _selectedCategory = category);
       }
     } catch (_) {}
@@ -1677,12 +1679,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     return null;
   }
 
-  static const List<String> _dashboardCategories = [
-    'All',
-    'Music',
-    'Podcasts',
-    'Audiobooks',
-  ];
+  static const List<String> _dashboardCategories = ['All', 'Music'];
 
   String? _loadingArtist;
 
@@ -1704,9 +1701,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   }
 
   List<Widget> _buildCategoryContent(bool isMobile) {
-    if (_selectedCategory == 'Podcasts' || _selectedCategory == 'Audiobooks') {
-      return [_buildCategoryEmptyState(_selectedCategory)];
-    }
     return [
       if (!_isGuestMode && _recentStations.isNotEmpty) ...[
         _buildRecentsSection(isMobile),
@@ -2180,55 +2174,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       return;
     }
     _controller.playSongList(songs, startIndex: 0);
-  }
-
-  Widget _buildCategoryEmptyState(String category) {
-    final isPodcast = category == 'Podcasts';
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: BoxDecoration(
-        color: AppTheme.cardSurfaceOf(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.borderOf(context)),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            isPodcast ? Icons.podcasts_rounded : Icons.auto_stories_rounded,
-            size: 44,
-            color: AppTheme.textMutedOf(context),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            '$category are coming soon',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimaryOf(context),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            isPodcast
-                ? 'Podcast data sources are not supported yet. Music radio and mixes are still available.'
-                : 'Audiobook data sources are not supported yet. Music radio and mixes are still available.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: AppTheme.textMutedOf(context),
-            ),
-          ),
-          const SizedBox(height: 18),
-          FilledButton.tonal(
-            onPressed: () => _selectCategory('Music'),
-            child: const Text('Browse music'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Library tracks plus the generated station's catalog tracks.

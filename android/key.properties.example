@@ -1,0 +1,6 @@
+# Copy to android/key.properties (git-ignored) and fill in real values.
+# storeFile is resolved relative to android/app/.
+storePassword=change-me
+keyPassword=change-me
+keyAlias=upload
+storeFile=../keystore/upload-keystore.jks

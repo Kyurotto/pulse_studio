@@ -63,6 +63,16 @@ describe('imported_playlists ownership', () => {
     await assertFails(getDoc(ref));
   });
 
+  it('two clients on the same uid see each other\'s writes', async () => {
+    const phone = testEnv.authenticatedContext('alice').firestore();
+    const desktop = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(collection(phone, 'users/alice/imported_playlists'), 'p2');
+    await assertSucceeds(
+      setDoc(ref, { id: 'p2', title: 'From Phone', is_deleted: false }),
+    );
+    await assertSucceeds(getDoc(doc(desktop, 'users/alice/imported_playlists', 'p2')));
+  });
+
   it('owner can write their user_activity doc', async () => {
     const alice = testEnv.authenticatedContext('alice').firestore();
     const ref = doc(alice, 'user_activity/alice');

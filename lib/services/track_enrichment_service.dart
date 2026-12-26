@@ -117,13 +117,18 @@ class TrackEnrichmentService {
   Future<List<YouTubeSearchHit>> searchYouTubeSongs(
     String query, {
     int limit = 12,
+    String? region,
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty || limit <= 0) return const [];
 
     final hits = <YouTubeSearchHit>[];
     final seen = <String>{};
-    for (final c in await _ytMusicSearch(trimmed, songsOnly: true)) {
+    for (final c in await _ytMusicSearch(
+      trimmed,
+      songsOnly: true,
+      region: region,
+    )) {
       if (hits.length >= limit) break;
       final title = c.title.trim();
       final videoId = c.videoId.trim();
@@ -1546,6 +1551,7 @@ class TrackEnrichmentService {
   Future<List<_YouTubeCandidate>> _ytMusicSearch(
     String query, {
     bool songsOnly = false,
+    String? region,
   }) async {
     final uri = Uri.https('music.youtube.com', '/youtubei/v1/search', {
       'key': _ytKey,
@@ -1557,7 +1563,7 @@ class TrackEnrichmentService {
           'clientName': 'WEB_REMIX',
           'clientVersion': '1.20250101.01.00',
           'hl': 'en',
-          'gl': songsOnly ? 'PH' : 'US',
+          'gl': region ?? (songsOnly ? 'PH' : 'US'),
         },
       },
       'query': query,

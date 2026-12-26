@@ -179,6 +179,126 @@ void main() {
   );
 
   test(
+    'startup purges stale New Releases rows and filters restored queue',
+    () async {
+      final userId = AuthService.instance.currentUserId.isEmpty
+          ? 'default_user'
+          : AuthService.instance.currentUserId;
+      Map<String, dynamic> row(
+        String id,
+        String title,
+        String artist,
+        int durationMs,
+      ) => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'duration_ms': durationMs,
+      };
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'download-new-releases',
+        userId: userId,
+        title: 'New Releases',
+        songs: [
+          row(
+            'radio-newrelease-opm',
+            'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Popular Music Mix',
+            'Sunset OPM Hits',
+            3299000,
+          ),
+          row('radio-newrelease-zulu', 'Elinye Ithuba', 'Khuzani', 310000),
+          row('radio-newrelease-keep', 'Bagong Kanta', 'Artist A', 240000),
+          row(
+            'recent-1',
+            'Makasarili Malambing',
+            'Kristina Dawn, Hev Abi',
+            224000,
+          ),
+        ],
+      );
+      Map<String, dynamic> queueItem(
+        String id,
+        String title,
+        String artist,
+        int durationMs,
+      ) => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'durationMs': durationMs,
+        'genre': '',
+        'audioUrl': '',
+      };
+      await LocalDatabase.instance.saveSetting(
+        'last_playback_state_v1',
+        jsonEncode({
+          'currentIndex': 1,
+          'positionMs': 0,
+          'queue': [
+            queueItem(
+              'radio-newrelease-opm',
+              'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Popular Music Mix',
+              'Sunset OPM Hits',
+              3299000,
+            ),
+            queueItem(
+              'radio-newrelease-keep',
+              'Bagong Kanta',
+              'Artist A',
+              240000,
+            ),
+            queueItem(
+              'radio-newrelease-zulu',
+              'Elinye Ithuba',
+              'Khuzani',
+              310000,
+            ),
+            queueItem(
+              'recent-1',
+              'Makasarili Malambing',
+              'Kristina Dawn, Hev Abi',
+              224000,
+            ),
+          ],
+        }),
+      );
+
+      final controller = MusicPlayerController();
+      await controller.loadSavedPlaylists(userId: userId);
+      await controller.restorePlaybackStateForTesting();
+
+      expect(controller.songById('radio-newrelease-opm'), isNull);
+      expect(controller.songById('radio-newrelease-zulu'), isNull);
+      expect(controller.songById('radio-newrelease-keep'), isNotNull);
+      expect(
+        controller.playlistById('download-new-releases')?.songIds,
+        ['radio-newrelease-keep', 'recent-1'],
+      );
+      expect(
+        controller.queue.map((s) => s.id).toSet(),
+        {'radio-newrelease-keep', 'recent-1'},
+      );
+      expect(controller.currentSong?.id, 'radio-newrelease-keep');
+
+      final saved =
+          jsonDecode(
+                (await LocalDatabase.instance.getSetting(
+                  'last_playback_state_v1',
+                ))!,
+              )
+              as Map<String, dynamic>;
+      expect(
+        (saved['queue'] as List).map((s) => (s as Map)['id']).toSet(),
+        {'radio-newrelease-keep', 'recent-1'},
+      );
+      expect(saved['currentIndex'], 0);
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
     'downloaded New Releases playlist restores under a stable library id',
     () async {
       final downloaded = radioSong(

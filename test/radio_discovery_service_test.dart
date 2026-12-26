@@ -104,11 +104,17 @@ Map<String, dynamic> _ytMusicItem(
   };
 }
 
-http.Client _newReleaseYouTubeClient(List<String> queries) {
+http.Client _newReleaseYouTubeClient(
+  List<String> queries, [
+  List<String>? regions,
+]) {
   return MockClient((request) async {
     if (request.url.host == 'music.youtube.com') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       queries.add(body['query']?.toString() ?? '');
+      final client = (body['context'] as Map<String, dynamic>?)?['client']
+          as Map<String, dynamic>?;
+      if (regions != null) regions.add(client?['gl']?.toString() ?? '');
       final payload = jsonEncode({
         'contents': {
           'tabbedSearchResultsRenderer': {
@@ -265,10 +271,11 @@ void main() {
 
     test('fetches new releases from YouTube and caches the station', () async {
       final queries = <String>[];
+      final regions = <String>[];
       final service = RadioDiscoveryService(
         client: _offlineClient(),
         enrichmentService: TrackEnrichmentService(
-          client: _newReleaseYouTubeClient(queries),
+          client: _newReleaseYouTubeClient(queries, regions),
         ),
       );
 
@@ -287,8 +294,10 @@ void main() {
       expect(first.imageUrl, contains('vid1'));
 
       expect(queries, hasLength(2));
-      expect(queries.first, contains('OPM new songs'));
-      expect(queries.last, contains('new English songs'));
+      expect(queries.first, contains('Tagalog new songs'));
+      expect(queries.last, contains('US English songs'));
+      expect(regions, ['PH', 'US']);
+      expect(queries.any((q) => q.contains('OPM')), isFalse);
 
       final again = await service.fetchNewReleaseStation();
       expect(identical(again, station), isTrue);
@@ -531,6 +540,48 @@ void main() {
                                         'Munimuni',
                                         '6:26',
                                       ),
+                                      _ytMusicItem(
+                                        'block6',
+                                        'Amanxeba',
+                                        "Sami'Kay",
+                                        '3:05',
+                                      ),
+                                      _ytMusicItem(
+                                        'block7',
+                                        'Not Guilty',
+                                        'Dhanda Nyoliwala',
+                                        '3:20',
+                                      ),
+                                      _ytMusicItem(
+                                        'block8',
+                                        'Sahiba',
+                                        'Aditya Rikhari',
+                                        '3:15',
+                                      ),
+                                      _ytMusicItem(
+                                        'block9',
+                                        'SILENT LOVE',
+                                        'NAMR GILL',
+                                        '3:25',
+                                      ),
+                                      _ytMusicItem(
+                                        'block10',
+                                        'LAAVAN',
+                                        'Jasmine Sandlas',
+                                        '3:10',
+                                      ),
+                                      _ytMusicItem(
+                                        'block11',
+                                        'Raga of Revenge (From "DC")',
+                                        'Anirudh Ravichander',
+                                        '3:35',
+                                      ),
+                                      _ytMusicItem(
+                                        'block12',
+                                        'like JENNIE',
+                                        'JENNIE',
+                                        '3:00',
+                                      ),
                                     ],
                                   },
                                 },
@@ -559,6 +610,104 @@ void main() {
         expect(
           station.songs.map((s) => s.title).toList(),
           ['What If I Call', 'Mundo', 'Bawat Piyesa'],
+        );
+      },
+    );
+
+    test(
+      'drops OPM compilations and more foreign languages, keeping US English and Tagalog',
+      () async {
+        final client = MockClient((request) async {
+          if (request.url.host == 'music.youtube.com') {
+            return http.Response(
+              jsonEncode({
+                'contents': {
+                  'tabbedSearchResultsRenderer': {
+                    'tabs': [
+                      {
+                        'tabRenderer': {
+                          'content': {
+                            'sectionListRenderer': {
+                              'contents': [
+                                {
+                                  'musicShelfRenderer': {
+                                    'contents': [
+                                      _ytMusicItem(
+                                        'keep-en',
+                                        'Fresh US Single',
+                                        'US Artist',
+                                        '3:40',
+                                      ),
+                                      _ytMusicItem(
+                                        'keep-tl',
+                                        'Bagong Kanta',
+                                        'Artist A',
+                                        '4:56',
+                                      ),
+                                      _ytMusicItem(
+                                        'opm',
+                                        'OPM Bagong Kanta 2026',
+                                        'OPM Station',
+                                        '4:10',
+                                      ),
+                                      _ytMusicItem(
+                                        'es',
+                                        'Te Quiero Mucho',
+                                        'Artista',
+                                        '3:30',
+                                      ),
+                                      _ytMusicItem(
+                                        'fr',
+                                        'Pourquoi Tu Pars',
+                                        'Artiste',
+                                        '3:45',
+                                      ),
+                                      _ytMusicItem(
+                                        'ko',
+                                        'Saranghae',
+                                        'Idol',
+                                        '3:20',
+                                      ),
+                                      _ytMusicItem(
+                                        'el',
+                                        'Αγάπη Μου',
+                                        'Greek Artist',
+                                        '3:15',
+                                      ),
+                                      _ytMusicItem(
+                                        'vi',
+                                        'Đừng Yêu',
+                                        'Viet Artist',
+                                        '4:05',
+                                      ),
+                                    ],
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 200);
+        });
+
+        final service = RadioDiscoveryService(
+          client: _offlineClient(),
+          enrichmentService: TrackEnrichmentService(client: client),
+        );
+        final station = await service.fetchNewReleaseStation();
+
+        expect(
+          station.songs.map((s) => s.title).toList(),
+          ['Fresh US Single', 'Bagong Kanta'],
         );
       },
     );
@@ -653,6 +802,106 @@ void main() {
       expect(mainSearchCalls, 0);
       expect(station.songs.map((s) => s.id), contains('recent-1'));
       expect(station.songs.any((s) => s.title.contains('Judge')), isFalse);
+    });
+  });
+
+  group('new release persisted-row predicate', () {
+    test('rejects stale OPM, foreign, long-form and zero-duration uploads', () {
+      const rejected = [
+        (
+          'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Popular Music Mix | Featured on Spotify & YouTube',
+          'Sunset OPM Hits',
+          3299,
+        ),
+        (
+          'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Best Music Mix | Featured on Spotify & YouTube',
+          'Serenata',
+          5686,
+        ),
+        (
+          'OPM Viral Hits 2026 🔥 Must-Hear Filipino Songs | Trending OPM Music Mix 🎧',
+          'OPM Viral Sounds',
+          3618,
+        ),
+        ('Elinye Ithuba', 'Khuzani', 310),
+        ('Ubuhlungu Esidlule Kubo', 'AMATYCOOLER', 290),
+        ('Petronella', 'Bongo Maffin', 260),
+        ('Sebby Sambom Tolak Tuduhan Penyebar Hoaks', 'Sebby Sambom', 240),
+        ('Full Moon Meditation', 'Zen', 600),
+        ('5 Books You Need to Read', 'Reads', 480),
+        ('ICC Judge Corner', 'Law Talk', 750),
+        ('New Songs of the Week', 'Channel', 190),
+        ('Bagong Awit', 'Artist Z', 0),
+        ('Amanxeba', "Sami'Kay", 180),
+        ('Not Guilty', 'Dhanda Nyoliwala', 200),
+        ('Stofi Stofoza', 'PLG Chanty', 210),
+        ('Sahiba', 'Aditya Rikhari', 195),
+        ('SILENT LOVE', 'NAMR GILL', 205),
+        ('LAAVAN', 'Jasmine Sandlas', 190),
+        ('Raga of Revenge (From "DC")', 'Anirudh Ravichander', 215),
+        ('like JENNIE', 'JENNIE', 180),
+        ('Новая песня', 'Исполнитель', 200),
+        ('Botshelo Ke Eng', 'Trechyson Molly vx', 194),
+        ('Despacito', 'Luis Fonsi', 229),
+        ('Love Like This', 'DILJIT DOSANJH', 171),
+      ];
+      for (final (title, artist, seconds) in rejected) {
+        expect(
+          RadioDiscoveryService.isAllowedNewReleaseSong(
+            title,
+            seconds,
+            artist: artist,
+          ),
+          isFalse,
+          reason: 'should reject "$title" by $artist',
+        );
+      }
+    });
+
+    test('keeps Tagalog, US English and curated recent songs', () {
+      const allowed = [
+        ('Bagong Kanta', 'Artist A', 240),
+        ('What If I Call', 'Alex Crichton', 250),
+        ('Makasarili Malambing', 'Kristina Dawn, Hev Abi', 224),
+        ('Uhaw (Tayong Lahat)', 'Dilaw', 241),
+        ('Bawat Piyesa', 'Munimuni', 386),
+        ('Fresh Track', 'Artist B', 190),
+        ('14', 'Silent Sanctuary', 240),
+        ('Iniwan Si Kabet', 'Ricky Mendoza', 210),
+        ('Pag-Ibig ay Kanibalismo II', 'fitterkarma', 200),
+        ('City Girl', 'Shanti Dope', 190),
+        ('Brazilian Cha Cha (Budots)', 'DJ Sandy', 180),
+        ('Muli', 'Ace Banzuelo', 230),
+        ('Pahintulot', 'shirebound', 220),
+        ('Leaves', 'Ben&Ben', 250),
+        ('Larawan (feat. Flow G)', 'Jroa', 210),
+        ('Bairan', 'Banjaare', 200),
+        ('Wish You Were Here', 'Neck Deep', 220),
+        ("Don't Forget Where You Came From", 'Imagine Dragons', 230),
+        ('Panaginip', 'Eliza Maturan', 232),
+        ('Kalaay', 'Otab Inalab', 322),
+        ('PUTO BEMBANG (feat. Uncle Dags)', 'Toni Fowler', 234),
+        ('Bakit Siya', 'Queen Manica Money', 220),
+        ('Palaisipan', 'Loonie', 241),
+        ("Sana'Y Di Nalang", 'Bandang Lapis', 339),
+        ('Isa lang', 'Arthur Nery', 207),
+        ('Black Beatles (feat. Gucci Mane)', 'Rae Sremmurd', 292),
+        ('Legendary Lovers', 'Katy Perry', 224),
+        ('One Of The Girls', 'The Weeknd', 245),
+        ('we fell in love in october', 'girl in red', 184),
+        ('Daylight', 'Maroon 5', 225),
+      ];
+      for (final (title, artist, seconds) in allowed) {
+        expect(
+          RadioDiscoveryService.isAllowedNewReleaseSong(
+            title,
+            seconds,
+            artist: artist,
+          ),
+          isTrue,
+          reason: 'should keep "$title" by $artist',
+        );
+      }
     });
   });
 

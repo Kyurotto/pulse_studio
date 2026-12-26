@@ -37,6 +37,13 @@
             {
               "client_id": "884136192911-v78nm4050vv62cduuu9n92mc4dboggj1.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "884136192911-vi9mkg8gnrf6qu8al3riqcv41ppen0l5.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.music"
+              }
             }
           ]
         }

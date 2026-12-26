@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
+import '../models/cloud_sync_outcome.dart';
 import '../services/spotify_import_service.dart';
 import '../theme/app_theme.dart';
 import 'song_artwork_widget.dart';
@@ -124,11 +125,7 @@ class _SpotifyImportDialogState extends State<SpotifyImportDialog> {
       if (!mounted) return;
       final cloud = outcome.cloudOutcome;
       final messenger = ScaffoldMessenger.maybeOf(context);
-      final cloudMessage = cloud?.isLocalOnly == true
-          ? 'Saved on this device only. Sign in with a cloud account to sync.'
-          : cloud?.needsRetry == true
-          ? 'Imported on this device. Cloud sync pending — retrying when online.'
-          : null;
+      final cloudMessage = cloudSyncNoticeText(cloud);
       Navigator.of(context).pop(outcome.playlistId);
       if (cloudMessage != null) {
         messenger?.showSnackBar(SnackBar(content: Text(cloudMessage)));
