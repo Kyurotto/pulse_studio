@@ -154,6 +154,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   final ScrollController _pageScrollController = ScrollController();
   List<RadioStation> _dynamicPopularRadios = [];
   bool _isLoadingDynamicRadios = false;
+  String _lastLibraryTitlesKey = '';
 
   // Radio dashboard state.
   String _selectedCategory = 'All';
@@ -195,6 +196,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _lastQuery = _controller.searchQuery;
     _lastSongCount = _controller.allSongs.length;
     _lastPlaylistCount = _controller.libraryPlaylists.length;
+    _lastLibraryTitlesKey = _libraryTitlesKey;
     _lastRepeatMode = _controller.repeatMode;
     _lastShuffle = _controller.isShuffle;
     _lastIsMuted = _controller.isMuted;
@@ -451,6 +453,28 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     );
   }
 
+  Future<void> _toggleRadioLibrary(RadioStation station) async {
+    final existing = _controller.libraryPlaylistForTitle(station.title);
+    if (existing == null) {
+      _fastImportRadio(station);
+      return;
+    }
+    final removed = await _controller.deletePlaylist(existing.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Removed "${station.title}" from your Library.'),
+        action: removed
+            ? SnackBarAction(
+                label: 'Undo',
+                onPressed: () => _fastImportRadio(station),
+              )
+            : null,
+      ),
+    );
+  }
+
   /// Loads more library playlists as the page nears the bottom instead of
   /// building every card/row at once.
   void _onPageScroll() {
@@ -465,6 +489,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       _libraryVisibleCount += 40;
     });
   }
+
+  String get _libraryTitlesKey =>
+      _controller.libraryPlaylists.map((p) => p.title).join('\u0000');
 
   void _onStateChange() {
     if (!mounted) return;
@@ -489,6 +516,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     final query = _controller.searchQuery;
     final songCount = _controller.allSongs.length;
     final playlistCount = _controller.libraryPlaylists.length;
+    final libraryTitlesKey = _libraryTitlesKey;
     final repeatMode = _controller.repeatMode;
     final shuffle = _controller.isShuffle;
     final isMuted = _controller.isMuted;
@@ -533,6 +561,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         query != _lastQuery ||
         songCount != _lastSongCount ||
         playlistCount != _lastPlaylistCount ||
+        libraryTitlesKey != _lastLibraryTitlesKey ||
         repeatMode != _lastRepeatMode ||
         shuffle != _lastShuffle ||
         isMuted != _lastIsMuted) {
@@ -544,6 +573,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       _lastQuery = query;
       _lastSongCount = songCount;
       _lastPlaylistCount = playlistCount;
+      _lastLibraryTitlesKey = libraryTitlesKey;
       _lastRepeatMode = repeatMode;
       _lastShuffle = shuffle;
       _lastIsMuted = isMuted;
@@ -2096,8 +2126,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                   station: station,
                   onTap: () => _openStation(station),
                   onPlay: () => _playStation(station),
-                  onFastImport: () => _fastImportRadio(station),
+                  onFastImport: () => _toggleRadioLibrary(station),
                   onMore: () => _showStationActions(station),
+                  isAdded: _controller.isRadioStationInLibrary(station.title),
                 );
               },
             ),
@@ -2492,7 +2523,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     _controller.playSongList(station.songs, startIndex: 0);
                   }
                 },
-                onFastImport: () => _fastImportRadio(station),
+                onFastImport: () => _toggleRadioLibrary(station),
+                isAdded: _controller.isRadioStationInLibrary(station.title),
               );
             },
           ),
@@ -2585,7 +2617,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     _controller.playSongList(station.songs, startIndex: 0);
                   }
                 },
-                onFastImport: () => _fastImportRadio(station),
+                onFastImport: () => _toggleRadioLibrary(station),
+                isAdded: _controller.isRadioStationInLibrary(station.title),
               );
             },
           ),
@@ -2678,7 +2711,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                     _controller.playSongList(station.songs, startIndex: 0);
                   }
                 },
-                onFastImport: () => _fastImportRadio(station),
+                onFastImport: () => _toggleRadioLibrary(station),
+                isAdded: _controller.isRadioStationInLibrary(station.title),
               );
             },
           ),
@@ -3126,6 +3160,7 @@ class _PopularRadioCard extends StatefulWidget {
   final VoidCallback onTap;
   final VoidCallback onPlay;
   final VoidCallback? onFastImport;
+  final bool isAdded;
 
   /// Overflow menu action (bottom sheet on touch, menu on desktop).
   final VoidCallback? onMore;
@@ -3134,6 +3169,7 @@ class _PopularRadioCard extends StatefulWidget {
     required this.station,
     required this.onTap,
     required this.onPlay,
+    required this.isAdded,
     this.onFastImport,
     this.onMore,
   });
@@ -3220,19 +3256,22 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
     final initialLetter = station.artistName.isNotEmpty
         ? station.artistName.substring(0, 1).toUpperCase()
         : 'R';
+    final libraryLabel = widget.isAdded
+        ? 'Remove from your library'
+        : 'Add to your library';
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: SizedBox(
-          width: 176,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top Colored Pastel Card Container matching Spotify Screenshot
-              Container(
+      child: SizedBox(
+        width: 176,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Top Colored Pastel Card Container matching Spotify Screenshot
+            GestureDetector(
+              onTap: widget.onTap,
+              child: Container(
                 height: 180,
                 width: 176,
                 decoration: BoxDecoration(
@@ -3370,46 +3409,10 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
                       ),
                     ),
 
-                    // Floating Fast Import Button on Hover (bottom left of colored card)
-                    if (_isHovered && widget.onFastImport != null)
-                      Positioned(
-                        left: 10,
-                        bottom: 10,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: widget.onFastImport,
-                            borderRadius: BorderRadius.circular(18),
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.black.withValues(alpha: 0.75),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.4),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.playlist_add_rounded,
-                                  color: AppTheme.accentGreen,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // Floating Green Play Button on Hover (bottom right of colored card)
+                    // Floating Green Play Button on Hover (bottom left of colored card)
                     if (_isHovered)
                       Positioned(
-                        right: 10,
+                        left: 10,
                         bottom: 10,
                         child: Material(
                           color: Colors.transparent,
@@ -3441,25 +3444,60 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
                           ),
                         ),
                       ),
+
+                    // Spotify-style library button inside the card artwork.
+                    if (widget.onFastImport != null)
+                      Positioned(
+                        right: 10,
+                        bottom: 10,
+                        child: GestureDetector(
+                          onTap: () {},
+                          behavior: HitTestBehavior.opaque,
+                          child: IconButton(
+                            tooltip: libraryLabel,
+                            onPressed: widget.onFastImport,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 40,
+                              height: 40,
+                            ),
+                            style: IconButton.styleFrom(
+                              fixedSize: const Size(40, 40),
+                              backgroundColor: AppTheme.accentGreen,
+                              foregroundColor: Colors.black,
+                              disabledBackgroundColor: AppTheme.accentGreen,
+                              disabledForegroundColor: Colors.black,
+                              shape: const CircleBorder(),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: Icon(
+                              widget.isAdded
+                                  ? Icons.check_rounded
+                                  : Icons.add_rounded,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
+            ),
 
-              const SizedBox(height: 8),
+            const SizedBox(height: 8),
 
-              // Station Subtitle below card ("With SUPAFLY, Lo ki, Hev Abi and more")
-              Text(
-                station.subtitle,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Colors.white.withValues(alpha: 0.65),
-                  height: 1.3,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+            // Station Subtitle below card ("With SUPAFLY, Lo ki, Hev Abi and more")
+            Text(
+              station.subtitle,
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.white.withValues(alpha: 0.65),
+                height: 1.3,
               ),
-            ],
-          ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );

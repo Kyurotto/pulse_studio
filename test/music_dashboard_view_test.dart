@@ -59,6 +59,9 @@ class _FakeRadioService extends RadioDiscoveryService {
   List<RadioStation> getPopularStations() => [_station()];
 
   @override
+  List<RadioStation> getPopularRadios() => [_station()];
+
+  @override
   List<RadioStation> getRecentStations() => [_station()];
 
   @override
@@ -321,6 +324,95 @@ void main() {
     );
 
     expect(find.byTooltip('Home'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets('Radio card adds to library and can be undone from the card', (
+    tester,
+  ) async {
+    final controller = MusicPlayerController();
+    final service = _FakeRadioService();
+
+    await _pumpDashboard(tester, controller: controller, radioService: service);
+
+    Finder libraryButton(String tooltip) => find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == tooltip,
+    );
+
+    final addButton = libraryButton('Add to your library').first;
+    expect(addButton, findsOneWidget);
+    expect(tester.widget<IconButton>(addButton).onPressed, isNotNull);
+
+    await tester.ensureVisible(addButton);
+    await tester.pump();
+    await tester.tap(addButton);
+    await tester.pump();
+
+    expect(
+      controller.libraryPlaylists
+          .where((p) => p.title == 'Hev Abi Radio')
+          .length,
+      1,
+    );
+    final removeButton = libraryButton('Remove from your library').first;
+    expect(removeButton, findsOneWidget);
+    expect(tester.widget<IconButton>(removeButton).onPressed, isNotNull);
+
+    await tester.tap(removeButton);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      controller.libraryPlaylists
+          .where((p) => p.title == 'Hev Abi Radio')
+          .length,
+      0,
+    );
+    expect(libraryButton('Remove from your library'), findsNothing);
+    expect(libraryButton('Add to your library'), findsWidgets);
+
+    // Re-running the import for the same title reuses the existing playlist.
+    controller.fastImportRadioStation(service.getPopularStations().first);
+    await tester.pump();
+    controller.fastImportRadioStation(service.getPopularStations().first);
+    await tester.pump();
+    expect(
+      controller.libraryPlaylists
+          .where((p) => p.title == 'Hev Abi Radio')
+          .length,
+      1,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets('Saved radio station starts in added state and can be undone', (
+    tester,
+  ) async {
+    final controller = MusicPlayerController();
+    final service = _FakeRadioService();
+    controller.fastImportRadioStation(service.getPopularStations().first);
+
+    await _pumpDashboard(tester, controller: controller, radioService: service);
+
+    Finder libraryButton(String tooltip) => find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == tooltip,
+    );
+    final removeButton = libraryButton('Remove from your library').first;
+    expect(removeButton, findsOneWidget);
+    expect(tester.widget<IconButton>(removeButton).onPressed, isNotNull);
+    expect(libraryButton('Add to your library'), findsWidgets);
+
+    await tester.tap(removeButton);
+    await tester.pump();
+    await tester.pump();
+    expect(libraryButton('Remove from your library'), findsNothing);
+    expect(libraryButton('Add to your library'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

@@ -2151,6 +2151,21 @@ class MusicPlayerController extends ChangeNotifier {
     );
   }
 
+  /// Finds the Library playlist for a radio station title, using the same
+  /// title matching and snapshot exclusion as [fastImportRadioStation].
+  MusicPlaylist? libraryPlaylistForTitle(String title) {
+    final playlist = _playlistByTitle(title, excludeDownloadSnapshots: true);
+    if (playlist == null) return null;
+    for (final candidate in libraryPlaylists) {
+      if (candidate.id == playlist.id) return candidate;
+    }
+    return null;
+  }
+
+  /// Whether a radio station already has a matching Library playlist.
+  bool isRadioStationInLibrary(String title) =>
+      libraryPlaylistForTitle(title) != null;
+
   /// Fast imports an entire RadioStation into the user's Library playlists.
   MusicPlaylist fastImportRadioStation(RadioStation station) {
     String resolvedRadioCover = station.heroImageUrl.trim();
