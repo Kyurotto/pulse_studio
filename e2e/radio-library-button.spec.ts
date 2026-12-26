@@ -68,6 +68,15 @@ test('radio card adds to library and can undo on every viewport', async ({
 
   await tap(removeButton);
 
+  const undoButton = page.getByRole('button', { name: 'Undo' });
+  await expect(undoButton).toBeVisible();
+  const undoBox = await undoButton.boundingBox();
+  expect(undoBox).not.toBeNull();
+  // Floating snackbar leaves a gap from the bottom edge instead of sitting flush.
+  expect(undoBox!.y + undoBox!.height).toBeLessThanOrEqual(
+    (viewport?.height ?? 0) - 8,
+  );
+
   await expect(
     page.getByRole('button', { name: 'Add to your library' }).first(),
   ).toBeVisible();

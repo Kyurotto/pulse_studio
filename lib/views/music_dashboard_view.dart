@@ -143,6 +143,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       widget.guestMode && !AuthService.instance.isAuthenticated;
   final TextEditingController _searchTextController = TextEditingController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey _bottomChromeKey = GlobalKey();
   bool _pullToRefreshActive = false;
   String? _selectedPlaylistId;
   StreamSubscription<Object?>? _authSub;
@@ -461,9 +462,17 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     }
     final removed = await _controller.deletePlaylist(existing.id);
     if (!mounted) return;
+    final chromeBox =
+        _bottomChromeKey.currentContext?.findRenderObject() as RenderBox?;
+    final bottomInset =
+        MediaQuery.paddingOf(context).bottom +
+        (chromeBox != null && chromeBox.hasSize ? chromeBox.size.height : 0) +
+        12;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
         content: Text('Removed "${station.title}" from your Library.'),
         action: removed
             ? SnackBarAction(
@@ -1185,21 +1194,31 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                   ),
                 ),
 
-                // Persistent Bottom Player (Phone / Mobile only. On desktop, controls are in RightActivityPanel)
-                if (!AudioCapabilities.isDesktopUi(context))
-                  ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => BottomPlayerBar(
-                      controller: _controller,
-                      onOpenLyrics: _showLyricsForCurrentSong,
-                    ),
-                  ),
+                // Persistent player + bottom navigation, grouped so the radio
+                // undo snackbar can float above them instead of covering them.
+                if (!AudioCapabilities.isDesktopUi(context) || isPhone)
+                  Column(
+                    key: _bottomChromeKey,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Persistent Bottom Player (Phone / Mobile only. On desktop, controls are in RightActivityPanel)
+                      if (!AudioCapabilities.isDesktopUi(context))
+                        ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => BottomPlayerBar(
+                            controller: _controller,
+                            onOpenLyrics: _showLyricsForCurrentSong,
+                          ),
+                        ),
 
-                // Bottom Navigation Layer (Home and Library)
-                if (isPhone)
-                  ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => _buildBottomNavLayer(),
+                      // Bottom Navigation Layer (Home and Library)
+                      if (isPhone)
+                        ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => _buildBottomNavLayer(),
+                        ),
+                    ],
                   ),
               ],
             ),
