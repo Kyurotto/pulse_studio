@@ -300,6 +300,19 @@ class RadioDiscoveryService {
           if (station.songs.isNotEmpty) _tiktokSnapshots[year] = station;
         }
       }
+      final tiktokJson = await db.getSetting(_tiktokCacheKey);
+      if (tiktokJson != null && tiktokJson.isNotEmpty) {
+        final map = jsonDecode(tiktokJson) as Map<String, dynamic>;
+        _tiktokSnapshots.clear();
+        for (final entry in map.entries) {
+          final year = int.tryParse(entry.key);
+          if (year == null || entry.value is! Map) continue;
+          final station = RadioStation.fromMap(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+          if (station.songs.isNotEmpty) _tiktokSnapshots[year] = station;
+        }
+      }
     } catch (e) {
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
     }

@@ -3394,6 +3394,50 @@ class LocalDatabase {
     return ids.toList();
   }
 
+  /// Removes persisted New Releases Radio rows that the shared Tagalog/US
+  /// English filter rejects (OPM compilations, foreign titles, podcasts,
+  /// books, zero-duration clips) together with their playlist links.
+  Future<List<String>> purgeStaleNewReleaseSongs() async {
+    final db = await database;
+    final removed = <String>[];
+    try {
+      final rows = await db.query(
+        'imported_songs',
+        columns: ['id', 'title', 'artist', 'duration_ms'],
+        where: "id LIKE 'radio-newrelease-%'",
+      );
+      for (final row in rows) {
+        final id = row['id'] as String? ?? '';
+        if (id.isEmpty) continue;
+        final allowed = RadioDiscoveryService.isAllowedNewReleaseSong(
+          row['title'] as String? ?? '',
+          ((row['duration_ms'] as num?)?.toInt() ?? 0) ~/ 1000,
+          artist: row['artist'] as String? ?? '',
+        );
+        if (allowed) continue;
+        removed.add(id);
+      }
+      if (removed.isEmpty) return removed;
+      await db.transaction((txn) async {
+        for (final id in removed) {
+          await txn.delete(
+            'imported_playlist_songs',
+            where: 'song_id = ?',
+            whereArgs: [id],
+          );
+          await txn.delete('imported_songs', where: 'id = ?', whereArgs: [id]);
+        }
+      });
+      for (final id in removed) {
+        await _deleteCachedAudioFile(id);
+      }
+      _syncToWorkspace();
+    } catch (e) {
+      debugPrint('[LocalDatabase] purgeStaleNewReleaseSongs error: $e');
+    }
+    return removed;
+  }
+
   /// Retrieves a single imported song from SQLite by [id].
   Future<Map<String, dynamic>?> getImportedSong(String id) async {
     final db = await database;

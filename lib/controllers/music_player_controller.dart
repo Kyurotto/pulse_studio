@@ -2557,6 +2557,31 @@ class MusicPlayerController extends ChangeNotifier {
         );
       }
 
+      // Drop stale New Releases rows already persisted by older builds
+      // (OPM/foreign uploads, podcasts, zero-duration clips) and strip them
+      // from snapshot playlists, the catalog and the active queue.
+      final staleNewReleaseIds = await LocalDatabase.instance
+          .purgeStaleNewReleaseSongs();
+      if (staleNewReleaseIds.isNotEmpty) {
+        final removed = staleNewReleaseIds.toSet();
+        _allSongs.removeWhere((s) => removed.contains(s.id));
+        _queue.removeWhere((s) => removed.contains(s.id));
+        for (final playlist in [..._playlists, ..._exploreRadioPlaylists]) {
+          playlist.songIds.removeWhere(removed.contains);
+        }
+        for (final id in removed) {
+          _invalidateOfflineLookup(id);
+          _downloadedSongIds.remove(id);
+          _enrichedIds.remove(id);
+          _fullTrackAttemptCount.remove(id);
+          _fullUpgradeAttemptedAt.remove(id);
+          _clearLocatingExhausted(id);
+          _clearAbandonedRemoteStream(id);
+        }
+        _markSongsChanged();
+        notifyListeners();
+      }
+
       _playlists.removeWhere((p) {
         if (allSettings['deleted_playlist_${p.id}'] == 'true') return true;
         final cleanId = p.id.replaceAll(RegExp(r'-[356]$'), '');
@@ -11402,7 +11427,6 @@ class MusicPlayerController extends ChangeNotifier {
         if (map == null) continue;
         restoredQueue.add(_songFromPlaybackJson(map));
       }
-      if (restoredQueue.isEmpty) return;
 
       final savedIndex = rawSavedIndex;
       final savedPosMs = (decoded['positionMs'] as num?)?.toInt() ?? 0;
@@ -11416,6 +11440,7 @@ class MusicPlayerController extends ChangeNotifier {
       _isPlaying = false;
       _hasRestoredPlaybackState = true;
       _syncPositionNotifier();
+      if (removedStale) await _savePlaybackState();
       debugPrint(
         '[MusicPlayerController] Restored: "${_queue[_currentIndex].title}" by '
         '${_queue[_currentIndex].artist} at '

@@ -2058,6 +2058,19 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     );
   }
 
+  Widget _buildTikTokTrendingSection(
+    List<RadioStation> stations,
+    bool isMobile,
+  ) {
+    return _buildStationRail(
+      title: 'TikTok Trending Radio',
+      subtitle: 'Global TikTok trending sounds, one station per year.',
+      stations: stations,
+      isMobile: isMobile,
+      emptyLabel: '',
+    );
+  }
+
   Widget _buildRecommendedStationsSection(bool isMobile) {
     return _buildStationRail(
       title: 'Recommended Stations',
