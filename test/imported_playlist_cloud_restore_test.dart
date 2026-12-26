@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/data/local_database.dart';
+import 'package:music/models/cloud_sync_outcome.dart';
 import 'package:music/services/cloud_playlist_sync_service.dart';
+import 'package:music/services/session_identity.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -378,5 +380,161 @@ void main() {
         },
       );
     }
+
+    test('remote-only rows keep cloud created_at order after restore', () async {
+      CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+        (
+          id: 'p-created-later',
+          data: {
+            ...docData(title: 'Created Later', updatedAt: 4000),
+            'created_at': 2000,
+          },
+        ),
+        (
+          id: 'p-created-first',
+          data: {
+            ...docData(title: 'Created First', updatedAt: 6000),
+            'created_at': 1000,
+          },
+        ),
+      ];
+
+      final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+        userId,
+        pushLocal: false,
+      );
+
+      expect(outcome.isSynced, isTrue);
+      final loaded = await LocalDatabase.instance
+          .getImportedPlaylistsForUser(userId);
+      expect(
+        loaded.map((p) => p['id']).toList(),
+        ['p-created-first', 'p-created-later'],
+      );
+    });
+
+    test('account switch does not expose previous account playlists', () async {
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: 'p-account-a',
+        userId: 'account-a',
+        title: 'Account A Only',
+        songs: songsFor(1),
+      );
+      CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+        (id: 'p-account-b', data: docData(title: 'Account B', updatedAt: 5000)),
+      ];
+
+      await CloudPlaylistSyncService.instance.restoreForUser(
+        'account-b',
+        pushLocal: false,
+      );
+
+      final loadedB = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'account-b',
+      );
+      expect(loadedB.map((p) => p['id']), ['p-account-b']);
+      final loadedA = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'account-a',
+      );
+      expect(loadedA.map((p) => p['id']), ['p-account-a']);
+    });
+  });
+
+  group('tombstone retry queue', () {
+    const uid = 'uid-1';
+
+    tearDown(() {
+      LocalDatabase.debugCloudSessionOverride = null;
+      LocalDatabase.debugWriteTombstoneOverride = null;
+    });
+
+    test('offline delete is queued per uid and cleared after retry', () async {
+      LocalDatabase.debugCloudSessionOverride = (uid: uid, email: null);
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: 'p-delete',
+        userId: 'user-x',
+        title: 'To Delete',
+        songs: songsFor(1),
+      );
+      LocalDatabase.debugWriteTombstoneOverride = (_, _, _) async =>
+          throw StateError('offline');
+
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        'p-delete',
+        userId: 'user-x',
+      );
+
+      final key = LocalDatabase.pendingTombstoneKey(uid, 'p-delete');
+      expect(await LocalDatabase.instance.getSetting(key), isNotNull);
+
+      final writes = <(String, String, int)>[];
+      LocalDatabase.debugWriteTombstoneOverride = (u, docId, updatedAt) async {
+        writes.add((u, docId, updatedAt));
+        return true;
+      };
+      await LocalDatabase.instance.retryPendingTombstones();
+
+      expect(writes.map((w) => (w.$1, w.$2)), [(uid, 'p-delete')]);
+      expect(await LocalDatabase.instance.getSetting(key), isNull);
+    });
+
+    test('another uid never retries a queued tombstone', () async {
+      LocalDatabase.debugCloudSessionOverride = (uid: uid, email: null);
+      await LocalDatabase.instance.setSetting(
+        LocalDatabase.pendingTombstoneKey(uid, 'p-delete'),
+        '1234',
+      );
+
+      LocalDatabase.debugCloudSessionOverride = (uid: 'uid-2', email: null);
+      final writes = <String>[];
+      LocalDatabase.debugWriteTombstoneOverride = (u, docId, _) async {
+        writes.add('$u/$docId');
+        return true;
+      };
+      await LocalDatabase.instance.retryPendingTombstones();
+
+      expect(writes, isEmpty);
+      expect(
+        await LocalDatabase.instance.getSetting(
+          LocalDatabase.pendingTombstoneKey(uid, 'p-delete'),
+        ),
+        '1234',
+      );
+    });
+  });
+
+  group('session identity guard', () {
+    test('matching emails (case-insensitive) are allowed', () {
+      expect(
+        firebaseSessionMatchesLocalEmail('User@Example.com', 'user@example.com'),
+        isTrue,
+      );
+    });
+
+    test('mismatched emails are rejected', () {
+      expect(
+        firebaseSessionMatchesLocalEmail('a@example.com', 'b@example.com'),
+        isFalse,
+      );
+    });
+
+    test('empty emails cannot be compared; allowed', () {
+      expect(firebaseSessionMatchesLocalEmail(null, 'b@example.com'), isTrue);
+      expect(firebaseSessionMatchesLocalEmail('a@example.com', ''), isTrue);
+    });
+  });
+
+  group('cloud sync notice text', () {
+    test('maps outcomes to device-only / pending banners', () {
+      expect(cloudSyncNoticeText(const CloudSyncOutcome.synced()), isNull);
+      expect(
+        cloudSyncNoticeText(const CloudSyncOutcome.localOnly()),
+        'Saved on this device only. Sign in with a cloud account to sync.',
+      );
+      expect(
+        cloudSyncNoticeText(const CloudSyncOutcome.pending()),
+        'Imported on this device. Cloud sync pending - retrying when online.',
+      );
+    });
   });
 }

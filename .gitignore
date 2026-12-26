@@ -70,6 +70,12 @@ package-lock.json
 !/package.json
 !/package-lock.json
 
+# Android release signing (see android/key.properties.example)
+/android/key.properties
+*.jks
+*.keystore
+firestore-debug.log
+
 # Playwright
 playwright-report/
 test-results/

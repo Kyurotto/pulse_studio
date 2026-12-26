@@ -187,7 +187,7 @@ class DailyMix {
 /// inspired by the Spotify Web Player radio feature.
 class RadioDiscoveryService {
   static const String newReleaseStationId = 'new-releases';
-  static const String _newReleaseCacheKey = 'cached_new_release_radio_v4';
+  static const String _newReleaseCacheKey = 'cached_new_release_radio_v8';
   static const Duration newReleaseCacheTtl = Duration(hours: 12);
   static final RegExp _newReleaseQueryPattern = RegExp(
     r'\b(new\s*(release|releases|music|song|songs|album|albums)|latest\s*(release|releases|music|song|songs)|bagong\s*(kanta|musika|awit|release))\b',
@@ -451,11 +451,14 @@ class RadioDiscoveryService {
       final monthYear = '${months[now.month - 1]} ${now.year}';
       final hits = <YouTubeSearchHit>[];
       final seen = <String>{};
-      for (final query in [
-        'OPM new songs $monthYear',
-        'new English songs $monthYear Philippines',
+      for (final (query, region) in [
+        ('Tagalog new songs $monthYear', 'PH'),
+        ('new US English songs $monthYear', 'US'),
       ]) {
-        final results = await _enrichment.searchYouTubeSongs(query);
+        final results = await _enrichment.searchYouTubeSongs(
+          query,
+          region: region,
+        );
         for (final hit in results) {
           if (_looksLikeSongHit(hit) && seen.add(hit.videoId)) hits.add(hit);
         }
@@ -503,34 +506,39 @@ class RadioDiscoveryService {
     return DateTime.now().difference(updated) < newReleaseCacheTtl;
   }
 
-  // Cyrillic, Hebrew, Arabic, Devanagari, Thai, CJK and Hangul are never
-  // Tagalog or English.
+  // Cyrillic, Greek, Armenian, Hebrew, Arabic, Devanagari, Thai, CJK, Hangul,
+  // Georgian, Ethiopic and Vietnamese-only letters are never Tagalog or
+  // English.
   static final RegExp _nonLatinTitle = RegExp(
-    r'[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]',
+    r'[\u0370-\u03FF\u0400-\u04FF\u0530-\u058F\u0590-\u05FF\u0600-\u06FF'
+    r'\u0900-\u097F\u0E00-\u0E7F\u10A0-\u10FF\u1200-\u137F'
+    r'\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF'
+    r'\u0102\u0103\u0110\u0111\u01A0\u01A1\u01AF\u01B0\u1EA0-\u1EF9]',
   );
 
   // Chart, compilation and listicle uploads that YouTube Music lists as songs.
   static final RegExp _nonSongTitle = RegExp(
-    r"\b(hits|nonstop|non-stop|mix|mixes|medley|top\s*(songs?|tracks?|\d+)|greatest|best\s*of|of\s*the\s*week|weekly|books?|reading\s*list|judge|icc|meditation|playlist|compilation|podcast|karaoke|charts?|billboard)\b",
+    r"\b(hits|nonstop|non-stop|mix|mixes|medley|top\s*(songs?|tracks?|\d+)|greatest|best\s*of|of\s*the\s*week|weekly|books?|reading\s*list|judge|icc|meditation|playlist|compilation|podcast|karaoke|charts?|billboard|opm)\b",
     caseSensitive: false,
   );
 
   // Uploader/compilation channels styled as artists; original artists are
   // individual names, not hits/viral/playlist channels.
   static final RegExp _compilationChannel = RegExp(
-    r'\b(hits|viral|nonstop|non-stop|playlist|compilation|sounds|official|channel|karaoke|charts?|various\s+artists)\b',
+    r'\b(hits|viral|nonstop|non-stop|playlist|compilation|sounds|official|channel|karaoke|charts?|various\s+artists|opm)\b',
     caseSensitive: false,
   );
 
-  // Distinctive Latin-script words from Zulu/Xhosa/Southern African and
-  // Indonesian/Malay titles that pass the non-Latin guard. Only words that
-  // are not English or Tagalog are listed, so local releases stay intact.
+  // Distinctive Latin-script words from Zulu/Xhosa/Southern African,
+  // Indonesian/Malay, Spanish, Portuguese, French, German, Italian and
+  // romanized Korean titles that pass the non-Latin guard. Only words/phrases
+  // that are not English or Tagalog are listed, so local releases stay intact.
   static final RegExp _foreignLanguageTitle = RegExp(
     r'\b(?:ubuhlungu|esidlule|esidule|kubo|elinye|ithuba|uthando|thando|'
     r'ngiyakuthanda|ngiyazifela|ngiyabonga|sawubona|mzansi|tsotsi|kwaito|'
     r'amapiano|gqom|maskandi|isicathamiya|indlovu|isibaya|umlilo|amanzi|'
     r'inhliziyo|umphefumulo|ukuthula|inyanga|usisi|bhuti|shaya|petronella|'
-    r'yebo|snokonoko|lisuan|malasmas|'
+    r'yebo|snokonoko|lisuan|malasmas|tolak|tuduhan|penyebar|hoaks|sambom|'
     r'yang|tidak|bukan|kamu|kangen|rindu|cinta|malam|siang|pagi|sore|senja|'
     r'hujan|matahari|bintang|bulan|tanpa|dengan|untuk|kepada|sudah|belum|'
     r'harus|ingin|jangan|bilang|pergi|pulang|datang|tinggal|menunggu|'
@@ -539,13 +547,49 @@ class RadioDiscoveryService {
     r'merindukan|sendiri|bersama|selamanya|bahagia|sedih|jatuh|terbang|'
     r'melayang|berhenti|kembali|menjadi|adalah|ialah|telah|sedang|boleh|'
     r'hidup|dunia|cahaya|tanah|rumah|jalan|kota|desa|nama|orang|teman|'
-    r'sahabat|kekasih|pacar|kakak|adik|keluarga)\b',
+    r'sahabat|kekasih|pacar|kakak|adik|keluarga|'
+    r'te quiero|te amo|mi amor|sin ti|contigo|b[eé]same|mi vida|mi cielo|'
+    r'te extraño|coraz[oó]n|corazones|canci[oó]n|canciones|porque|cuando|'
+    r'donde|quiero|quieres|siento|dime|noche|siempre|nunca|feliz|triste|'
+    r'recuerdos|recuerdo|sue[ñn]os|sue[ñn]o|mañana|l[aá]grimas|bailar|'
+    r'bailando|estrella|estrellas|'
+    r'saudade|cora[cç][aã]o|paix[aã]o|n[aã]o|meu amor|beijo|beijos|'
+    r"pourquoi|toujours|jamais|mon amour|je t['’]aime|avec toi|l['’]amour|"
+    r"d['’]amour|chanson|bonjour|au revoir|r[eê]ve|r[eê]ver|coeur|cœur|"
+    r'sans toi|ma vie|tellement|'
+    r'ich liebe dich|mein herz|dein herz|f[uü]r dich|f[uü]r mich|nicht|'
+    r'ich bin|du bist|himmel|nacht|allein|tr[aä]ume|tr[aä]umen|meine liebe|'
+    r'vermiss dich|'
+    r'ti amo|amore mio|per sempre|senza te|vorrei|baciami|cuore|notte|'
+    r'sogni|sogno|'
+    r'sarang\w*|geudae|yeongwonhi|hajima|naneun|jennie|oppa|unnie|noona|'
+    r'sunbae|hoobae|'
+    r'amanxeba|stofoza|stofo|botshelo|ntombi|umama|ubaba|inkosi|isithandwa|'
+    r'ngithanda|ngifuna|ngicela|yini|kanjani|trechyson|'
+    r'sahiba|sajna|sajni|laavan|lagan|ishq|mohabbat|dilbar|jatt|pind|'
+    r'yaar|rabba|maula|khuda|bewafa|qawwali|bhangra|garba|mahiya|'
+    r'heeriye|channa|sajjan|despacito)\b',
+    caseSensitive: false,
+  );
+
+  // Artist names from foreign music markets that release Latin-script,
+  // English-looking titles; these pass title-only checks.
+  static final RegExp _foreignArtistName = RegExp(
+    r"\b(?:nyoliwala|dhanda|rikhari|sandlas|ravichander|anirudh|namr|"
+    r"sami['’]?kay|chanty|plg|blackpink|jennie|bts|twice|aespa|newjeans|"
+    r'le\s+sserafim|enhypen|itzy|\(g\)i-dle|babymonster|k-pop|kpop|'
+    r'khuzani|amatycooler|bongo\s+maffin|sambom|'
+    r'diljit|dosanjh|arijit|jubin|nautiyal|kakkar|ghoshal|nigam|aslam|'
+    r'rahman|badshah|moosewala|dhillon|aujla|amrit\s+maan|harrdy\s+sandhu|'
+    r'punjabi|bollywood|tollywood|kollywood|'
+    r'fonsi|bad\s+bunny|j\s+balvin|maluma|karol\s+g|ozuna|shakira|'
+    r'molly\s+vx)\b',
     caseSensitive: false,
   );
 
   bool _looksLikeSongHit(YouTubeSearchHit hit) {
     if (hit.videoId.trim().isEmpty) return false;
-    return _isNewReleaseSongTitle(
+    return isAllowedNewReleaseSong(
       hit.title,
       hit.durationSeconds,
       artist: hit.artist,
@@ -553,8 +597,10 @@ class RadioDiscoveryService {
   }
 
   /// True for a playable Tagalog/English song title, false for podcasts,
-  /// meditations, listicles, chart/compilation uploads and non-Latin titles.
-  bool _isNewReleaseSongTitle(
+  /// meditations, listicles, chart/compilation uploads and foreign titles.
+  /// Shared with persisted playlist/queue cleanup so old rows are judged by
+  /// the same rules as fresh searches.
+  static bool isAllowedNewReleaseSong(
     String title,
     int durationSeconds, {
     String artist = '',
@@ -564,11 +610,16 @@ class RadioDiscoveryService {
     // Song-length guard: rejects shorts, unknown-length uploads, long
     // meditations, podcasts and mixes.
     if (durationSeconds < 45 || durationSeconds > 15 * 60) return false;
-    if (artist.isNotEmpty && _compilationChannel.hasMatch(artist)) {
+    if (artist.isNotEmpty &&
+        (_compilationChannel.hasMatch(artist) ||
+            _nonLatinTitle.hasMatch(artist) ||
+            _foreignLanguageTitle.hasMatch(artist) ||
+            _foreignArtistName.hasMatch(artist))) {
       return false;
     }
     if (_nonLatinTitle.hasMatch(trimmed) ||
         _foreignLanguageTitle.hasMatch(trimmed) ||
+        _foreignArtistName.hasMatch(trimmed) ||
         _nonSongTitle.hasMatch(trimmed)) {
       return false;
     }
@@ -593,9 +644,9 @@ class RadioDiscoveryService {
     ]) {
       if (lower.contains(noise)) return false;
     }
-    // shortcut: language is enforced by the search queries and the non-Latin
-    // guard, not per-title detection; Latin-script titles in other languages
-    // (e.g. Zulu) can still slip through until a language detector is added.
+    // shortcut: language is enforced by the Tagalog/US English search queries
+    // plus a word/script blocklist, not a language detector; unlisted
+    // Latin-script foreign titles can still slip through until one is added.
     return true;
   }
 
@@ -603,7 +654,7 @@ class RadioDiscoveryService {
     const prefix = 'radio-newrelease-';
     final songs = <Song>[];
     for (final song in station.songs) {
-      if (!_isNewReleaseSongTitle(
+      if (!isAllowedNewReleaseSong(
         song.title,
         song.duration.inSeconds,
         artist: song.artist,

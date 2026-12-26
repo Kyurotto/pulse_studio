@@ -26,3 +26,14 @@ class CloudSyncOutcome {
   bool get isLocalOnly => status == CloudSyncStatus.localOnly;
   bool get needsRetry => status == CloudSyncStatus.pending;
 }
+
+/// User-facing snackbar for a playlist save outcome, or null when synced.
+String? cloudSyncNoticeText(CloudSyncOutcome? outcome) {
+  if (outcome?.isLocalOnly == true) {
+    return 'Saved on this device only. Sign in with a cloud account to sync.';
+  }
+  if (outcome?.needsRetry == true) {
+    return 'Imported on this device. Cloud sync pending - retrying when online.';
+  }
+  return null;
+}

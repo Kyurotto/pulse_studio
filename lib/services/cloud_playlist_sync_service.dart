@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../data/local_database.dart';
 import '../models/cloud_sync_outcome.dart';
 import '../auth/auth_service.dart';
+import 'session_identity.dart';
 
 /// Cross-device playlist sync for Firebase-backed accounts.
 ///
@@ -72,6 +73,16 @@ class CloudPlaylistSyncService {
       user = auth.currentUser;
     }
     if (user == null) return null;
+    if (!firebaseSessionMatchesLocalEmail(
+      user.email,
+      AuthService.instance.userEmail,
+    )) {
+      debugPrint(
+        '[CloudPlaylistSync] Firebase session email does not match the '
+        'signed-in account; skipping cloud access.',
+      );
+      return null;
+    }
     return (firestore, user);
   }
 
@@ -97,6 +108,14 @@ class CloudPlaylistSyncService {
       final session = await _session();
       if (session == null) return const CloudSyncOutcome.localOnly();
       final (firestore, user) = session;
+
+      // Retry tombstones queued while offline before reading, so a deleted
+      // playlist can't be pushed back by the reconcile step below.
+      try {
+        await LocalDatabase.instance.retryPendingTombstones();
+      } catch (e) {
+        debugPrint('[CloudPlaylistSync] tombstone retry failed: $e');
+      }
 
       final collection = firestore
           .collection('users')

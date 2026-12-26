@@ -151,8 +151,9 @@ void main() {
 
     expect(find.text('All'), findsOneWidget);
     expect(find.text('Music'), findsOneWidget);
-    expect(find.text('Podcasts'), findsOneWidget);
-    expect(find.text('Audiobooks'), findsOneWidget);
+    // Podcasts/Audiobooks have no data source yet; keep them out of the UI.
+    expect(find.text('Podcasts'), findsNothing);
+    expect(find.text('Audiobooks'), findsNothing);
     expect(find.text('Recents'), findsOneWidget);
     expect(find.text('Popular Radio'), findsOneWidget);
     expect(find.text('New Releases Radio'), findsOneWidget);
@@ -174,26 +175,6 @@ void main() {
     expect(find.text('Quick Picks'), findsNothing);
     expect(find.text('Covers & Remixes'), findsNothing);
     expect(find.text('Trending For You'), findsNothing);
-
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump();
-    controller.dispose();
-  });
-
-  testWidgets('Podcasts category shows a coming-soon empty state', (
-    tester,
-  ) async {
-    final controller = MusicPlayerController();
-    final service = _FakeRadioService();
-
-    await _pumpDashboard(tester, controller: controller, radioService: service);
-    await tester.tap(find.text('Podcasts'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.text('Podcasts are coming soon'), findsOneWidget);
-    expect(find.text('Popular Radio'), findsNothing);
-    expect(find.text('Browse music'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

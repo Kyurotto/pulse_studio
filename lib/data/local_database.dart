@@ -15,8 +15,11 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
+import '../services/radio_discovery_service.dart';
+import '../services/session_identity.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
+import '../auth/auth_service.dart';
 
 /// Bytes of audio the app keeps on this device, split by ownership.
 ///
@@ -343,9 +346,7 @@ class LocalDatabase {
           continue;
         }
         final targetLogicalId = isDynamic
-            ? downloadSnapshotId(
-                rawTitle.isEmpty ? 'New Releases' : rawTitle,
-              )
+            ? downloadSnapshotId(rawTitle.isEmpty ? 'New Releases' : rawTitle)
             : logicalId;
         final scopedId = storedPlaylistId(targetLogicalId, owner);
         if (scopedId == storedId) continue;
@@ -386,13 +387,12 @@ class LocalDatabase {
             final existingSongIds = existingLinks
                 .map((l) => l['song_id'] as String? ?? '')
                 .toSet();
-            var nextPos = existingLinks.fold<int>(
-              -1,
-              (maxP, l) {
-                final pos = l['position'] as int? ?? -1;
-                return pos > maxP ? pos : maxP;
-              },
-            ) + 1;
+            var nextPos =
+                existingLinks.fold<int>(-1, (maxP, l) {
+                  final pos = l['position'] as int? ?? -1;
+                  return pos > maxP ? pos : maxP;
+                }) +
+                1;
             for (final link in links) {
               final songId = link['song_id'] as String? ?? '';
               if (songId.isEmpty || !existingSongIds.add(songId)) continue;
@@ -2156,10 +2156,7 @@ class LocalDatabase {
           if (await getSetting('deleted_playlist_$logicalId') == 'true') {
             return true;
           }
-          final cleanLogicalId = logicalId.replaceAll(
-            RegExp(r'-[356]$'),
-            '',
-          );
+          final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
           if (cleanLogicalId != logicalId &&
               await getSetting('deleted_playlist_$cleanLogicalId') == 'true') {
             return true;
@@ -2273,8 +2270,7 @@ class LocalDatabase {
       // Also clear any legacy unscoped marker so a deliberate re-import is
       // not blocked by a deletion recorded before account-scoped ids.
       'deleted_playlist_$logicalId',
-      if (cleanLogicalId != logicalId)
-        'deleted_playlist_$cleanLogicalId',
+      if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
     };
 
     if (!isScoped && title != null && title.isNotEmpty) {
@@ -3286,6 +3282,50 @@ class LocalDatabase {
     return ids.toList();
   }
 
+  /// Removes persisted New Releases Radio rows that the shared Tagalog/US
+  /// English filter rejects (OPM compilations, foreign titles, podcasts,
+  /// books, zero-duration clips) together with their playlist links.
+  Future<List<String>> purgeStaleNewReleaseSongs() async {
+    final db = await database;
+    final removed = <String>[];
+    try {
+      final rows = await db.query(
+        'imported_songs',
+        columns: ['id', 'title', 'artist', 'duration_ms'],
+        where: "id LIKE 'radio-newrelease-%'",
+      );
+      for (final row in rows) {
+        final id = row['id'] as String? ?? '';
+        if (id.isEmpty) continue;
+        final allowed = RadioDiscoveryService.isAllowedNewReleaseSong(
+          row['title'] as String? ?? '',
+          ((row['duration_ms'] as num?)?.toInt() ?? 0) ~/ 1000,
+          artist: row['artist'] as String? ?? '',
+        );
+        if (allowed) continue;
+        removed.add(id);
+      }
+      if (removed.isEmpty) return removed;
+      await db.transaction((txn) async {
+        for (final id in removed) {
+          await txn.delete(
+            'imported_playlist_songs',
+            where: 'song_id = ?',
+            whereArgs: [id],
+          );
+          await txn.delete('imported_songs', where: 'id = ?', whereArgs: [id]);
+        }
+      });
+      for (final id in removed) {
+        await _deleteCachedAudioFile(id);
+      }
+      _syncToWorkspace();
+    } catch (e) {
+      debugPrint('[LocalDatabase] purgeStaleNewReleaseSongs error: $e');
+    }
+    return removed;
+  }
+
   /// Retrieves a single imported song from SQLite by [id].
   Future<Map<String, dynamic>?> getImportedSong(String id) async {
     final db = await database;
@@ -3845,6 +3885,16 @@ class LocalDatabase {
     }
     final user = auth.currentUser;
     if (user == null) return const CloudSyncOutcome.localOnly();
+    if (!firebaseSessionMatchesLocalEmail(
+      user.email,
+      AuthService.instance.userEmail,
+    )) {
+      debugPrint(
+        '[LocalDatabase] Firebase session email does not match the signed-in '
+        'account; skipping playlist cloud write.',
+      );
+      return const CloudSyncOutcome.localOnly();
+    }
 
     final now = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
     final docId = logicalPlaylistId(playlistId);
@@ -3891,29 +3941,114 @@ class LocalDatabase {
     }
   }
 
+  static const _pendingTombstonePrefix = 'pending_tombstone_';
+
+  @visibleForTesting
+  static String pendingTombstoneKey(String uid, String docId) =>
+      '$_pendingTombstonePrefix${uid}_$docId';
+
+  /// Test seam: replaces the Firestore tombstone write so offline/retry logic
+  /// can be exercised without Firebase.
+  @visibleForTesting
+  static Future<bool> Function(String uid, String docId, int updatedAt)?
+  debugWriteTombstoneOverride;
+
+  /// Test seam: stands in for `FirebaseAuth.currentUser` in tombstone tests.
+  @visibleForTesting
+  static ({String uid, String? email})? debugCloudSessionOverride;
+
+  ({String uid, String? email})? _currentCloudIdentity() {
+    final override = debugCloudSessionOverride;
+    if (override != null) return override;
+    final user = _auth?.currentUser;
+    if (user == null) return null;
+    return (uid: user.uid, email: user.email);
+  }
+
+  Future<bool> _writeTombstoneToCloud(
+    String uid,
+    String docId,
+    int updatedAt,
+  ) async {
+    final override = debugWriteTombstoneOverride;
+    if (override != null) return override(uid, docId, updatedAt);
+    final firestore = _firestore;
+    final auth = _auth;
+    if (firestore == null || auth == null) return false;
+    final user = auth.currentUser;
+    if (user == null || user.uid != uid) return false;
+    await firestore
+        .collection('users')
+        .doc(uid)
+        .collection('imported_playlists')
+        .doc(docId)
+        .set({
+          'id': docId,
+          'is_deleted': true,
+          'updated_at': updatedAt,
+        }, SetOptions(merge: true));
+    return true;
+  }
+
   /// Soft-deletes a playlist across devices by writing a tombstone to Firestore.
   /// Kept separate from [_writeImportedPlaylistToFirestore] because a deleted
   /// playlist no longer has local track rows to send.
+  ///
+  /// The tombstone is queued in SQLite first and cleared only after Firestore
+  /// accepts it, so an offline delete is retried by [retryPendingTombstones].
   Future<void> _markPlaylistTombstoneInCloud(String playlistId) async {
-    final firestore = _firestore;
-    final auth = _auth;
-    if (firestore == null || auth == null) return;
-    final user = auth.currentUser;
-    if (user == null) return;
+    final identity = _currentCloudIdentity();
+    if (identity == null) return;
+    if (!firebaseSessionMatchesLocalEmail(
+      identity.email,
+      AuthService.instance.userEmail,
+    )) {
+      debugPrint(
+        '[LocalDatabase] Firebase session email does not match the signed-in '
+        'account; skipping tombstone write.',
+      );
+      return;
+    }
     final docId = logicalPlaylistId(playlistId);
+    final updatedAt = DateTime.now().millisecondsSinceEpoch;
+    final key = pendingTombstoneKey(identity.uid, docId);
+    await setSetting(key, '$updatedAt');
     try {
-      await firestore
-          .collection('users')
-          .doc(user.uid)
-          .collection('imported_playlists')
-          .doc(docId)
-          .set({
-            'id': docId,
-            'is_deleted': true,
-            'updated_at': DateTime.now().millisecondsSinceEpoch,
-          }, SetOptions(merge: true));
+      if (await _writeTombstoneToCloud(identity.uid, docId, updatedAt)) {
+        await removeSetting(key);
+      }
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore tombstone failed: $e');
+    }
+  }
+
+  /// Retries tombstones queued while offline for the live Firebase account.
+  /// Never touches production Firestore in tests (uses the debug override).
+  Future<void> retryPendingTombstones() async {
+    final identity = _currentCloudIdentity();
+    if (identity == null) return;
+    if (!firebaseSessionMatchesLocalEmail(
+      identity.email,
+      AuthService.instance.userEmail,
+    )) {
+      return;
+    }
+    final settings = await getAllSettings();
+    final prefix = '$_pendingTombstonePrefix${identity.uid}_';
+    for (final entry in settings.entries) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final docId = entry.key.substring(prefix.length);
+      if (docId.isEmpty) continue;
+      final updatedAt =
+          int.tryParse(entry.value) ?? DateTime.now().millisecondsSinceEpoch;
+      try {
+        if (await _writeTombstoneToCloud(identity.uid, docId, updatedAt)) {
+          await removeSetting(entry.key);
+        }
+      } catch (e) {
+        debugPrint('[LocalDatabase] pending tombstone retry failed: $e');
+        break;
+      }
     }
   }
 

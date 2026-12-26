@@ -129,6 +129,114 @@ void main() {
   });
 
   test(
+    'purgeStaleNewReleaseSongs removes rejected New Releases rows and links only',
+    () async {
+      const userId = 'user-newrelease-purge';
+      Map<String, dynamic> row(
+        String id,
+        String title,
+        String artist,
+        int durationMs,
+      ) => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'duration_ms': durationMs,
+      };
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'download-new-releases',
+        userId: userId,
+        title: 'New Releases',
+        songs: [
+          row(
+            'radio-newrelease-opm',
+            'OPM Hits 2026 🇵🇭 Trending Filipino Songs & Popular Music Mix',
+            'Sunset OPM Hits',
+            3299000,
+          ),
+          row('radio-newrelease-zulu', 'Elinye Ithuba', 'Khuzani', 310000),
+          row(
+            'radio-newrelease-id',
+            'Sebby Sambom Tolak Tuduhan Penyebar Hoaks',
+            'Sebby Sambom',
+            240000,
+          ),
+          row('radio-newrelease-med', 'Full Moon Meditation', 'Zen', 600000),
+          row('radio-newrelease-zero', 'Bagong Awit', 'Artist Z', 0),
+          row('radio-newrelease-keep', 'Bagong Kanta', 'Artist A', 240000),
+          row(
+            'recent-1',
+            'Makasarili Malambing',
+            'Kristina Dawn, Hev Abi',
+            224000,
+          ),
+        ],
+      );
+      // A non-radio song row must never be touched even if its title matches.
+      await LocalDatabase.instance.ensureImportedSong(
+        id: 'spotify-keep-opm',
+        title: 'OPM Hits 2026',
+        artist: 'User Playlist',
+        durationMs: 3299000,
+      );
+
+      final removed = await LocalDatabase.instance
+          .purgeStaleNewReleaseSongs();
+      expect(removed.toSet(), {
+        'radio-newrelease-opm',
+        'radio-newrelease-zulu',
+        'radio-newrelease-id',
+        'radio-newrelease-med',
+        'radio-newrelease-zero',
+      });
+
+      final staleIds = {
+        'radio-newrelease-opm',
+        'radio-newrelease-zulu',
+        'radio-newrelease-id',
+        'radio-newrelease-med',
+        'radio-newrelease-zero',
+      };
+      final songIds = (await db.query('imported_songs', columns: ['id']))
+          .map((r) => r['id'] as String)
+          .toSet();
+      expect(songIds.intersection(staleIds), isEmpty);
+      expect(
+        songIds,
+        containsAll({
+          'radio-newrelease-keep',
+          'recent-1',
+          'spotify-keep-opm',
+        }),
+      );
+      final linkIds = (await db.query(
+        'imported_playlist_songs',
+        columns: ['song_id'],
+      )).map((r) => r['song_id'] as String).toSet();
+      expect(linkIds.intersection(staleIds), isEmpty);
+      expect(linkIds, containsAll({'radio-newrelease-keep', 'recent-1'}));
+
+      final saved = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userId,
+      );
+      final newReleases = saved.firstWhere(
+        (p) =>
+            LocalDatabase.logicalPlaylistId(p['id'] as String) ==
+            'download-new-releases',
+      );
+      final savedIds = (newReleases['songs'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .map((s) => s['id'])
+          .toSet();
+      expect(savedIds, {'radio-newrelease-keep', 'recent-1'});
+
+      // Idempotent on the next startup once nothing stale remains.
+      expect(await LocalDatabase.instance.purgeStaleNewReleaseSongs(), isEmpty);
+    },
+  );
+
+  test(
     'stale title deletion marker does not hide a playlist that is active in the database',
     () async {
       // Reproduces the "playlist disappears from Library after reopening the
