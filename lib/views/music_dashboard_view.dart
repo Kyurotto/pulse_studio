@@ -161,7 +161,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   String _selectedCategory = 'All';
   String _moreLikeArtist = 'Hev Abi';
   List<RadioStation> _recentStations = const [];
-  late RadioStation _newReleaseStation;
   List<RadioStation> _recommendedStations = const [];
   List<DailyMix> _topMixes = const [];
   List<RadioStation> _moreLikeStations = const [];
@@ -227,7 +226,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     if (!isTest) {
       _initializeDeviceConnect();
       unawaited(_loadRadioDashboard());
-      unawaited(_loadNewReleaseRadio());
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _checkBiometricOffer();
@@ -275,16 +273,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     final artist = _radioService.lastPlayedArtist.trim();
     _moreLikeArtist = artist.isEmpty ? 'Hev Abi' : artist;
     _recentStations = _radioService.getRecentStations();
-    _newReleaseStation = _radioService.getNewReleaseStation();
     _recommendedStations = _radioService.getRecommendedStations();
     _topMixes = _radioService.getTopMixes();
     _moreLikeStations = _radioService.getMoreLikeStations(_moreLikeArtist);
-  }
-
-  Future<void> _loadNewReleaseRadio({bool force = false}) async {
-    final station = await _radioService.fetchNewReleaseStation(force: force);
-    if (!mounted) return;
-    setState(() => _newReleaseStation = station);
   }
 
   /// Loads persisted dashboard state (category + recents) without blocking
@@ -635,17 +626,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     });
     final requestId = ++_searchRequestId;
     _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
-      final isNewReleases = RadioDiscoveryService.isNewReleaseQuery(trimmed);
-      final station = isNewReleases
-          ? await _radioService.fetchNewReleaseStation()
-          : await _radioService.searchArtistRadio(trimmed);
+      final station = await _radioService.searchArtistRadio(trimmed);
       if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _stationSearchResult = station;
         _isSearchingStation = false;
-        if (isNewReleases) {
-          _newReleaseStation = _radioService.getNewReleaseStation();
-        }
       });
     });
   }
@@ -841,10 +826,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   Future<void> _refreshRadioDashboard() async {
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
-    // Refresh the dynamic Popular Radio and New Releases rows too, but never
-    // block the RefreshIndicator on slow network searches.
+    // Refresh the dynamic Popular Radio row too, but never block the
+    // RefreshIndicator on slow network searches.
     unawaited(_loadDynamicRadios());
-    unawaited(_loadNewReleaseRadio(force: true));
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -1777,8 +1761,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         ),
         const SizedBox(height: 28),
       ],
-      _buildNewReleaseSection(isMobile),
-      const SizedBox(height: 28),
       if (_recommendedStations.isNotEmpty) ...[
         _buildRecommendedStationsSection(isMobile),
         const SizedBox(height: 28),
@@ -1848,34 +1830,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       height: 38,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: artists.length + 1,
+        itemCount: artists.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          if (index == 0) {
-            final loading = _loadingArtist == 'New Releases';
-            return ActionChip(
-              avatar: loading
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.fiber_new_rounded, size: 18),
-              label: const Text('New Releases'),
-              labelStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSecondaryOf(context),
-              ),
-              backgroundColor: AppTheme.cardSurfaceOf(context),
-              side: BorderSide(color: AppTheme.borderOf(context)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              onPressed: loading ? null : _openNewReleaseRadio,
-            );
-          }
-          final artist = artists[index - 1];
+          final artist = artists[index];
           final loading = _loadingArtist == artist;
           return ActionChip(
             avatar: loading
@@ -1911,23 +1869,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         },
       ),
     );
-  }
-
-  Future<void> _openNewReleaseRadio() async {
-    if (_loadingArtist != null) return;
-    setState(() => _loadingArtist = 'New Releases');
-    RadioStation station;
-    try {
-      station = await _radioService.fetchNewReleaseStation();
-    } catch (_) {
-      station = _radioService.getNewReleaseStation();
-    }
-    if (!mounted) return;
-    setState(() {
-      _loadingArtist = null;
-      _newReleaseStation = station;
-    });
-    _openStation(station);
   }
 
   Future<void> _openArtistRadio(String artist) async {
@@ -2101,16 +2042,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       isMobile: isMobile,
       loading: _isLoadingDynamicRadios,
       emptyLabel: 'Popular radio is unavailable right now. Pull to refresh.',
-    );
-  }
-
-  Widget _buildNewReleaseSection(bool isMobile) {
-    return _buildStationRail(
-      title: 'New Releases Radio',
-      subtitle: 'Fresh Tagalog and English drops this month.',
-      stations: [_newReleaseStation],
-      isMobile: isMobile,
-      emptyLabel: 'New releases are unavailable right now. Pull to refresh.',
     );
   }
 

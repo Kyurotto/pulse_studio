@@ -15,7 +15,6 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
-import '../services/radio_discovery_service.dart';
 import '../services/session_identity.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
@@ -103,12 +102,6 @@ class LocalDatabase {
       id.startsWith('radio-') ||
       id.startsWith('dailymix-') ||
       id.startsWith('artist-');
-
-  /// Dynamic stations whose track list is fetched live and cached separately.
-  /// An old imported-playlist row for these ids must never shadow the current
-  /// station (e.g. stale New Releases songs after the cache key bumped).
-  static bool isDynamicRadioPlaylistId(String id) =>
-      id == 'new-releases' || id == 'radio-new-releases';
 
   /// Offline snapshot ids created from live stations or Discovery sections.
   static bool isDownloadSnapshotPlaylistId(String id) =>
@@ -317,38 +310,187 @@ class LocalDatabase {
     if (kIsWeb) {
       await restoreWebDatabase(db);
     }
+    await _purgeRemovedNewReleaseData(db);
     await _migrateRadioPlaylistIds(db);
     _syncToWorkspace();
   }
 
+  static const Set<String> _removedNewReleasePlaylistIds = {
+    'new-releases',
+    'radio-new-releases',
+  };
+  static const Set<String> _removedNewReleaseCuratedSongIds = {
+    'recent-1',
+    'recent-2',
+    'recent-3',
+    'recent-4',
+    'recent-5',
+  };
+
+  static bool _isRemovedNewReleaseSongId(String id) =>
+      id.startsWith('radio-newrelease-') ||
+      _removedNewReleaseCuratedSongIds.contains(id);
+
+  /// Drops rows and caches left by the removed New Releases Radio station.
+  /// Generic `download-*` snapshot playlists with the same title stay intact.
+  Future<void> _purgeRemovedNewReleaseData(Database db) async {
+    final removedSongIds = <String>{};
+    try {
+      final playlistRows = await db.query(
+        'imported_playlists',
+        columns: ['id'],
+      );
+      final legacyPlaylistIds = playlistRows
+          .map((r) => r['id'] as String? ?? '')
+          .where(
+            (id) =>
+                id.isNotEmpty &&
+                _removedNewReleasePlaylistIds.contains(logicalPlaylistId(id)),
+          )
+          .toList();
+      final songRows = await db.query('imported_songs', columns: ['id']);
+      final legacySongIds = songRows
+          .map((r) => r['id'] as String? ?? '')
+          .where((id) => id.isNotEmpty && _isRemovedNewReleaseSongId(id))
+          .toList();
+      await db.transaction((txn) async {
+        for (final id in legacyPlaylistIds) {
+          await txn.delete(
+            'imported_playlist_songs',
+            where: 'playlist_id = ?',
+            whereArgs: [id],
+          );
+          await txn.delete(
+            'imported_playlists',
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+        }
+        for (final id in legacySongIds) {
+          final links = await txn.query(
+            'imported_playlist_songs',
+            columns: ['song_id'],
+            where: 'song_id = ?',
+            whereArgs: [id],
+            limit: 1,
+          );
+          if (links.isNotEmpty) continue;
+          await txn.delete('imported_songs', where: 'id = ?', whereArgs: [id]);
+          removedSongIds.add(id);
+        }
+      });
+      for (final id in removedSongIds) {
+        await _deleteCachedAudioFile(id);
+      }
+
+      await db.delete(
+        'app_settings',
+        where: "key LIKE 'cached_new_release_radio_%'",
+      );
+
+      final recentRows = await db.query(
+        'app_settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: ['cached_recent_stations'],
+        limit: 1,
+      );
+      if (recentRows.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(
+            recentRows.first['value'] as String? ?? '',
+          );
+          if (decoded is List) {
+            final filtered = decoded
+                .where(
+                  (e) => !(e is Map && e['id']?.toString() == 'new-releases'),
+                )
+                .toList();
+            if (filtered.length != decoded.length) {
+              await db.update(
+                'app_settings',
+                {'value': jsonEncode(filtered)},
+                where: 'key = ?',
+                whereArgs: ['cached_recent_stations'],
+              );
+            }
+          }
+        } catch (_) {}
+      }
+
+      final stateRows = await db.query(
+        'app_settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: ['last_playback_state_v1'],
+        limit: 1,
+      );
+      if (stateRows.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(stateRows.first['value'] as String? ?? '');
+          if (decoded is Map<String, dynamic> && decoded['queue'] is List) {
+            final queue = decoded['queue'] as List;
+            final currentIndex =
+                (decoded['currentIndex'] as num?)?.toInt() ?? 0;
+            var skippedBeforeIndex = 0;
+            final kept = <dynamic>[];
+            for (var i = 0; i < queue.length; i++) {
+              final item = queue[i];
+              final id = item is Map ? item['id']?.toString() ?? '' : '';
+              if (_isRemovedNewReleaseSongId(id)) {
+                if (i < currentIndex) skippedBeforeIndex++;
+                continue;
+              }
+              kept.add(item);
+            }
+            if (kept.length != queue.length) {
+              if (kept.isEmpty) {
+                await db.delete(
+                  'app_settings',
+                  where: 'key = ?',
+                  whereArgs: ['last_playback_state_v1'],
+                );
+              } else {
+                decoded['queue'] = kept;
+                decoded['currentIndex'] = (currentIndex - skippedBeforeIndex)
+                    .clamp(0, kept.length - 1);
+                await db.update(
+                  'app_settings',
+                  {'value': jsonEncode(decoded)},
+                  where: 'key = ?',
+                  whereArgs: ['last_playback_state_v1'],
+                );
+              }
+            }
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('[LocalDatabase] removed New Releases purge error: $e');
+    }
+  }
+
+  @visibleForTesting
+  Future<void> purgeRemovedNewReleaseDataForTesting() async {
+    await _purgeRemovedNewReleaseData(await database);
+  }
+
   /// Moves legacy radio/Explore and `download-*` snapshot rows to owner-scoped
-  /// stored ids, and promotes active live-station New Releases rows to a
-  /// durable `download-*` snapshot so their offline tracks remain reopenable.
-  /// Safe to run on every startup.
+  /// stored ids. Safe to run on every startup.
   Future<void> _migrateRadioPlaylistIds(Database db) async {
     try {
       final rows = await db.query(
         'imported_playlists',
-        columns: ['id', 'user_id', 'title', 'is_deleted'],
+        columns: ['id', 'user_id'],
       );
       for (final row in rows) {
         final storedId = row['id'] as String? ?? '';
         final owner = row['user_id'] as String? ?? '';
-        final rawTitle = (row['title'] as String? ?? '').trim();
-        final isDeleted = (row['is_deleted'] as int? ?? 0) == 1;
         if (storedId.isEmpty || owner.isEmpty) continue;
         final logicalId = logicalPlaylistId(storedId);
-        final isDynamic = isDynamicRadioPlaylistId(logicalId);
-        if (!isDynamic) {
-          if (guestUserIds.contains(owner)) continue;
-          if (!isUserScopedPlaylistId(logicalId)) continue;
-        } else if (isDeleted) {
-          continue;
-        }
-        final targetLogicalId = isDynamic
-            ? downloadSnapshotId(rawTitle.isEmpty ? 'New Releases' : rawTitle)
-            : logicalId;
-        final scopedId = storedPlaylistId(targetLogicalId, owner);
+        if (guestUserIds.contains(owner)) continue;
+        if (!isUserScopedPlaylistId(logicalId)) continue;
+        final scopedId = storedPlaylistId(logicalId, owner);
         if (scopedId == storedId) continue;
         await db.transaction((txn) async {
           final source = await txn.query(
@@ -376,40 +518,12 @@ class LocalDatabase {
             whereArgs: [storedId],
             orderBy: 'position ASC',
           );
-          if (isDynamic && existing.isNotEmpty) {
-            // Preserve existing snapshot order and append any missing songs.
-            final existingLinks = await txn.query(
-              'imported_playlist_songs',
-              columns: ['song_id', 'position'],
-              where: 'playlist_id = ?',
-              whereArgs: [scopedId],
-            );
-            final existingSongIds = existingLinks
-                .map((l) => l['song_id'] as String? ?? '')
-                .toSet();
-            var nextPos =
-                existingLinks.fold<int>(-1, (maxP, l) {
-                  final pos = l['position'] as int? ?? -1;
-                  return pos > maxP ? pos : maxP;
-                }) +
-                1;
-            for (final link in links) {
-              final songId = link['song_id'] as String? ?? '';
-              if (songId.isEmpty || !existingSongIds.add(songId)) continue;
-              await txn.insert('imported_playlist_songs', {
-                'playlist_id': scopedId,
-                'song_id': songId,
-                'position': nextPos++,
-              }, conflictAlgorithm: ConflictAlgorithm.ignore);
-            }
-          } else {
-            for (final link in links) {
-              await txn.insert('imported_playlist_songs', {
-                'playlist_id': scopedId,
-                'song_id': link['song_id'],
-                'position': link['position'],
-              }, conflictAlgorithm: ConflictAlgorithm.replace);
-            }
+          for (final link in links) {
+            await txn.insert('imported_playlist_songs', {
+              'playlist_id': scopedId,
+              'song_id': link['song_id'],
+              'position': link['position'],
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await txn.delete(
             'imported_playlist_songs',
@@ -2771,10 +2885,8 @@ class LocalDatabase {
     final activePlaylists = <Map<String, dynamic>>[];
     for (final playlist in playlists) {
       final storedId = playlist['id'] as String;
-      final playlistId = logicalPlaylistId(storedId);
       final isDel = (playlist['is_deleted'] as int? ?? 0) == 1;
       if (isDel) continue;
-      if (isDynamicRadioPlaylistId(playlistId)) continue;
 
       if (_isPlaylistDeletedFast(storedId, allSettings)) {
         continue;
@@ -3280,50 +3392,6 @@ class LocalDatabase {
     }
     _syncToWorkspace();
     return ids.toList();
-  }
-
-  /// Removes persisted New Releases Radio rows that the shared Tagalog/US
-  /// English filter rejects (OPM compilations, foreign titles, podcasts,
-  /// books, zero-duration clips) together with their playlist links.
-  Future<List<String>> purgeStaleNewReleaseSongs() async {
-    final db = await database;
-    final removed = <String>[];
-    try {
-      final rows = await db.query(
-        'imported_songs',
-        columns: ['id', 'title', 'artist', 'duration_ms'],
-        where: "id LIKE 'radio-newrelease-%'",
-      );
-      for (final row in rows) {
-        final id = row['id'] as String? ?? '';
-        if (id.isEmpty) continue;
-        final allowed = RadioDiscoveryService.isAllowedNewReleaseSong(
-          row['title'] as String? ?? '',
-          ((row['duration_ms'] as num?)?.toInt() ?? 0) ~/ 1000,
-          artist: row['artist'] as String? ?? '',
-        );
-        if (allowed) continue;
-        removed.add(id);
-      }
-      if (removed.isEmpty) return removed;
-      await db.transaction((txn) async {
-        for (final id in removed) {
-          await txn.delete(
-            'imported_playlist_songs',
-            where: 'song_id = ?',
-            whereArgs: [id],
-          );
-          await txn.delete('imported_songs', where: 'id = ?', whereArgs: [id]);
-        }
-      });
-      for (final id in removed) {
-        await _deleteCachedAudioFile(id);
-      }
-      _syncToWorkspace();
-    } catch (e) {
-      debugPrint('[LocalDatabase] purgeStaleNewReleaseSongs error: $e');
-    }
-    return removed;
   }
 
   /// Retrieves a single imported song from SQLite by [id].
