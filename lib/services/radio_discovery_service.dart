@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import '../data/local_database.dart';
 import '../data/radio_station_presets.dart';
+import '../data/tiktok_trending_curation.dart';
 import '../models/song_model.dart';
 import 'track_enrichment_service.dart';
 
@@ -188,7 +189,22 @@ class DailyMix {
 class RadioDiscoveryService {
   static const String newReleaseStationId = 'new-releases';
   static const String _newReleaseCacheKey = 'cached_new_release_radio_v8';
+  static const String _tiktokCacheKey = 'cached_tiktok_trending_stations';
   static const Duration newReleaseCacheTtl = Duration(hours: 12);
+  static const List<String> _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
   static final RegExp _newReleaseQueryPattern = RegExp(
     r'\b(new\s*(release|releases|music|song|songs|album|albums)|latest\s*(release|releases|music|song|songs)|bagong\s*(kanta|musika|awit|release))\b',
     caseSensitive: false,
@@ -196,6 +212,7 @@ class RadioDiscoveryService {
 
   final http.Client _client;
   final TrackEnrichmentService _enrichment;
+  final DateTime Function() _clock;
 
   /// Maximum number of dynamically-discovered artist stations retained in
   /// memory. Discovery searches are unbounded by nature, so without a cap the
@@ -211,6 +228,7 @@ class RadioDiscoveryService {
   RadioStation? _cachedNewReleaseRadio;
   List<RadioStation> _recentStations = [];
   String _lastPlayedArtist = '';
+  final Map<int, RadioStation> _tiktokSnapshots = {};
 
   /// Most recently played or selected artist. Empty until the dashboard has
   /// loaded the persisted value; callers fall back to `Hev Abi`.
@@ -219,8 +237,10 @@ class RadioDiscoveryService {
   RadioDiscoveryService({
     http.Client? client,
     TrackEnrichmentService? enrichmentService,
+    DateTime Function()? clock,
   }) : _client = client ?? http.Client(),
-       _enrichment = enrichmentService ?? TrackEnrichmentService();
+       _enrichment = enrichmentService ?? TrackEnrichmentService(),
+       _clock = clock ?? DateTime.now;
   static final RadioDiscoveryService instance = RadioDiscoveryService();
 
   /// Number of artist stations currently held in the discovery cache.
@@ -295,9 +315,192 @@ class RadioDiscoveryService {
         // the curated fallback shows instead of an empty row.
         if (restored.songs.isNotEmpty) _cachedNewReleaseRadio = restored;
       }
+      final tiktokJson = await db.getSetting(_tiktokCacheKey);
+      if (tiktokJson != null && tiktokJson.isNotEmpty) {
+        final map = jsonDecode(tiktokJson) as Map<String, dynamic>;
+        _tiktokSnapshots.clear();
+        for (final entry in map.entries) {
+          final year = int.tryParse(entry.key);
+          if (year == null || entry.value is! Map) continue;
+          final station = RadioStation.fromMap(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+          if (station.songs.isNotEmpty) _tiktokSnapshots[year] = station;
+        }
+      }
     } catch (e) {
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
     }
+    await syncTikTokTrendingStations();
+  }
+
+  /// Stable station id for a TikTok trending year, e.g. `tiktok-trending-2026`.
+  static String tiktokStationId(int year) => 'tiktok-trending-$year';
+
+  /// Stable station title for a TikTok trending year.
+  static String tiktokStationTitle(int year) =>
+      'TikTok Trending Sounds $year';
+
+  /// Current year's TikTok station followed by archived prior-year stations.
+  /// Never returns an empty station; returns an empty list when no curated
+  /// tracks exist at all so the caller can hide the section.
+  List<RadioStation> getTikTokTrendingStations() {
+    final now = _clock();
+    final currentYear = now.year;
+    final years = <int>{
+      currentYear,
+      ...tiktokTrendingCurations.keys.where((year) => year <= currentYear),
+      ..._tiktokSnapshots.keys.where((year) => year <= currentYear),
+    }.toList()..sort((a, b) => b.compareTo(a));
+    final stations = <RadioStation>[];
+    for (final year in years) {
+      final station = _tiktokStationForYear(year, now);
+      if (station != null && station.songs.isNotEmpty) stations.add(station);
+    }
+    return stations;
+  }
+
+  RadioStation? _tiktokStationForYear(int year, DateTime now) {
+    final isCurrent = year == now.year;
+    final snapshot = _tiktokSnapshots[year];
+    // Prior-year archives stay frozen at the last content saved while current.
+    if (!isCurrent && snapshot != null && snapshot.songs.isNotEmpty) {
+      return snapshot;
+    }
+    final curated = _latestTikTokCurated(year, isCurrent ? now.month : 12);
+    if (curated != null) {
+      return _buildTikTokStation(
+        year,
+        curated.month,
+        curated.seeds,
+        isArchive: !isCurrent,
+      );
+    }
+    if (snapshot != null && snapshot.songs.isNotEmpty) return snapshot;
+    if (!isCurrent) return null;
+    // A new year with no curated list yet keeps the latest available songs so
+    // the station is never empty.
+    final fallback = _latestTikTokBefore(year);
+    if (fallback == null) return null;
+    return _buildTikTokStation(
+      year,
+      fallback.month,
+      fallback.seeds,
+      isArchive: false,
+      isFallback: true,
+    );
+  }
+
+  ({int month, List<RadioTrackSeed> seeds})? _latestTikTokCurated(
+    int year,
+    int maxMonth,
+  ) {
+    final months = tiktokTrendingCurations[year];
+    if (months == null) return null;
+    final eligible =
+        months.keys
+            .where((month) => month >= 1 && month <= maxMonth)
+            .toList()
+          ..sort();
+    for (final month in eligible.reversed) {
+      final seeds = months[month];
+      if (seeds != null && seeds.isNotEmpty) {
+        return (month: month, seeds: seeds);
+      }
+    }
+    return null;
+  }
+
+  ({int month, List<RadioTrackSeed> seeds})? _latestTikTokBefore(int year) {
+    final years =
+        tiktokTrendingCurations.keys.where((y) => y < year).toList()..sort();
+    for (final priorYear in years.reversed) {
+      final latest = _latestTikTokCurated(priorYear, 12);
+      if (latest != null) return latest;
+    }
+    return null;
+  }
+
+  RadioStation _buildTikTokStation(
+    int year,
+    int month,
+    List<RadioTrackSeed> seeds, {
+    required bool isArchive,
+    bool isFallback = false,
+  }) {
+    const accent = Color(0xFF25F4EE);
+    const pink = Color(0xFFFE2C55);
+    final id = tiktokStationId(year);
+    final subtitle = isArchive
+        ? 'Global TikTok trends · $year archive'
+        : isFallback
+        ? 'Global TikTok trends · latest global picks'
+        : 'Global TikTok trends · ${_monthNames[month - 1]} $year';
+    return RadioStation(
+      id: id,
+      title: tiktokStationTitle(year),
+      artistName: 'TikTok $year',
+      subtitle: subtitle,
+      backgroundColor: accent,
+      gradientColors: const [accent, pink],
+      songs: _songsFromSeeds(seeds, idPrefix: id, accent: accent),
+      updatedAt: _clock(),
+    );
+  }
+
+  /// Persists the current year's station and freezes any newly archived years.
+  /// Failures are swallowed so stations still work without local storage.
+  Future<void> syncTikTokTrendingStations() async {
+    final currentYear = _clock().year;
+    final stations = getTikTokTrendingStations();
+    var changed = false;
+    for (final station in stations) {
+      final year = _yearFromTikTokStationId(station.id);
+      if (year == null || station.songs.isEmpty) continue;
+      // Never rewrite a frozen archive that already has saved content.
+      if (year < currentYear &&
+          _tiktokSnapshots[year]?.songs.isNotEmpty == true) {
+        continue;
+      }
+      final existing = _tiktokSnapshots[year];
+      if (existing != null && _sameTikTokStation(existing, station)) continue;
+      _tiktokSnapshots[year] = station;
+      changed = true;
+    }
+    if (!changed) return;
+    try {
+      await LocalDatabase.instance.setSetting(
+        _tiktokCacheKey,
+        jsonEncode({
+          for (final entry in _tiktokSnapshots.entries)
+            '${entry.key}': entry.value.toMap(),
+        }),
+      );
+    } catch (e) {
+      debugPrint('[RadioDiscoveryService] syncTikTokTrendingStations failed: $e');
+    }
+  }
+
+  static int? _yearFromTikTokStationId(String id) {
+    const prefix = 'tiktok-trending-';
+    if (!id.startsWith(prefix)) return null;
+    return int.tryParse(id.substring(prefix.length));
+  }
+
+  static bool _sameTikTokStation(RadioStation a, RadioStation b) {
+    if (a.id != b.id ||
+        a.subtitle != b.subtitle ||
+        a.songs.length != b.songs.length) {
+      return false;
+    }
+    for (var i = 0; i < a.songs.length; i++) {
+      final x = a.songs[i];
+      final y = b.songs[i];
+      if (x.id != y.id || x.title != y.title || x.artist != y.artist) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Artist pills shown above the Home feed.
@@ -493,6 +696,7 @@ class RadioDiscoveryService {
       ...getPopularRadios(),
       ...getRecommendedStations(),
       ...getRecentStations(),
+      ...getTikTokTrendingStations(),
     ];
     for (final station in candidates) {
       if (matches(station)) return station;
@@ -932,6 +1136,7 @@ class RadioDiscoveryService {
     addStations(_cachedGlobalRadios);
     addStations(_recentStations);
     addStations(_defaultRecentStations());
+    addStations(getTikTokTrendingStations());
     addStations(_fallbackPopularRadios());
     addStations(_fallbackOpmRadios());
     addStations(_fallbackGlobalRadios());

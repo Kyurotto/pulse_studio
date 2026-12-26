@@ -301,6 +301,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       }
     } catch (_) {}
     await _radioService.refreshRecentStations();
+    await _radioService.syncTikTokTrendingStations();
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -839,6 +840,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
 
   Future<void> _refreshRadioDashboard() async {
     await _radioService.refreshRecentStations();
+    await _radioService.syncTikTokTrendingStations();
     // Refresh the dynamic Popular Radio and New Releases rows too, but never
     // block the RefreshIndicator on slow network searches.
     unawaited(_loadDynamicRadios());
@@ -1768,6 +1770,13 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       ],
       _buildPopularRadioSection(isMobile),
       const SizedBox(height: 28),
+      if (_radioService.getTikTokTrendingStations().isNotEmpty) ...[
+        _buildTikTokTrendingSection(
+          _radioService.getTikTokTrendingStations(),
+          isMobile,
+        ),
+        const SizedBox(height: 28),
+      ],
       _buildNewReleaseSection(isMobile),
       const SizedBox(height: 28),
       if (_recommendedStations.isNotEmpty) ...[
@@ -2102,6 +2111,19 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       stations: [_newReleaseStation],
       isMobile: isMobile,
       emptyLabel: 'New releases are unavailable right now. Pull to refresh.',
+    );
+  }
+
+  Widget _buildTikTokTrendingSection(
+    List<RadioStation> stations,
+    bool isMobile,
+  ) {
+    return _buildStationRail(
+      title: 'TikTok Trending Radio',
+      subtitle: 'Global TikTok trending sounds, one station per year.',
+      stations: stations,
+      isMobile: isMobile,
+      emptyLabel: '',
     );
   }
 
@@ -2478,6 +2500,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         : _radioService.getPopularRadios();
     final opmRadios = _radioService.getOpmRadios();
     final globalRadios = _radioService.getGlobalRadios();
+    final tiktokStations = _radioService.getTikTokTrendingStations();
 
     if (_isLoadingDynamicRadios && _dynamicPopularRadios.isEmpty) {
       return ExploreSkeleton(reduceAnimations: _controller.reduceAnimations);
@@ -2561,6 +2584,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
         ),
 
         const SizedBox(height: 36),
+
+        if (tiktokStations.isNotEmpty) ...[
+          _buildTikTokTrendingSection(tiktokStations, false),
+          const SizedBox(height: 36),
+        ],
 
         // Section 2: "More like Sugarfree" (OPM Radio) matching Screenshot 3
         Row(
