@@ -54,8 +54,8 @@ void main() {
     });
 
     expect(find.text('Your Library'), findsOneWidget);
-    expect(find.text('Import Spotify link'), findsOneWidget);
-    expect(find.text('Create playlist'), findsOneWidget);
+    expect(find.byTooltip('Import Spotify link'), findsOneWidget);
+    expect(find.byTooltip('Create playlist'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
@@ -75,8 +75,8 @@ void main() {
     }, controller: controller);
 
     expect(find.text('Your Library'), findsWidgets);
-    expect(find.text('Import Spotify link'), findsOneWidget);
-    expect(find.text('Create playlist'), findsOneWidget);
+    expect(find.byTooltip('Import Spotify link'), findsOneWidget);
+    expect(find.byTooltip('Create playlist'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
     controller.dispose();

@@ -116,8 +116,8 @@ void main() {
 
     // Header actions
     expect(find.text('Your Library'), findsWidgets);
-    expect(find.text('Import Spotify link'), findsWidgets);
-    expect(find.text('Create playlist'), findsWidgets);
+    expect(find.byTooltip('Import Spotify link'), findsWidgets);
+    expect(find.byTooltip('Create playlist'), findsWidgets);
 
     // Filter pills
     expect(find.text('Playlists'), findsWidgets);
@@ -191,7 +191,7 @@ void main() {
 
     await pumpDashboard(tester, () async {
       // Tap Create playlist button
-      await tester.tap(find.text('Create playlist').first);
+      await tester.tap(find.byTooltip('Create playlist').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 

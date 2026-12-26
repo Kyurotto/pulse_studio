@@ -170,12 +170,12 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.byTooltip('Continue with Google'), findsOneWidget);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.byTooltip('Continue with Google'), findsOneWidget);
     final createAccountButton = find.widgetWithText(
       TextButton,
       'Create account',
@@ -183,12 +183,12 @@ void main() {
     await tester.ensureVisible(createAccountButton);
     await tester.tap(createAccountButton);
     await tester.pumpAndSettle();
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.byTooltip('Continue with Google'), findsOneWidget);
 
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await tester.pumpWidget(buildTestWidget());
     await tester.pumpAndSettle();
-    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.byTooltip('Continue with Google'), findsNothing);
   });
 
   testWidgets('Windows Google sign-in can be cancelled from the auth view', (
@@ -217,7 +217,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final googleSignInButton = find.text('Continue with Google');
+    final googleSignInButton = find.byTooltip('Continue with Google');
     await tester.ensureVisible(googleSignInButton);
     await tester.tap(googleSignInButton);
     await tester.pump();
