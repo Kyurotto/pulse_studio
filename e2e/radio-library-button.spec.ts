@@ -76,6 +76,8 @@ test('radio card adds to library and can undo on every viewport', async ({
   expect(undoBox!.y + undoBox!.height).toBeLessThanOrEqual(
     (viewport?.height ?? 0) - 8,
   );
+  // Undo must auto-hide after the default 4 second window instead of lingering.
+  await expect(undoButton).toBeHidden({ timeout: 8_000 });
 
   await expect(
     page.getByRole('button', { name: 'Add to your library' }).first(),

@@ -454,13 +454,22 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     );
   }
 
+  bool _radioLibraryToggleBusy = false;
+
   Future<void> _toggleRadioLibrary(RadioStation station) async {
+    if (_radioLibraryToggleBusy) return;
     final existing = _controller.libraryPlaylistForTitle(station.title);
     if (existing == null) {
       _fastImportRadio(station);
       return;
     }
-    final removed = await _controller.deletePlaylist(existing.id);
+    _radioLibraryToggleBusy = true;
+    bool removed;
+    try {
+      removed = await _controller.deletePlaylist(existing.id);
+    } finally {
+      _radioLibraryToggleBusy = false;
+    }
     if (!mounted) return;
     final chromeBox =
         _bottomChromeKey.currentContext?.findRenderObject() as RenderBox?;
@@ -471,6 +480,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        duration: const Duration(seconds: 4),
+        persist: false,
         behavior: SnackBarBehavior.floating,
         margin: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
         content: Text('Removed "${station.title}" from your Library.'),
