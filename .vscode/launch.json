@@ -9,6 +9,7 @@
       "toolArgs": [
         "-d",
         "windows",
+        "--release",
         "--dart-define-from-file=google_oauth.local.json"
       ]
     },

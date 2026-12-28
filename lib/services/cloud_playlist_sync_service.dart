@@ -62,17 +62,33 @@ class CloudPlaylistSyncService {
 
     var user = auth.currentUser;
     if (user == null) {
-      // On desktop the Firebase session is rebuilt at startup from a stored
-      // Google refresh token (the SDK persists nothing itself), so wait for
-      // that attempt instead of silently treating the account as local-only.
-      try {
-        await AuthService.instance.ensureDesktopSession().timeout(
-          const Duration(seconds: 8),
-        );
-      } catch (_) {}
-      user = auth.currentUser;
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        // On desktop the Firebase session is rebuilt at startup from a stored
+        // Google refresh token (the SDK persists nothing itself), so wait for
+        // that attempt instead of silently treating the account as local-only.
+        try {
+          await AuthService.instance.ensureDesktopSession().timeout(
+            const Duration(seconds: 8),
+          );
+        } catch (_) {}
+        user = auth.currentUser;
+      } else {
+        // Web and mobile restore persisted Firebase sessions asynchronously.
+        // The first event can be `null` while FirebaseAuth is still restoring,
+        // so wait for a non-null user (or the timeout) instead of accepting
+        // the first null and treating the account as local-only.
+        try {
+          user = await auth.authStateChanges()
+              .where((candidate) => candidate != null)
+              .first
+              .timeout(const Duration(seconds: 15));
+        } catch (_) {}
+        user ??= auth.currentUser;
+      }
     }
-    if (user == null) return null;
+    if (user == null) {
+      return null;
+    }
     if (!firebaseSessionMatchesLocalEmail(
       user.email,
       AuthService.instance.userEmail,
@@ -106,7 +122,9 @@ class CloudPlaylistSyncService {
     } else {
       if (!_available) return const CloudSyncOutcome.localOnly();
       final session = await _session();
-      if (session == null) return const CloudSyncOutcome.localOnly();
+      if (session == null) {
+        return const CloudSyncOutcome.localOnly();
+      }
       final (firestore, user) = session;
 
       // Retry tombstones queued while offline before reading, so a deleted
@@ -216,6 +234,9 @@ class CloudPlaylistSyncService {
         }
       }
 
+      debugPrint(
+        '[CloudPlaylistSync] restore done: remote=${remoteIds.length}',
+      );
       return const CloudSyncOutcome.synced();
     } catch (e) {
       debugPrint('[CloudPlaylistSync] restore failed: $e');

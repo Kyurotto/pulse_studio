@@ -2231,6 +2231,15 @@ class LocalDatabase {
     return res.trim();
   }
 
+  /// Epoch-ms timestamp of the last deletion for [playlistId].
+  ///
+  /// Older builds stored only `deleted_playlist_<id> = true` with no time, so
+  /// a re-imported copy from another device could never be restored. Newer
+  /// markers keep the legacy boolean for compatibility and record the time
+  /// here so a strictly newer cloud copy can win (newest-wins).
+  static String playlistDeletedAtKey(String playlistId) =>
+      'deleted_playlist_at_$playlistId';
+
   /// Checks whether a playlist has been deleted or marked as deleted in settings.
   Future<bool> isPlaylistDeleted(
     String playlistId, {
@@ -2381,10 +2390,14 @@ class LocalDatabase {
     final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
     final keysToRemove = <String>{
       'deleted_playlist_$targetId',
+      playlistDeletedAtKey(targetId),
       // Also clear any legacy unscoped marker so a deliberate re-import is
       // not blocked by a deletion recorded before account-scoped ids.
       'deleted_playlist_$logicalId',
+      playlistDeletedAtKey(logicalId),
       if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
+      if (cleanLogicalId != logicalId)
+        playlistDeletedAtKey(cleanLogicalId),
     };
 
     if (!isScoped && title != null && title.isNotEmpty) {
@@ -2485,6 +2498,9 @@ class LocalDatabase {
   }
 
   /// Updates only the image_url of an imported playlist.
+  ///
+  /// Cover art is derived metadata: refreshing it must not bump `updated_at`,
+  /// or every app launch would make stale local playlists outrank the cloud.
   Future<void> updateImportedPlaylistImageUrl(
     String playlistId,
     String imageUrl, {
@@ -2492,15 +2508,13 @@ class LocalDatabase {
   }) async {
     try {
       final db = await database;
-      await db.update(
+      final updated = await db.update(
         'imported_playlists',
-        {
-          'image_url': imageUrl,
-          'updated_at': DateTime.now().millisecondsSinceEpoch,
-        },
-        where: 'id = ?',
-        whereArgs: [storedPlaylistId(playlistId, userId)],
+        {'image_url': imageUrl},
+        where: 'id = ? AND (image_url IS NULL OR image_url != ?)',
+        whereArgs: [storedPlaylistId(playlistId, userId), imageUrl],
       );
+      if (updated > 0) await _syncToWorkspace();
     } catch (_) {}
   }
 
@@ -2571,6 +2585,14 @@ class LocalDatabase {
         'created_at': createdAt,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      // Replace old links so songs removed from the playlist (or dropped by a
+      // newer cloud copy) do not linger.
+      await txn.delete(
+        'imported_playlist_songs',
+        where: 'playlist_id = ?',
+        whereArgs: [storedId],
+      );
 
       for (var i = 0; i < songs.length; i++) {
         final song = songs[i];
@@ -3171,8 +3193,13 @@ class LocalDatabase {
       );
 
       // 2. Persist deleted settings so that this playlist NEVER resurrects across app restarts
+      final deletedAt = DateTime.now().millisecondsSinceEpoch;
       await setSetting('deleted_playlist_$playlistId', 'true');
+      await setSetting(playlistDeletedAtKey(playlistId), '$deletedAt');
       await setSetting('deleted_playlist_$cleanId', 'true');
+      if (cleanId != playlistId) {
+        await setSetting(playlistDeletedAtKey(cleanId), '$deletedAt');
+      }
       if (titleKey.isNotEmpty) {
         await setSetting('deleted_playlist_$titleKey', 'true');
         for (final uid in [
@@ -3243,8 +3270,13 @@ class LocalDatabase {
       }
     } else {
       final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
+      final deletedAt = DateTime.now().millisecondsSinceEpoch;
       await setSetting('deleted_playlist_$playlistId', 'true');
+      await setSetting(playlistDeletedAtKey(playlistId), '$deletedAt');
       await setSetting('deleted_playlist_$cleanId', 'true');
+      if (cleanId != playlistId) {
+        await setSetting(playlistDeletedAtKey(cleanId), '$deletedAt');
+      }
       await db.delete(
         'imported_playlists',
         where: 'id = ? OR id LIKE ?',
@@ -3287,6 +3319,10 @@ class LocalDatabase {
       }
     }
     await setSetting('deleted_playlist_$storedId', 'true');
+    await setSetting(
+      playlistDeletedAtKey(storedId),
+      '${DateTime.now().millisecondsSinceEpoch}',
+    );
     await db.delete(
       'imported_playlists',
       where: 'id = ?',
@@ -3313,12 +3349,22 @@ class LocalDatabase {
     String? userId,
   }) async {
     final db = await database;
+    final storedId = storedPlaylistId(playlistId, userId);
     await db.delete(
       'imported_playlist_songs',
       where: 'playlist_id = ? AND song_id = ?',
-      whereArgs: [storedPlaylistId(playlistId, userId), songId],
+      whereArgs: [storedId, songId],
     );
-    _syncToWorkspace();
+    final updated = await db.update(
+      'imported_playlists',
+      {'updated_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [storedId],
+    );
+    await _syncToWorkspace();
+    if (updated > 0 && (userId ?? '').isNotEmpty) {
+      await resyncImportedPlaylistToCloud(id: storedId, userId: userId!);
+    }
   }
 
   /// Soft-deletes an imported song so that it never appears on the dashboard or library,
@@ -3387,6 +3433,9 @@ class LocalDatabase {
       }
       await db.delete(entry.$1);
     }
+    // Reset playlist timestamps so a subsequent cloud reconcile cannot treat
+    // these newly-emptied local rows as newer than Firestore and push tracks:[].
+    await db.update('imported_playlists', {'updated_at': 0});
     for (final id in ids) {
       await _deleteCachedAudioFile(id);
     }
@@ -4158,6 +4207,7 @@ class LocalDatabase {
         }
       }
       await setSetting('deleted_playlist_$storedId', 'true');
+      await setSetting(playlistDeletedAtKey(storedId), '$updatedAtMillis');
       await db.update(
         'imported_playlists',
         {'is_deleted': 1, 'updated_at': updatedAtMillis},
@@ -4168,8 +4218,14 @@ class LocalDatabase {
       return true;
     }
 
-    // A local deletion is authoritative: never bring it back from the cloud.
-    if (await getSetting('deleted_playlist_$storedId') == 'true') return false;
+    // A local deletion blocks older cloud copies. A strictly newer cloud copy
+    // (re-imported on another device) wins, matching the newest-wins contract.
+    if (await getSetting('deleted_playlist_$storedId') == 'true') {
+      final deletedAt = int.tryParse(
+        await getSetting(playlistDeletedAtKey(storedId)) ?? '',
+      );
+      if (deletedAt == null || updatedAtMillis <= deletedAt) return false;
+    }
     // Legacy builds wrote radio/snapshot delete markers under the unscoped
     // logical id without recording which account deleted them. Honour the
     // shared marker so an old local delete cannot revive a surviving live
@@ -4197,6 +4253,22 @@ class LocalDatabase {
     if (existing.isNotEmpty) {
       final localUpdated = existing.first['updated_at'] as int? ?? 0;
       if (localUpdated >= updatedAtMillis) return false;
+      // Guard against an empty cloud doc wiping locally-stored tracks (e.g.
+      // after a device pushed a playlist whose songs table had been cleared).
+      if (songs.isEmpty) {
+        final countRow = await db.rawQuery(
+          'SELECT COUNT(*) AS c FROM imported_playlist_songs WHERE playlist_id = ?',
+          [storedId],
+        );
+        final localSongCount = (countRow.first['c'] as num?)?.toInt() ?? 0;
+        if (localSongCount > 0) {
+          debugPrint(
+            '[LocalDatabase] ignoring empty cloud overwrite for $storedId '
+            '(local has $localSongCount songs)',
+          );
+          return false;
+        }
+      }
       createdAt = existing.first['created_at'] as int? ?? createdAt;
     }
 
@@ -4279,6 +4351,16 @@ class LocalDatabase {
           },
         )
         .toList();
+
+    // Never push an empty active playlist over Firestore during background
+    // reconciliation: an empty local row (e.g. after clearImportedSongs or a
+    // partial sync) would wipe valid tracks across every signed-in device.
+    if (songs.isEmpty) {
+      debugPrint(
+        '[LocalDatabase] skipping empty cloud resync for $id',
+      );
+      return const CloudSyncOutcome.localOnly();
+    }
 
     List<int>? gradient;
     final rawGradient = row['gradient_colors'] as String?;

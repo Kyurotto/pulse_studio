@@ -308,6 +308,101 @@ void main() {
     },
   );
 
+  group('sync change propagation', () {
+    test('image URL refresh keeps updated_at and skips unchanged URL', () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-cover',
+        userId: 'user-x',
+        title: 'Cover Playlist',
+        imageUrl: 'https://example.com/old.jpg',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(1),
+      );
+
+      await LocalDatabase.instance.updateImportedPlaylistImageUrl(
+        'p-cover',
+        'https://example.com/new.jpg',
+        userId: 'user-x',
+      );
+      var row = (await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['p-cover'],
+      )).first;
+      expect(row['image_url'], 'https://example.com/new.jpg');
+      expect(row['updated_at'], 1000);
+
+      await LocalDatabase.instance.updateImportedPlaylistImageUrl(
+        'p-cover',
+        'https://example.com/new.jpg',
+        userId: 'user-x',
+      );
+      row = (await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['p-cover'],
+      )).first;
+      expect(row['updated_at'], 1000);
+    });
+
+    test('newer cloud copy replaces old playlist track links', () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-tracks',
+        userId: 'user-x',
+        title: 'Tracks',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(3),
+      );
+      final changed = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p-tracks',
+            userId: 'user-x',
+            title: 'Tracks',
+            updatedAtMillis: 2000,
+            isDeleted: false,
+            songs: songsFor(1),
+          );
+
+      expect(changed, isTrue);
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      final playlist = loaded.firstWhere((p) => p['id'] == 'p-tracks');
+      expect((playlist['songs'] as List).map((s) => s['id']), ['song-0']);
+    });
+
+    test('deleting a song bumps playlist updated_at and removes its link', () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-remove-song',
+        userId: 'user-x',
+        title: 'Remove Song',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(2),
+      );
+
+      await LocalDatabase.instance.deleteImportedSongFromPlaylist(
+        playlistId: 'p-remove-song',
+        songId: 'song-1',
+        userId: 'user-x',
+      );
+
+      final row = (await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['p-remove-song'],
+      )).first;
+      expect(row['updated_at'] as int, greaterThan(1000));
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      final playlist = loaded.firstWhere((p) => p['id'] == 'p-remove-song');
+      expect((playlist['songs'] as List).map((s) => s['id']), ['song-0']);
+    });
+  });
+
   group('restoreForUser logical-id document selection', () {
     const userId = 'user-x';
     const logicalId = 'radio-dyn-cloud';
@@ -590,8 +685,60 @@ void main() {
     });
   });
 
+  group('newest-wins over local delete marker', () {
+    test('strictly newer cloud copy revives a deleted playlist', () async {
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: 'p-revive',
+        userId: 'user-x',
+        title: 'Revive Me',
+        songs: songsFor(1),
+      );
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        'p-revive',
+        userId: 'user-x',
+      );
+      final deletedAt = int.parse(
+        (await LocalDatabase.instance.getSetting(
+          LocalDatabase.playlistDeletedAtKey('p-revive'),
+        ))!,
+      );
+
+      final older = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p-revive',
+            userId: 'user-x',
+            title: 'Revive Me',
+            updatedAtMillis: deletedAt - 1000,
+            isDeleted: false,
+            songs: songsFor(1),
+          );
+      expect(older, isFalse);
+
+      final newer = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p-revive',
+            userId: 'user-x',
+            title: 'Revive Me',
+            updatedAtMillis: deletedAt + 1000,
+            isDeleted: false,
+            songs: songsFor(1),
+          );
+      expect(newer, isTrue);
+      expect(
+        await LocalDatabase.instance.getSetting(
+          LocalDatabase.playlistDeletedAtKey('p-revive'),
+        ),
+        isNull,
+      );
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      expect(loaded.map((p) => p['id']), contains('p-revive'));
+    });
+  });
+
   group('cloud sync notice text', () {
-    test('maps outcomes to device-only / pending banners', () {
+    test('cloud sync notice text maps outcomes to device-only / pending banners', () {
       expect(cloudSyncNoticeText(const CloudSyncOutcome.synced()), isNull);
       expect(
         cloudSyncNoticeText(const CloudSyncOutcome.localOnly()),
@@ -601,6 +748,73 @@ void main() {
         cloudSyncNoticeText(const CloudSyncOutcome.pending()),
         'Imported on this device. Cloud sync pending - retrying when online.',
       );
+    });
+  });
+
+  group('empty playlist sync guards', () {
+    test('empty cloud doc does not wipe locally-stored tracks', () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-nonempty',
+        userId: 'user-x',
+        title: 'Earl Agustin',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(3),
+      );
+
+      final applied = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p-nonempty',
+            userId: 'user-x',
+            title: 'Earl Agustin',
+            updatedAtMillis: 9000,
+            isDeleted: false,
+            songs: const [],
+          );
+
+      expect(applied, isFalse);
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      final playlist = loaded.firstWhere((p) => p['id'] == 'p-nonempty');
+      expect((playlist['songs'] as List).length, 3);
+    });
+
+    test('resyncImportedPlaylistToCloud skips empty active playlists', () async {
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'p-empty-resync',
+        userId: 'user-x',
+        title: 'Ed Sheeran',
+        songs: const [],
+      );
+
+      final outcome = await LocalDatabase.instance
+          .resyncImportedPlaylistToCloud(
+            id: 'p-empty-resync',
+            userId: 'user-x',
+          );
+
+      expect(outcome.isLocalOnly, isTrue);
+    });
+
+    test('clearImportedSongs resets playlist updated_at to 0', () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-cleared',
+        userId: 'user-x',
+        title: 'Cleared Test',
+        updatedAtMillis: 5000,
+        isDeleted: false,
+        songs: songsFor(2),
+      );
+
+      await LocalDatabase.instance.clearImportedSongs();
+
+      final row = (await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['p-cleared'],
+      )).first;
+      expect(row['updated_at'], 0);
     });
   });
 }

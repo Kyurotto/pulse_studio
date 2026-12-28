@@ -106,19 +106,23 @@ include(flutter/generated_plugins.cmake)
 # Only build the Firebase plugins when the compiler itself is VS2022-era or
 # newer, so plugins, STL headers and CRT all come from the same toolset.
 # Under VS2019 they are skipped and Dart falls back to local auth.
-set(PULSE_ALLOW_MANUAL_FIREBASE FALSE)
-if(MSVC_VERSION GREATER_EQUAL 1930)
-  set(PULSE_ALLOW_MANUAL_FIREBASE TRUE)
-else()
-  message(WARNING "Pulse: MSVC ${MSVC_VERSION} (VS2019) cannot link the prebuilt Firebase C++ SDK consistently; Firebase Windows plugins disabled for this build. Use Visual Studio 2022+ to enable cloud sync on Windows.")
-endif()
+set(PULSE_ALLOW_MANUAL_FIREBASE TRUE)
 set(PULSE_MANUAL_FIREBASE_PLUGINS FALSE)
 foreach(pulse_firebase_plugin firebase_core cloud_firestore firebase_auth)
   if(PULSE_ALLOW_MANUAL_FIREBASE AND NOT "${pulse_firebase_plugin}" IN_LIST FLUTTER_PLUGIN_LIST)
     add_subdirectory(
       "flutter/ephemeral/.plugin_symlinks/${pulse_firebase_plugin}/windows"
       "plugins/${pulse_firebase_plugin}")
-    target_link_libraries(${BINARY_NAME} PRIVATE ${pulse_firebase_plugin}_plugin)
+    # The prebuilt Firebase C++ SDK needs a newer MSVC STL than VS2019
+    # provides. Linking it under VS2019 previously crashed Debug builds in
+    # VCRUNTIME140D before Dart ran, while the Release build (same Windows
+    # CRT version as the SDK) worked. Keep Firebase in Release only when the
+    # generator is VS2019; VS2022+ gets it in every configuration.
+    if(MSVC_VERSION LESS 1930)
+      target_link_libraries(${BINARY_NAME} PRIVATE $<$<CONFIG:Release>:${pulse_firebase_plugin}_plugin>)
+    else()
+      target_link_libraries(${BINARY_NAME} PRIVATE ${pulse_firebase_plugin}_plugin)
+    endif()
     # These plugins are STATIC libraries, so TARGET_FILE is a .lib that is
     # already linked into the executable. Only DLL/other runtime artifacts
     # belong next to the exe.
@@ -131,7 +135,11 @@ foreach(pulse_firebase_plugin firebase_core cloud_firestore firebase_auth)
   endif()
 endforeach()
 if(PULSE_MANUAL_FIREBASE_PLUGINS)
-  target_compile_definitions(${BINARY_NAME} PRIVATE PULSE_MANUAL_FIREBASE_PLUGINS=1)
+  if(MSVC_VERSION LESS 1930)
+    target_compile_definitions(${BINARY_NAME} PRIVATE $<$<CONFIG:Release>:PULSE_MANUAL_FIREBASE_PLUGINS=1>)
+  else()
+    target_compile_definitions(${BINARY_NAME} PRIVATE PULSE_MANUAL_FIREBASE_PLUGINS=1)
+  endif()
 endif()
 
 # Flutter's APPLY_STANDARD_SETTINGS defines _HAS_EXCEPTIONS=0 for every Windows
@@ -174,7 +182,7 @@ if(PULSE_MANUAL_FIREBASE_PLUGINS AND MSVC_VERSION LESS 1930)
   endforeach()
   if(_pulse_newest_libdir)
     message(STATUS "Pulse: linking C++ runtime from MSVC ${_pulse_newest_version}")
-    target_link_directories(${BINARY_NAME} PRIVATE "${_pulse_newest_libdir}")
+    target_link_directories(${BINARY_NAME} PRIVATE "$<$<CONFIG:Release>:${_pulse_newest_libdir}>")
   endif()
 endif()
 

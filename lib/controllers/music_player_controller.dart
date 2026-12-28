@@ -2478,6 +2478,40 @@ class MusicPlayerController extends ChangeNotifier {
     return current.isNotEmpty ? current : null;
   }
 
+  final Set<String> _repopulatingPlaylistIds = <String>{};
+
+  Future<void> _repopulateEmptySpotifyPlaylist({
+    required String playlistId,
+    required String title,
+    required String spotifyUrl,
+  }) async {
+    if (_disposed || !_repopulatingPlaylistIds.add(playlistId)) return;
+    try {
+      final imported = await SpotifyImportService().importFromLink(
+        spotifyUrl,
+      );
+      if (_disposed || imported.tracks.isEmpty) return;
+      final pl = playlistById(playlistId);
+      if (pl == null || pl.songIds.length > 1) return;
+      if (imported.tracks.length <= pl.songIds.length) return;
+      await importSpotifyTracksAsync(
+        playlistName: pl.title.isNotEmpty ? pl.title : title,
+        tracks: imported.tracks,
+        targetPlaylistId: playlistId,
+        spotifyUrl: spotifyUrl,
+        imageUrl: pl.imageUrl.isNotEmpty ? pl.imageUrl : imported.imageUrl,
+      );
+      debugPrint(
+        '[MusicPlayerController] Auto-repopulated "$title" '
+        '(${imported.tracks.length} tracks)',
+      );
+    } catch (e) {
+      debugPrint(
+        '[MusicPlayerController] Auto-repopulate skipped for "$title": $e',
+      );
+    }
+  }
+
   /// Restores all saved imported playlists and songs for [userId] (or the current user).
   ///
   /// With [localFirst], cached SQLite rows are loaded and shown before the
@@ -2504,7 +2538,10 @@ class MusicPlayerController extends ChangeNotifier {
             unawaited(
               CloudPlaylistSyncService.instance.watchForUser(
                 uid,
-                onRemoteChanged: () => loadSavedPlaylists(),
+                onRemoteChanged: () async {
+                  await CloudPlaylistSyncService.instance.restoreForUser(uid);
+                  await loadSavedPlaylists();
+                },
               ),
             );
           } catch (e) {
@@ -2988,6 +3025,24 @@ class MusicPlayerController extends ChangeNotifier {
             }
           }());
         }
+        final isCollectionUrl =
+            spotifyUrl.contains('/playlist/') ||
+            spotifyUrl.contains('/album/') ||
+            spotifyUrl.contains('/artist/');
+        if (targetPl != null &&
+            (targetPl.songIds.isEmpty ||
+                (targetPl.songIds.length == 1 && isCollectionUrl)) &&
+            spotifyUrl.isNotEmpty &&
+            !LocalDatabase.isExploreRadioPlaylistId(playlistId) &&
+            !LocalDatabase.isDownloadSnapshotPlaylistId(playlistId)) {
+          unawaited(
+            _repopulateEmptySpotifyPlaylist(
+              playlistId: playlistId,
+              title: title,
+              spotifyUrl: spotifyUrl,
+            ),
+          );
+        }
       }
 
       if (hasChanges) {
@@ -3378,8 +3433,10 @@ class MusicPlayerController extends ChangeNotifier {
       unawaited(
         CloudPlaylistSyncService.instance.watchForUser(
           uid,
-          onRemoteChanged: () =>
-              loadSavedPlaylists(userId: uid, syncCloud: false),
+          onRemoteChanged: () async {
+            await CloudPlaylistSyncService.instance.restoreForUser(uid);
+            await loadSavedPlaylists(userId: uid, syncCloud: false);
+          },
         ),
       );
     } catch (e) {

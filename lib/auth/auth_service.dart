@@ -1002,8 +1002,14 @@ class AuthService {
 
       final resolvedEmail = (user.email ?? email).trim().toLowerCase();
       final rawName = (user.displayName ?? googleUser.displayName ?? '').trim();
+      // Reuse the existing local account id for this email so playlists already
+      // stored under a legacy local id stay attached to the signed-in account.
+      final existingId = (existing?['id'] as String?)?.trim();
+      final localUserId = existingId != null && existingId.isNotEmpty
+          ? existingId
+          : user.uid;
       await LocalDatabase.instance.saveUser(
-        id: user.uid,
+        id: localUserId,
         email: resolvedEmail,
         displayName: rawName.isNotEmpty
             ? rawName
@@ -1013,7 +1019,7 @@ class AuthService {
         authProvider: 'google',
       );
 
-      final row = await LocalDatabase.instance.getUserById(user.uid);
+      final row = await LocalDatabase.instance.getUserById(localUserId);
       if (row != null) {
         await _loginAsLocalUser(
           row,
@@ -1236,7 +1242,13 @@ class AuthService {
     if (auth == null || auth.currentUser != null) return;
     final refreshToken = await SavedCredentialStore.instance
         .readGoogleRefreshToken(email);
-    if (refreshToken == null) return;
+    if (refreshToken == null) {
+      debugPrint(
+        '[AuthService] Desktop Firebase re-auth: no stored refresh token for '
+        '$email; sign in with Google again to enable sync.',
+      );
+      return;
+    }
     final idToken = await google_desktop.refreshGoogleIdToken(
       clientId: _googleDesktopClientId,
       clientSecret: _googleDesktopClientSecret,
@@ -1252,7 +1264,7 @@ class AuthService {
       );
       debugPrint(
         '[AuthService] Desktop Firebase session restored: '
-        '${auth.currentUser?.uid}',
+        '${auth.currentUser?.uid} (${auth.currentUser?.email})',
       );
     } catch (error) {
       debugPrint('[AuthService] Desktop Firebase re-auth failed: $error');
