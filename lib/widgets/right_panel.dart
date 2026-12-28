@@ -592,30 +592,35 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.radio_rounded,
-                                          size: 15,
-                                          color: AppTheme.primaryOf(context),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          currentSong?.album.isNotEmpty == true
-                                              ? currentSong!.album
-                                              : 'Current Album & Radio',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 0.5,
-                                            color: AppTheme.textPrimaryOf(
-                                              context,
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.radio_rounded,
+                                            size: 15,
+                                            color: AppTheme.primaryOf(context),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              currentSong?.album.isNotEmpty ==
+                                                      true
+                                                  ? currentSong!.album
+                                                  : 'Current Album & Radio',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 0.5,
+                                                color: AppTheme.textPrimaryOf(
+                                                  context,
+                                                ),
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                     Icon(
                                       Icons.more_horiz_rounded,

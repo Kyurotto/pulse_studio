@@ -1061,7 +1061,10 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
                 color: Colors.transparent,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () => widget.onCollapsedChanged?.call(true),
+                  onTap: () {
+                    widget.onLibraryTap?.call();
+                    widget.onCollapsedChanged?.call(true);
+                  },
                   hoverColor: AppTheme.primaryOf(
                     context,
                   ).withValues(alpha: 0.08),

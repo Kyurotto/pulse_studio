@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/cloud_sync_outcome.dart';
 import 'package:music/services/cloud_playlist_sync_service.dart';
@@ -241,6 +244,69 @@ void main() {
     );
     expect(loaded.map((p) => p['id']), isNot(contains(radioId)));
   });
+
+  test(
+    'localFirst shows cached playlist before delayed cloud restore completes',
+    () async {
+      const uid = 'uid-local-first';
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'p-cached',
+        userId: uid,
+        title: 'Cached Playlist',
+        songs: songsFor(1),
+      );
+      final remoteGate = Completer<void>();
+      CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async {
+        await remoteGate.future;
+        return [
+          (
+            id: 'p-cloud',
+            data: {
+              'title': 'Cloud Playlist',
+              'subtitle': 'Imported from Spotify',
+              'is_deleted': false,
+              'updated_at': 5000,
+              'created_at': 5000,
+              'tracks': songsFor(1),
+            },
+          ),
+        ];
+      };
+      addTearDown(() {
+        if (!remoteGate.isCompleted) remoteGate.complete();
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null;
+      });
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      addTearDown(controller.dispose);
+
+      // Let the constructor's initial guest load settle so it cannot overwrite
+      // this explicit user's loaded playlists.
+      for (
+        var i = 0;
+        i < 200 &&
+            (controller.loadedUserId == null || controller.isLoadingPlaylists);
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+
+      expect(controller.playlistById('p-cached'), isNotNull);
+      expect(controller.playlistById('p-cloud'), isNull);
+
+      remoteGate.complete();
+      for (
+        var i = 0;
+        i < 250 && controller.playlistById('p-cloud') == null;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(controller.playlistById('p-cloud'), isNotNull);
+    },
+  );
 
   group('restoreForUser logical-id document selection', () {
     const userId = 'user-x';

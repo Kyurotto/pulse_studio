@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/main.dart';
@@ -113,6 +115,8 @@ void main() {
     testWidgets('Search bar displays on Dashboard, but NOT on Library', (
       WidgetTester tester,
     ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -121,16 +125,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
-      // 1. Dashboard / Home Tab (currentNavIndex == 0)
-      // Search bar MUST be present
+      // 1. Launch lands on Dashboard / Home (currentNavIndex == 0)
       expect(
         find.widgetWithText(TextField, 'Search songs, artists, albums...'),
         findsOneWidget,
         reason: 'Dashboard must display the search bar',
       );
 
-      // 2. Switch to Library Tab (currentNavIndex == 2)
-      await tester.tap(find.text('Library'));
+      // 2. Switch to Library via the desktop sidebar header
+      await tester.tap(find.text('Your Library').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
@@ -147,7 +150,7 @@ void main() {
       );
 
       // 3. Switch back to Home / Dashboard (currentNavIndex == 0)
-      await tester.tap(find.text('Home'));
+      await tester.tap(find.byTooltip('Home'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
