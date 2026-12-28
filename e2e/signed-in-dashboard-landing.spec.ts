@@ -66,6 +66,7 @@ test('Signed-in launch lands on Dashboard/Home across mobile, tablet and desktop
   await expect(page.getByRole('button', { name: /E2E Listener/ })).toBeVisible();
   await page.getByRole('button', { name: 'Dismiss', exact: true }).click({ force: true });
 
+
   // Home category chips and radio rows are unique to the Home tab.
   await expect(page.getByRole('checkbox', { name: 'All' }).first()).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Music' }).first()).toBeVisible();

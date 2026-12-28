@@ -64,11 +64,13 @@ google_oauth.local.json
 *.db-shm
 node_modules
 
-# Root Node tooling (Playwright E2E); keep nested package manifests ignored.
+# Root Node tooling (Playwright E2E) and Firestore rules test manifests.
 package.json
 package-lock.json
 !/package.json
 !/package-lock.json
+!/test/firestore/package.json
+!/test/firestore/package-lock.json
 
 # Android release signing (see android/key.properties.example)
 /android/key.properties
