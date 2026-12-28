@@ -817,4 +817,226 @@ void main() {
       expect(row['updated_at'], 0);
     });
   });
+
+  group('review regression guards', () {
+    test('resyncImportedPlaylistToCloud skips local-files playlists', () async {
+      final tombstoneCalls = <String>[];
+      LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
+      LocalDatabase.debugWriteTombstoneOverride = (uid, docId, updatedAt) async {
+        tombstoneCalls.add('$uid/$docId');
+        return true;
+      };
+      addTearDown(() {
+        LocalDatabase.debugCloudSessionOverride = null;
+        LocalDatabase.debugWriteTombstoneOverride = null;
+      });
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: MusicPlayerController.localFilesPlaylistId,
+        userId: 'user-x',
+        title: 'Local Files',
+        songs: songsFor(1),
+      );
+      await db.update(
+        'imported_playlists',
+        {'is_deleted': 1},
+        where: 'id = ?',
+        whereArgs: [MusicPlayerController.localFilesPlaylistId],
+      );
+
+      final outcome = await LocalDatabase.instance
+          .resyncImportedPlaylistToCloud(
+            id: MusicPlayerController.localFilesPlaylistId,
+            userId: 'user-x',
+          );
+
+      expect(outcome.isLocalOnly, isTrue);
+      expect(tombstoneCalls, isEmpty);
+    });
+
+    test('resyncImportedPlaylistToCloud skips rows owned by another user', () async {
+      final tombstoneCalls = <String>[];
+      LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
+      LocalDatabase.debugWriteTombstoneOverride = (uid, docId, updatedAt) async {
+        tombstoneCalls.add('$uid/$docId');
+        return true;
+      };
+      addTearDown(() {
+        LocalDatabase.debugCloudSessionOverride = null;
+        LocalDatabase.debugWriteTombstoneOverride = null;
+      });
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'p-other-owner',
+        userId: '3',
+        title: 'Legacy Owner',
+        songs: songsFor(1),
+      );
+      await db.update(
+        'imported_playlists',
+        {'is_deleted': 1},
+        where: 'id = ?',
+        whereArgs: ['p-other-owner'],
+      );
+
+      final outcome = await LocalDatabase.instance
+          .resyncImportedPlaylistToCloud(
+            id: 'p-other-owner',
+            userId: '6',
+          );
+
+      expect(outcome.isLocalOnly, isTrue);
+      expect(tombstoneCalls, isEmpty);
+    });
+
+    test(
+      'localFirst startup still restores cloud playlists when SQLite is empty',
+      () async {
+        const uid = 'empty-local-user';
+        final remoteGate = Completer<void>();
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (userId) async {
+          await remoteGate.future;
+          return [
+            (
+              id: 'p-cloud-only',
+              data: {
+                'title': 'Cloud Only',
+                'subtitle': 'Imported from Spotify',
+                'is_deleted': false,
+                'updated_at': 2000,
+                'created_at': 2000,
+                'tracks': songsFor(1),
+              },
+            ),
+          ];
+        };
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+        expect(controller.playlistById('p-cloud-only'), isNull);
+
+        remoteGate.complete();
+        for (
+          var i = 0;
+          i < 250 && controller.playlistById('p-cloud-only') == null;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(controller.playlistById('p-cloud-only'), isNotNull);
+      },
+    );
+
+    test(
+      'post-cloud reload prunes tracks removed on another device',
+      () async {
+        const uid = 'prune-user';
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-prune',
+          userId: uid,
+          title: 'Prune Test',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(3),
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        await controller.loadSavedPlaylists(
+          userId: uid,
+          localFirst: true,
+          syncCloud: false,
+        );
+        expect(controller.playlistById('p-prune')?.songIds, [
+          'song-0',
+          'song-1',
+          'song-2',
+        ]);
+
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-prune',
+          userId: uid,
+          title: 'Prune Test',
+          updatedAtMillis: 2000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        await controller.loadSavedPlaylists(userId: uid, syncCloud: false);
+        expect(controller.playlistById('p-prune')?.songIds, ['song-0']);
+      },
+    );
+
+    test(
+      'background refresh removes download snapshot with account-scoped tombstone',
+      () async {
+        const uid = 'snapshot-user';
+        const logicalId = 'download-abc';
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: logicalId,
+          userId: uid,
+          title: 'Downloaded Mix',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        await controller.loadSavedPlaylists(
+          userId: uid,
+          localFirst: true,
+          syncCloud: false,
+        );
+        expect(controller.playlistById(logicalId), isNotNull);
+
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: logicalId,
+          userId: uid,
+          title: 'Downloaded Mix',
+          updatedAtMillis: 2000,
+          isDeleted: true,
+          songs: const [],
+        );
+
+        await controller.loadSavedPlaylists(userId: uid, syncCloud: false);
+        expect(controller.playlistById(logicalId), isNull);
+      },
+    );
+  });
 }

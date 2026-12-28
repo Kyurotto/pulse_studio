@@ -3355,16 +3355,13 @@ class LocalDatabase {
       where: 'playlist_id = ? AND song_id = ?',
       whereArgs: [storedId, songId],
     );
-    final updated = await db.update(
+    await db.update(
       'imported_playlists',
       {'updated_at': DateTime.now().millisecondsSinceEpoch},
       where: 'id = ?',
       whereArgs: [storedId],
     );
     await _syncToWorkspace();
-    if (updated > 0 && (userId ?? '').isNotEmpty) {
-      await resyncImportedPlaylistToCloud(id: storedId, userId: userId!);
-    }
   }
 
   /// Soft-deletes an imported song so that it never appears on the dashboard or library,
@@ -4308,7 +4305,12 @@ class LocalDatabase {
     required String id,
     required String userId,
   }) async {
+    // Local files point at device-only paths; keep them off Firestore.
+    if (logicalPlaylistId(id) == 'local-files') {
+      return const CloudSyncOutcome.localOnly();
+    }
     final db = await database;
+    final effectiveUserId = userId.isEmpty ? 'default_user' : userId;
     final rows = await db.query(
       'imported_playlists',
       where: 'id = ?',
@@ -4317,6 +4319,10 @@ class LocalDatabase {
     );
     if (rows.isEmpty) return const CloudSyncOutcome.localOnly();
     final row = rows.first;
+    final rowUserId = (row['user_id'] as String? ?? '').trim();
+    if (rowUserId != effectiveUserId) {
+      return const CloudSyncOutcome.localOnly();
+    }
     if ((row['is_deleted'] as int? ?? 0) == 1) {
       await _markPlaylistTombstoneInCloud(id);
       return const CloudSyncOutcome.synced();

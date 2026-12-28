@@ -8,6 +8,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../data/local_database.dart';
 import '../services/audio_capabilities.dart';
 import '../services/biometric_auth_service.dart';
+import '../services/session_identity.dart';
 import 'saved_credential_store.dart';
 import 'google_desktop_sign_in_stub.dart'
     if (dart.library.io) 'google_desktop_sign_in_io.dart'
@@ -508,48 +509,15 @@ class AuthService {
         if (auth != null) {
           _currentUser = auth.currentUser;
           if (auth.currentUser != null) {
-            final u = auth.currentUser!;
-            final email = (u.email ?? '').trim();
-            if (email.isNotEmpty) {
-              // Email/password accounts stay 'password' even for gmail.com.
-              // Only use google/facebook when Firebase providerData says so.
-              final provider = _firebaseProvider(u);
-              final rawName = (u.displayName ?? '').trim();
-              LocalDatabase.instance
-                  .saveUser(
-                    id: u.uid,
-                    email: email,
-                    displayName: rawName.isNotEmpty
-                        ? rawName
-                        : email.split('@').first,
-                    photoUrl: u.photoURL,
-                    role: 'user',
-                    authProvider: provider,
-                  )
-                  .catchError((_) {});
-            }
+            unawaited(_saveFirebaseUserPreservingLocalId(auth.currentUser!));
           }
           auth.authStateChanges().listen((user) {
-            if (user != null && user.email != null) {
-              final email = user.email!;
-              final provider = _firebaseProvider(user);
-              final rawName = (user.displayName ?? '').trim();
-              LocalDatabase.instance
-                  .saveUser(
-                    id: user.uid,
-                    email: email,
-                    displayName: rawName.isNotEmpty
-                        ? rawName
-                        : email.split('@').first,
-                    photoUrl: user.photoURL,
-                    role: 'user',
-                    authProvider: provider,
-                  )
-                  .catchError((_) {});
-            }
             // Never yank the UI out from under an in-flight social sign-in.
             // The sign-in method emits its single mirrored LocalUser itself.
             if (_socialSignInInProgress) return;
+            if (user != null && user.email != null) {
+              unawaited(_saveFirebaseUserPreservingLocalId(user));
+            }
             if (_currentUser is! LocalUser) {
               _emitAuth(user);
             }
@@ -1569,8 +1537,9 @@ class AuthService {
     // 3. Best-effort sync to Firestore
     try {
       final firestore = _firestore;
-      if (firestore != null) {
-        await firestore.collection('users').doc(uid).set({
+      final firestoreUid = _resolveFirestoreUid();
+      if (firestore != null && firestoreUid != null) {
+        await firestore.collection('users').doc(firestoreUid).set({
           'role': newRole,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
@@ -1591,6 +1560,7 @@ class AuthService {
     if (uid.isEmpty) {
       throw StateError('No active user logged in.');
     }
+    final firestoreUid = _resolveFirestoreUid();
     final cleanEmail = newEmail.trim().toLowerCase();
     final cleanBackup = backupEmail?.trim();
     final cleanPhone = phoneNumber?.trim();
@@ -1654,8 +1624,8 @@ class AuthService {
     // 4. Best-effort Firestore sync
     try {
       final firestore = _firestore;
-      if (firestore != null) {
-        await firestore.collection('users').doc(uid).set({
+      if (firestore != null && firestoreUid != null) {
+        await firestore.collection('users').doc(firestoreUid).set({
           'email': cleanEmail,
           'backupEmail': ?cleanBackup,
           'phoneNumber': ?cleanPhone,
@@ -1663,6 +1633,36 @@ class AuthService {
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+    } catch (_) {}
+  }
+
+  String? _resolveFirestoreUid() {
+    final user = _auth?.currentUser;
+    if (user == null) return null;
+    if (!firebaseSessionMatchesLocalEmail(user.email, userEmail)) return null;
+    return user.uid;
+  }
+
+  Future<void> _saveFirebaseUserPreservingLocalId(User user) async {
+    final email = (user.email ?? '').trim().toLowerCase();
+    if (email.isEmpty) return;
+    try {
+      final existing = await LocalDatabase.instance.getUserByEmail(email);
+      final existingId = (existing?['id'] as String?)?.trim();
+      final localUserId = existingId != null && existingId.isNotEmpty
+          ? existingId
+          : user.uid;
+      final rawName = (user.displayName ?? '').trim();
+      // Email/password accounts stay 'password' even for gmail.com.
+      // Only use google/facebook when Firebase providerData says so.
+      await LocalDatabase.instance.saveUser(
+        id: localUserId,
+        email: email,
+        displayName: rawName.isNotEmpty ? rawName : email.split('@').first,
+        photoUrl: user.photoURL,
+        role: 'user',
+        authProvider: _firebaseProvider(user),
+      );
     } catch (_) {}
   }
 

@@ -2529,6 +2529,8 @@ class MusicPlayerController extends ChangeNotifier {
     // whose id is '1' can still be backed by a live Firebase session.
     final canSyncCloud =
         uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null);
+    final deferCloudDependentWrites =
+        localFirst && syncCloud && canSyncCloud;
     try {
       if (syncCloud) {
         if (!localFirst && canSyncCloud) {
@@ -2606,15 +2608,19 @@ class MusicPlayerController extends ChangeNotifier {
         );
       }
 
-      _playlists.removeWhere((p) {
-        if (allSettings['deleted_playlist_${p.id}'] == 'true') return true;
-        final cleanId = p.id.replaceAll(RegExp(r'-[356]$'), '');
-        if (cleanId != p.id &&
-            allSettings['deleted_playlist_$cleanId'] == 'true') {
-          return true;
+      final retainedPlaylists = <MusicPlaylist>[];
+      for (final p in _playlists) {
+        if (await LocalDatabase.instance.isPlaylistDeleted(
+          p.id,
+          userId: uid,
+        )) {
+          continue;
         }
-        return false;
-      });
+        retainedPlaylists.add(p);
+      }
+      _playlists
+        ..clear()
+        ..addAll(retainedPlaylists);
 
       _allSongs.removeWhere(
         (s) => allSettings['deleted_song_${s.id}'] == 'true',
@@ -2948,6 +2954,14 @@ class MusicPlayerController extends ChangeNotifier {
               existing.imageUrl = resolvedImage;
               hasChanges = true;
             }
+            if (!localFirst && existing.id == playlistId) {
+              final incomingIds = songIds.toSet();
+              final beforeLen = existing.songIds.length;
+              existing.songIds.removeWhere((id) => !incomingIds.contains(id));
+              if (existing.songIds.length != beforeLen) {
+                hasChanges = true;
+              }
+            }
             final existingSongs = songsForPlaylist(existing.id);
             for (final sid in songIds) {
               if (existing.songIds.contains(sid)) continue;
@@ -3031,7 +3045,8 @@ class MusicPlayerController extends ChangeNotifier {
             spotifyUrl.contains('/playlist/') ||
             spotifyUrl.contains('/album/') ||
             spotifyUrl.contains('/artist/');
-        if (targetPl != null &&
+        if (!deferCloudDependentWrites &&
+            targetPl != null &&
             (targetPl.songIds.isEmpty ||
                 (targetPl.songIds.length == 1 && isCollectionUrl)) &&
             spotifyUrl.isNotEmpty &&
@@ -3401,9 +3416,7 @@ class MusicPlayerController extends ChangeNotifier {
       // advance a stale cached playlist's updated_at before cloud restore runs.
       final isTestEnv =
           !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-      final deferDownloadsForCloudRestore =
-          localFirst && syncCloud && canSyncCloud;
-      if (_autoDownloadOnImport && !isTestEnv && !deferDownloadsForCloudRestore) {
+      if (_autoDownloadOnImport && !isTestEnv && !deferCloudDependentWrites) {
         for (final pl in _playlists) {
           final plSongs = _allSongs
               .where((s) => pl.songIds.contains(s.id))
@@ -3427,9 +3440,9 @@ class MusicPlayerController extends ChangeNotifier {
     } finally {
       _isLoadingPlaylists = false;
       notifyListeners();
-    }
-    if (localFirst && syncCloud && canSyncCloud) {
-      unawaited(_restoreCloudPlaylistsInBackground(uid));
+      if (deferCloudDependentWrites) {
+        unawaited(_restoreCloudPlaylistsInBackground(uid));
+      }
     }
   }
 
