@@ -587,6 +587,7 @@ class AuthService {
     Map<String, Object?> userData, {
     bool persistSession = true,
     String provider = 'password',
+    String? firestoreUid,
   }) async {
     _isAppLocked = false;
     if (!_lockController.isClosed) _lockController.add(false);
@@ -612,7 +613,7 @@ class AuthService {
     _authController.add(localUser);
 
     _upsertToFirestore(
-      uid: localUser.id,
+      uid: firestoreUid ?? localUser.id,
       email: localUser.email,
       displayName: localUser.displayName,
       photoUrl: localUser.photoUrl,
@@ -1025,6 +1026,7 @@ class AuthService {
           row,
           persistSession: persistSession,
           provider: 'google',
+          firestoreUid: user.uid,
         );
       }
     } on FirebaseAuthException {
@@ -1244,8 +1246,8 @@ class AuthService {
         .readGoogleRefreshToken(email);
     if (refreshToken == null) {
       debugPrint(
-        '[AuthService] Desktop Firebase re-auth: no stored refresh token for '
-        '$email; sign in with Google again to enable sync.',
+        '[AuthService] Desktop Firebase re-auth: no stored refresh token; '
+        'sign in with Google again to enable sync.',
       );
       return;
     }
@@ -1264,7 +1266,7 @@ class AuthService {
       );
       debugPrint(
         '[AuthService] Desktop Firebase session restored: '
-        '${auth.currentUser?.uid} (${auth.currentUser?.email})',
+        '${auth.currentUser?.uid}',
       );
     } catch (error) {
       debugPrint('[AuthService] Desktop Firebase re-auth failed: $error');

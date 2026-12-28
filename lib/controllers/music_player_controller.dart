@@ -2509,6 +2509,8 @@ class MusicPlayerController extends ChangeNotifier {
       debugPrint(
         '[MusicPlayerController] Auto-repopulate skipped for "$title": $e',
       );
+    } finally {
+      _repopulatingPlaylistIds.remove(playlistId);
     }
   }
 
@@ -3394,10 +3396,14 @@ class MusicPlayerController extends ChangeNotifier {
       // Ensure internal Explore radio stations are never in the user's Library
       _playlists.removeWhere((p) => isExploreRadioPlaylist(p.id));
 
-      // Automatically download saved playlists with undownloaded tracks using 3 workers
+      // Automatically download saved playlists with undownloaded tracks using 3 workers.
+      // Defer until cloud reconciliation finishes so download-only saves cannot
+      // advance a stale cached playlist's updated_at before cloud restore runs.
       final isTestEnv =
           !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-      if (_autoDownloadOnImport && !isTestEnv) {
+      final deferDownloadsForCloudRestore =
+          localFirst && syncCloud && canSyncCloud;
+      if (_autoDownloadOnImport && !isTestEnv && !deferDownloadsForCloudRestore) {
         for (final pl in _playlists) {
           final plSongs = _allSongs
               .where((s) => pl.songIds.contains(s.id))
