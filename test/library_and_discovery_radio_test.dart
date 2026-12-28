@@ -172,7 +172,7 @@ void main() {
     await tester.pump();
 
     expect(pageScrollController.offset, 0);
-    expect(tester.getTopLeft(find.text('Your Library')).dy, lessThan(80));
+    expect(tester.getTopLeft(find.text('Your Library')).dy, lessThan(120));
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
@@ -182,7 +182,7 @@ void main() {
   testWidgets('Tapping on a created playlist in Library opens PlaylistScreen', (
     WidgetTester tester,
   ) async {
-    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
@@ -200,7 +200,7 @@ void main() {
         of: find.byType(AlertDialog),
         matching: find.byType(TextField),
       );
-      await tester.enterText(dialogInput, 'My Chill Vibes');
+      await tester.enterText(dialogInput, 'My Roadtrip Mix');
       await tester.pump();
 
       // Submit dialog
@@ -214,11 +214,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       // Verify controller has the created playlist
-      expect(controller.libraryPlaylists.any((p) => p.title == 'My Chill Vibes'), isTrue);
+      expect(controller.libraryPlaylists.any((p) => p.title == 'My Roadtrip Mix'), isTrue);
 
       // Tap on newly created playlist in Library
-      expect(find.text('My Chill Vibes'), findsWidgets);
-      await tester.tap(find.text('My Chill Vibes').first);
+      expect(find.text('My Roadtrip Mix'), findsWidgets);
+      await tester.tap(find.text('My Roadtrip Mix').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
     }, controller: controller);

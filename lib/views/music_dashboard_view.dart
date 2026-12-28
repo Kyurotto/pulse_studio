@@ -135,7 +135,8 @@ class _PairingApprovalDialogState extends State<_PairingApprovalDialog> {
   }
 }
 
-class _MusicDashboardViewState extends State<MusicDashboardView> {
+class _MusicDashboardViewState extends State<MusicDashboardView>
+    with WidgetsBindingObserver {
   late final MusicPlayerController _controller;
   late final RadioDiscoveryService _radioService;
 
@@ -203,6 +204,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     _lastExplicitNoticeVersion = _controller.explicitBlockNoticeVersion;
     _controller.addListener(_onStateChange);
     SystemTrayService.instance.attachController(_controller);
+    SystemTrayService.instance.windowVisible.addListener(
+      _onWindowVisibilityChanged,
+    );
+    WidgetsBinding.instance.addObserver(this);
     _pageScrollController.addListener(_onPageScroll);
     DisplayRateService.instance.initialize();
     _authSub = AuthService.instance.authChanges.listen((_) {
@@ -246,6 +251,37 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
     if (_controller.searchQuery.trim().isNotEmpty) {
       _scheduleStationSearch(_controller.searchQuery);
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || kIsWeb) return;
+    // Reopening from recents / background on mobile lands on Home instead of
+    // the tab left behind.
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      _landOnHome();
+    }
+  }
+
+  void _onWindowVisibilityChanged() {
+    if (SystemTrayService.instance.windowVisible.value) {
+      _landOnHome();
+    }
+  }
+
+  void _landOnHome() {
+    if (!mounted) return;
+    if (_controller.currentNavIndex == 0 &&
+        _selectedPlaylistId == null &&
+        !_showDesktopLyrics) {
+      return;
+    }
+    setState(() {
+      _selectedPlaylistId = null;
+      _showDesktopLyrics = false;
+    });
+    _controller.setNavIndex(0);
   }
 
   void _initializeDeviceConnect() {
@@ -637,6 +673,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SystemTrayService.instance.windowVisible.removeListener(
+      _onWindowVisibilityChanged,
+    );
     _authSub?.cancel();
     _searchDebounce?.cancel();
     _searchRequestId++;
@@ -1097,7 +1137,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                                 _selectedPlaylistId = null;
                                 _showDesktopLyrics = false;
                               });
-                              _controller.setNavIndex(0);
+                              _controller.setNavIndex(2);
                             }
                           },
                           onArtistSelected: (artist) {
@@ -1429,6 +1469,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   Widget _buildTopHeader(bool isMobile, bool isDesktop) {
     final isPhone = !kIsWeb && isMobile;
     final showHomeButton = kIsWeb || AudioCapabilities.isWindows;
+    final showSearchBar = _controller.currentNavIndex != 2;
     final searchBar = Container(
       height: 42,
       decoration: BoxDecoration(
@@ -1531,14 +1572,19 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
                         onPressed: _goHome,
                       ),
                       const SizedBox(width: 6),
-                      Expanded(child: searchBar),
+                      if (showSearchBar)
+                        Expanded(child: searchBar)
+                      else
+                        const Spacer(),
                     ],
                   ),
                 ),
               ),
             )
+          else if (showSearchBar)
+            Expanded(child: searchBar)
           else
-            Expanded(child: searchBar),
+            const Spacer(),
           const SizedBox(width: 6),
           ValueListenableBuilder<Uint8List?>(
             valueListenable:
@@ -1693,9 +1739,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
       case 1:
         return _buildExploreTab();
       case 2:
-        if (!isMobile) {
-          return _buildHomeFeed(isMobile);
-        }
         return _buildLibraryTab();
       case 3:
         return _buildFavoritesTab();
@@ -2747,7 +2790,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
   }
 
   Widget _buildLibraryTab() {
-    final isMobile = MediaQuery.of(context).size.width < 768;
     final allPlaylists = _controller.libraryPlaylists;
 
     final q = _librarySearchQuery.trim().toLowerCase();
@@ -2777,26 +2819,25 @@ class _MusicDashboardViewState extends State<MusicDashboardView> {
           subtitle:
               '${allPlaylists.length} ${allPlaylists.length == 1 ? 'playlist' : 'playlists'}',
           actions: [
-            if (isMobile)
-              Tooltip(
-                message: 'Import Spotify link',
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.cardSurfaceOf(context),
-                    foregroundColor: AppTheme.textPrimaryOf(context),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: AppTheme.borderOf(context)),
-                    ),
+            Tooltip(
+              message: 'Import Spotify link',
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.cardSurfaceOf(context),
+                  foregroundColor: AppTheme.textPrimaryOf(context),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
                   ),
-                  onPressed: _importFromSpotify,
-                  child: const Icon(Icons.download_rounded, size: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: AppTheme.borderOf(context)),
+                  ),
                 ),
+                onPressed: _importFromSpotify,
+                child: const Icon(Icons.download_rounded, size: 16),
               ),
+            ),
             Tooltip(
               message: 'Create playlist',
               child: ElevatedButton(

@@ -1293,7 +1293,7 @@ class MusicPlayerController extends ChangeNotifier {
     unawaited(() async {
       try {
         await _syncLocalMusicFolderEnabled();
-        await loadSavedPlaylists();
+        await loadSavedPlaylists(localFirst: true);
         await _restorePlaybackState();
         if (!kIsWeb &&
             !Platform.environment.containsKey('FLUTTER_TEST') &&
@@ -2479,30 +2479,40 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   /// Restores all saved imported playlists and songs for [userId] (or the current user).
-  Future<void> loadSavedPlaylists({String? userId}) async {
+  ///
+  /// With [localFirst], cached SQLite rows are loaded and shown before the
+  /// cloud restore runs in the background, then the local list is refreshed.
+  Future<void> loadSavedPlaylists({
+    String? userId,
+    bool localFirst = false,
+    bool syncCloud = true,
+  }) async {
     _isLoadingPlaylists = true;
+    final uid = userId ?? AuthService.instance.currentUserId;
+    // Gate on auth state, not guest sentinel ids: a legacy local account
+    // whose id is '1' can still be backed by a live Firebase session.
+    final canSyncCloud =
+        uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null);
     try {
-      final uid = userId ?? AuthService.instance.currentUserId;
-
-      // Pull this Firebase account's playlists from Firestore (and push any
-      // offline-created ones) before reading SQLite, so a playlist imported on
-      // another device is visible here. Local-only accounts are a cheap no-op.
-      // Gate on auth state, not guest sentinel ids: a legacy local account
-      // whose id is '1' can still be backed by a live Firebase session.
-      if (uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null)) {
-        try {
-          await CloudPlaylistSyncService.instance.restoreForUser(uid);
-          unawaited(
-            CloudPlaylistSyncService.instance.watchForUser(
-              uid,
-              onRemoteChanged: () => loadSavedPlaylists(),
-            ),
-          );
-        } catch (e) {
-          debugPrint('[MusicPlayerController] cloud restore skipped: $e');
+      if (syncCloud) {
+        if (!localFirst && canSyncCloud) {
+          // Pull this Firebase account's playlists from Firestore (and push any
+          // offline-created ones) before reading SQLite, so a playlist imported on
+          // another device is visible here. Local-only accounts are a cheap no-op.
+          try {
+            await CloudPlaylistSyncService.instance.restoreForUser(uid);
+            unawaited(
+              CloudPlaylistSyncService.instance.watchForUser(
+                uid,
+                onRemoteChanged: () => loadSavedPlaylists(),
+              ),
+            );
+          } catch (e) {
+            debugPrint('[MusicPlayerController] cloud restore skipped: $e');
+          }
+        } else if (!canSyncCloud) {
+          unawaited(CloudPlaylistSyncService.instance.stopWatching());
         }
-      } else {
-        unawaited(CloudPlaylistSyncService.instance.stopWatching());
       }
 
       if (_loadedUserId != null && _loadedUserId != uid) {
@@ -3357,6 +3367,26 @@ class MusicPlayerController extends ChangeNotifier {
       _isLoadingPlaylists = false;
       notifyListeners();
     }
+    if (localFirst && syncCloud && canSyncCloud) {
+      unawaited(_restoreCloudPlaylistsInBackground(uid));
+    }
+  }
+
+  Future<void> _restoreCloudPlaylistsInBackground(String uid) async {
+    try {
+      await CloudPlaylistSyncService.instance.restoreForUser(uid);
+      unawaited(
+        CloudPlaylistSyncService.instance.watchForUser(
+          uid,
+          onRemoteChanged: () =>
+              loadSavedPlaylists(userId: uid, syncCloud: false),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[MusicPlayerController] cloud restore skipped: $e');
+    }
+    if (_disposed || _loadedUserId != uid) return;
+    await loadSavedPlaylists(userId: uid, syncCloud: false);
   }
 
   Future<bool> deletePlaylist(String playlistId, {String? userId}) async {

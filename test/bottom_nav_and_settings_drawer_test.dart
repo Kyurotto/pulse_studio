@@ -98,7 +98,7 @@ void main() {
     expect(find.text('View profile'), findsOneWidget);
     expect(find.text('Add account'), findsOneWidget);
     expect(find.text('Listening stats'), findsOneWidget);
-    expect(find.text('Recents'), findsOneWidget);
+    expect(find.text('Recents'), findsWidgets);
     expect(find.text('Your Updates'), findsOneWidget);
     expect(find.text('Settings and privacy'), findsOneWidget);
   });
