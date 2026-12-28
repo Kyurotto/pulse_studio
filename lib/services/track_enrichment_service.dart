@@ -746,45 +746,6 @@ class TrackEnrichmentService {
     return null;
   }
 
-  static String _saavnArtistNames(Map<String, dynamic> item) {
-    final names = <String>[];
-    void addName(Object? v) {
-      if (v is String && v.trim().isNotEmpty) {
-        names.add(v.trim());
-      } else if (v is Map) {
-        final n = v['name']?.toString();
-        if (n != null && n.trim().isNotEmpty) names.add(n.trim());
-      }
-    }
-
-    final artists = item['artists'];
-    if (artists is Map) {
-      for (final key in ['primary', 'featured', 'all']) {
-        final group = artists[key];
-        if (group is List) {
-          for (final a in group) {
-            addName(a);
-          }
-        }
-      }
-    }
-    for (final key in ['primary_artists', 'singers', 'artist', 'subtitle']) {
-      final v = item[key];
-      if (v is String) {
-        for (final part in v.split(_artistSplit)) {
-          addName(part);
-        }
-      } else if (v is List) {
-        for (final a in v) {
-          addName(a);
-        }
-      } else {
-        addName(v);
-      }
-    }
-    return names.join(', ');
-  }
-
   static Duration? _saavnDuration(Object? value) {
     var seconds = 0;
     if (value is int) {
