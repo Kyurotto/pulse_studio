@@ -2676,10 +2676,13 @@ class MusicPlayerController extends ChangeNotifier {
           var isYouTubeAudio = isYouTubeVal == 1 || isYouTubeVal == true;
           final youtubeVideoId = s['youtube_video_id'] as String? ?? '';
 
-          // Discard ephemeral googlevideo URLs as well as any 30s preview URLs
+          // Discard expired googlevideo URLs as well as any 30s preview URLs
           // (apple.com/itunes/deezer/dzcdn.net) so they automatically resolve
-          // full-length streams on the phone's live network.
-          if (resolvedAudio.contains('googlevideo.com') ||
+          // full-length streams on the phone's live network. Keep live
+          // googlevideo URLs so resolved FULL TRACK rows do not revert to
+          // LOCATING on every app reopen.
+          if ((resolvedAudio.contains('googlevideo.com') &&
+                  _isGoogleVideoExpired(resolvedAudio)) ||
               resolvedAudio.contains('apple.com') ||
               resolvedAudio.contains('itunes') ||
               resolvedAudio.contains('deezer') ||
@@ -2807,7 +2810,8 @@ class MusicPlayerController extends ChangeNotifier {
                 existing.audioUrl.startsWith('http://') ||
                 existing.audioUrl.startsWith('https://');
             final existingIsEphemeral =
-                existing.audioUrl.contains('googlevideo.com') ||
+                (existing.audioUrl.contains('googlevideo.com') &&
+                    _isGoogleVideoExpired(existing.audioUrl)) ||
                 existing.audioUrl.contains('apple.com') ||
                 existing.audioUrl.contains('itunes') ||
                 existing.audioUrl.contains('deezer') ||
@@ -6142,6 +6146,14 @@ class MusicPlayerController extends ChangeNotifier {
       if (isPreview) return false;
       final audioUrl = (row['audio_url'] as String? ?? '').trim();
       if (audioUrl.isEmpty) return true;
+      // Trust non-preview persistent downloads even when the DB row still
+      // carries a remote URL (for example after a playlist re-save or cloud
+      // restore), so valid downloads under 1.6 MB are not deleted on reopen.
+      if (_isPersistentDownloadPath(file.path) &&
+          (audioUrl.startsWith('http://') ||
+              audioUrl.startsWith('https://'))) {
+        return true;
+      }
       return p.equals(audioUrl, file.path) ||
           p.basename(audioUrl).toLowerCase() ==
               p.basename(file.path).toLowerCase();
@@ -8769,10 +8781,13 @@ class MusicPlayerController extends ChangeNotifier {
           _downloadedSongIds.add(s.id);
         } else {
           final audioUrl = row['audio_url'] as String? ?? '';
-          // Expiring stream URLs and temporary cache paths are dead after a
+          // Expired stream URLs and temporary cache paths are dead after a
           // restart; leave the row empty so enrichment resolves a fresh one.
+          // Live googlevideo URLs are kept so FULL TRACK rows do not revert
+          // to LOCATING on reopen.
           if (_isTemporaryCachePath(audioUrl) ||
-              audioUrl.contains('googlevideo.com') ||
+              (audioUrl.contains('googlevideo.com') &&
+                  _isGoogleVideoExpired(audioUrl)) ||
               audioUrl.toLowerCase().contains('.m3u8')) {
             row['audio_url'] = '';
           }

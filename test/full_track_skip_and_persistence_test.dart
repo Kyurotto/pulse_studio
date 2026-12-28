@@ -1091,5 +1091,87 @@ void main() {
         newController.dispose();
       },
     );
+
+    test(
+      'live googlevideo URL stays FULL TRACK across reopen while expired URL is cleared',
+      () async {
+        for (final key in const [
+          'saavn_audio_refilter_v1',
+          'piano_drum_refilter_v2',
+          'karaoke_refilter_v3',
+          'clean_googlevideo_v4',
+          'clean_m3u8_v1',
+          'original_refilter_v6',
+          'instrumental_refilter_v7',
+          'original_refilter_v8',
+        ]) {
+          await LocalDatabase.instance.saveSetting(key, 'done');
+        }
+        final futureExpire =
+            DateTime.now().add(const Duration(hours: 4)).millisecondsSinceEpoch ~/
+                1000;
+        final pastExpire =
+            DateTime.now()
+                    .subtract(const Duration(hours: 1))
+                    .millisecondsSinceEpoch ~/
+                1000;
+        final liveUrl =
+            'https://rr1---sn-test.googlevideo.com/videoplayback?expire=$futureExpire&sig=live';
+        final expiredUrl =
+            'https://rr1---sn-test.googlevideo.com/videoplayback?expire=$pastExpire&sig=old';
+
+        await LocalDatabase.instance.saveImportedPlaylistOffline(
+          id: 'pl-reopen-full-track',
+          userId: '1',
+          title: 'Reopen Persistence',
+          subtitle: 'Test',
+          imageUrl: '',
+          gradientColors: const [0xFF111111, 0xFF222222],
+          songs: [
+            {
+              'id': 'spotify-live-gv-1',
+              'title': 'Live Full Track',
+              'artist': 'Artist A',
+              'album': 'Album A',
+              'duration_ms': 210000,
+              'image_url': '',
+              'audio_url': liveUrl,
+              'lyrics': const <String>[],
+              'genre': 'Spotify',
+              'is_preview': 0,
+              'is_youtube_audio': 1,
+            },
+            {
+              'id': 'spotify-expired-gv-1',
+              'title': 'Expired Track',
+              'artist': 'Artist B',
+              'album': 'Album B',
+              'duration_ms': 200000,
+              'image_url': '',
+              'audio_url': expiredUrl,
+              'lyrics': const <String>[],
+              'genre': 'Spotify',
+              'is_preview': 0,
+              'is_youtube_audio': 1,
+            },
+          ],
+        );
+
+        final reopened = MusicPlayerController();
+        await reopened.loadSavedPlaylists(userId: '1', syncCloud: false);
+
+        final liveSong = reopened.songById('spotify-live-gv-1');
+        expect(liveSong, isNotNull);
+        expect(liveSong!.audioUrl, liveUrl);
+        expect(liveSong.isFullTrack, isTrue);
+
+        final expiredSong = reopened.songById('spotify-expired-gv-1');
+        expect(expiredSong, isNotNull);
+        expect(expiredSong!.audioUrl, isEmpty);
+        expect(expiredSong.isFullTrack, isFalse);
+
+        reopened.dispose();
+      },
+    );
   });
 }
