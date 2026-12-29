@@ -333,5 +333,18 @@ void main() {
 
       controller.dispose();
     });
+
+    test('lyrics lookup backoff gates repeated auto lookups until reset', () {
+      final controller = MusicPlayerController();
+      const id = 'radio-backoff-test';
+      expect(controller.shouldAttemptLyricsLookupForTesting(id), isTrue);
+
+      controller.recordLyricsLookupFailureForTesting(id);
+      expect(controller.shouldAttemptLyricsLookupForTesting(id), isFalse);
+
+      controller.resetEnrichmentBackoff(id);
+      expect(controller.shouldAttemptLyricsLookupForTesting(id), isTrue);
+      controller.dispose();
+    });
   });
 }

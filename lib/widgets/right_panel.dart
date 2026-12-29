@@ -55,7 +55,10 @@ class _RightActivityPanelState extends State<RightActivityPanel>
   }
 
   void _maybeEnsureLyrics(Song? song) {
-    if (song != null && song.lyrics.isEmpty) {
+    if (song == null) return;
+    if (song.lyrics.isEmpty ||
+        Song.hasPlaceholderLyrics(song.lyrics) ||
+        !Song.hasSyncedLyrics(song.lyrics)) {
       widget.controller.ensureLyricsFor(song);
     }
   }
@@ -818,7 +821,11 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                           );
                                         },
                                       ),
-                                    ] else if (currentSong != null)
+                                    ] else if (currentSong != null &&
+                                        (currentSong.isEnrichingLyrics ||
+                                            widget.controller.isEnriching(
+                                              currentSong.id,
+                                            )))
                                       Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
@@ -841,6 +848,15 @@ class _RightActivityPanelState extends State<RightActivityPanel>
                                             ),
                                           ),
                                         ],
+                                      )
+                                    else if (currentSong != null)
+                                      Text(
+                                        'Lyrics not available for this song',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppTheme.textSecondaryOf(context),
+                                          fontStyle: FontStyle.italic,
+                                        ),
                                       )
                                     else
                                       Text(

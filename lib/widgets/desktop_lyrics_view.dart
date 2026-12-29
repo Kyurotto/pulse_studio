@@ -36,7 +36,10 @@ class _DesktopLyricsViewState extends State<DesktopLyricsView> {
   }
 
   void _maybeEnsureLyrics(Song? song) {
-    if (song != null && song.lyrics.isEmpty) {
+    if (song == null) return;
+    if (song.lyrics.isEmpty ||
+        Song.hasPlaceholderLyrics(song.lyrics) ||
+        !Song.hasSyncedLyrics(song.lyrics)) {
       widget.controller.ensureLyricsFor(song);
     }
   }
@@ -361,8 +364,12 @@ class _DesktopLyricsViewState extends State<DesktopLyricsView> {
                               foregroundColor: Colors.white,
                               side: const BorderSide(color: Colors.white30),
                             ),
-                            onPressed: () =>
-                                widget.controller.ensureLyricsFor(currentSong),
+                            onPressed: () {
+                              widget.controller.resetEnrichmentBackoff(
+                                currentSong.id,
+                              );
+                              widget.controller.ensureLyricsFor(currentSong);
+                            },
                             icon: const Icon(Icons.refresh_rounded, size: 18),
                             label: const Text('Retry lyrics lookup'),
                           ),

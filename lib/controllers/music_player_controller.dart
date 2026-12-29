@@ -300,6 +300,12 @@ class MusicPlayerController extends ChangeNotifier {
   /// the 15s interval on the next app start — it is never marked done.
   final Map<String, int> _fullTrackAttemptCount = {};
 
+  /// Per-song lyrics lookup backoff so lyrics views that rebuild (or a track
+  /// whose providers have no lyrics) do not re-query every provider endlessly.
+  final Map<String, DateTime> _lyricsLookupAttemptedAt = {};
+  final Map<String, int> _lyricsLookupFailureCount = {};
+  static const _lyricsLookupCooldown = Duration(seconds: 15);
+
   /// YouTube URLs expire after a few hours; each successful play re-arms a
   /// single refresh so an expired saved URL resolves fresh instead of
   /// going silent.
@@ -330,7 +336,6 @@ class MusicPlayerController extends ChangeNotifier {
   /// block the background upgrade, leaving the track on the wrong audio with
   /// a stuck slider + lyrics tracker both offline and back online.
   final Set<String> _offlineFallbackIds = {};
-  final Set<String> _offlineFakeLyricsIds = {};
 
   /// Hard ceiling for the session-scoped id collections below. They only cache
   /// "already resolved / already tried" hints, so evicting the oldest entry at
@@ -386,8 +391,11 @@ class MusicPlayerController extends ChangeNotifier {
     trimSessionSet(_offlineFallbackIds);
     trimSessionMap(_fullUpgradeAttemptedAt);
     trimSessionMap(_fullTrackAttemptCount);
+    trimSessionMap(_lyricsLookupAttemptedAt);
+    trimSessionMap(_lyricsLookupFailureCount);
     trimSessionMap(_playbackFailureCount);
     pruneAgedSessionAttempts(_fullUpgradeAttemptedAt, DateTime.now());
+    pruneAgedSessionAttempts(_lyricsLookupAttemptedAt, DateTime.now());
   }
 
   /// Drops session state for songs removed from the library or queue, then
@@ -403,8 +411,11 @@ class MusicPlayerController extends ChangeNotifier {
     pruneRemovedSessionIds(_offlineFallbackIds, liveIds);
     _fullUpgradeAttemptedAt.removeWhere((id, _) => !liveIds.contains(id));
     _fullTrackAttemptCount.removeWhere((id, _) => !liveIds.contains(id));
+    _lyricsLookupAttemptedAt.removeWhere((id, _) => !liveIds.contains(id));
+    _lyricsLookupFailureCount.removeWhere((id, _) => !liveIds.contains(id));
     _playbackFailureCount.removeWhere((id, _) => !liveIds.contains(id));
     pruneAgedSessionAttempts(_fullUpgradeAttemptedAt, DateTime.now());
+    pruneAgedSessionAttempts(_lyricsLookupAttemptedAt, DateTime.now());
     _enforceSessionCaps();
   }
 
@@ -670,17 +681,26 @@ class MusicPlayerController extends ChangeNotifier {
   /// `lyrics_offset_ms:<songId>` so a track keeps its calibration across
   /// launches and across Windows / Android / web.
   static const String lyricsOffsetSettingPrefix = 'lyrics_offset_ms:';
+  static const String lyricsGlobalOffsetSettingKey =
+      'lyrics_offset_global_ms';
   static const Duration lyricsOffsetLimit = Duration(seconds: 5);
   final Map<String, int> _lyricsOffsetsMs = <String, int>{};
+  int _lyricsGlobalOffsetMs = 0;
 
   /// Manual calibration the user applied to [song] (0 when untouched).
   int lyricsOffsetMsFor(Song song) => _lyricsOffsetsMs[song.id] ?? 0;
 
+  /// Device-wide calibration shared by every track, compensating for output
+  /// latency (e.g. Bluetooth sink buffers) that is the same for all audio.
+  int get lyricsGlobalOffsetMs => _lyricsGlobalOffsetMs;
+
   /// Total lead used by the lyrics tracker: the automatic buffer-latency
-  /// compensation plus this song's manual calibration.
+  /// compensation plus this device's calibration and this song's calibration.
   Duration lyricsLeadOffsetFor(Song song) =>
       Song.defaultLyricsLeadOffset +
-      Duration(milliseconds: lyricsOffsetMsFor(song));
+      Duration(
+        milliseconds: _lyricsGlobalOffsetMs + lyricsOffsetMsFor(song),
+      );
 
   /// Nudges the lyric highlight for [song]. Positive values highlight earlier
   /// (lyrics feel ahead), negative values highlight later (lyrics feel behind).
@@ -698,8 +718,29 @@ class MusicPlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Nudges the lyric highlight for every track on this device. Same sign
+  /// convention as [setLyricsOffset].
+  Future<void> setGlobalLyricsOffset(Duration offset) async {
+    final limit = lyricsOffsetLimit.inMilliseconds;
+    final clamped = offset.inMilliseconds.clamp(-limit, limit);
+    if (clamped == 0) {
+      _lyricsGlobalOffsetMs = 0;
+      await LocalDatabase.instance.removeSetting(lyricsGlobalOffsetSettingKey);
+    } else {
+      _lyricsGlobalOffsetMs = clamped;
+      await LocalDatabase.instance.saveSetting(
+        lyricsGlobalOffsetSettingKey,
+        '$clamped',
+      );
+    }
+    notifyListeners();
+  }
+
   void _loadLyricsOffsets(Map<String, String> settings) {
     _lyricsOffsetsMs.clear();
+    final global = int.tryParse(settings[lyricsGlobalOffsetSettingKey] ?? '');
+    final limit = lyricsOffsetLimit.inMilliseconds;
+    _lyricsGlobalOffsetMs = global?.clamp(-limit, limit) ?? 0;
     settings.forEach((key, value) {
       if (!key.startsWith(lyricsOffsetSettingPrefix)) return;
       final id = key.substring(lyricsOffsetSettingPrefix.length);
@@ -4163,7 +4204,6 @@ class MusicPlayerController extends ChangeNotifier {
     final pending = songs.where((s) {
       if (_enrichingIds.contains(s.id)) return false;
       final isFallback = _offlineFallbackIds.contains(s.id);
-      final hasFakeLyrics = _offlineFakeLyricsIds.contains(s.id);
       final isRadioTrack = s.id.startsWith('radio-') || s.id.startsWith('dm-');
 
       // Silent tracks and fallbacks retry under exponential backoff
@@ -4173,7 +4213,9 @@ class MusicPlayerController extends ChangeNotifier {
 
       final hasSyncedLyrics = s.lyrics.any((l) => l.trim().startsWith('['));
       final needsLyrics =
-          (s.lyrics.isEmpty || hasFakeLyrics || !hasSyncedLyrics) &&
+          (s.lyrics.isEmpty ||
+              Song.hasPlaceholderLyrics(s.lyrics) ||
+              !hasSyncedLyrics) &&
           (fastImport || isRadioTrack || !_enrichedIds.contains(s.id));
       return needsAudio || needsLyrics;
     }).toList();
@@ -4513,6 +4555,8 @@ class MusicPlayerController extends ChangeNotifier {
   /// preview imported track, current song first.
   void _onBackOnline() {
     _fullUpgradeAttemptedAt.clear();
+    _lyricsLookupAttemptedAt.clear();
+    _lyricsLookupFailureCount.clear();
     // Keep _fullTrackAttemptCount: it is only incremented for attempts made
     // while online, and clearing it here made every NOT FOUND row flash back to
     // LOCATING after a Wi-Fi/mobile-data flap. The backoff timestamps above are
@@ -4524,7 +4568,7 @@ class MusicPlayerController extends ChangeNotifier {
           (s) =>
               (needsFullTrack(s) ||
                   _offlineFallbackIds.contains(s.id) ||
-                  _offlineFakeLyricsIds.contains(s.id)) &&
+                  (s.lyrics.isEmpty && !_enrichedIds.contains(s.id))) &&
               !_enrichingIds.contains(s.id),
         )
         .toList();
@@ -4541,6 +4585,8 @@ class MusicPlayerController extends ChangeNotifier {
   void resetEnrichmentBackoff(String songId) {
     _fullUpgradeAttemptedAt.remove(songId);
     _fullTrackAttemptCount.remove(songId);
+    _lyricsLookupAttemptedAt.remove(songId);
+    _lyricsLookupFailureCount.remove(songId);
     _clearLocatingExhausted(songId);
     // A manual retry is the escape hatch from the durable dead-stream marker:
     // the user may know the track changed or want to try another source.
@@ -4565,6 +4611,35 @@ class MusicPlayerController extends ChangeNotifier {
       seconds *= 2;
     }
     return Duration(seconds: seconds > 300 ? 300 : seconds);
+  }
+
+  bool _shouldAttemptLyricsLookup(String songId) {
+    final last = _lyricsLookupAttemptedAt[songId];
+    if (last == null) return true;
+    return DateTime.now().difference(last) >= _lyricsLookupBackoff(songId);
+  }
+
+  /// Same 15s -> 5min exponential spacing as the full-audio upgrade backoff.
+  Duration _lyricsLookupBackoff(String songId) {
+    final failures = (_lyricsLookupFailureCount[songId] ?? 0) - 1;
+    if (failures <= 0) return _lyricsLookupCooldown;
+    var seconds = 15;
+    for (var i = 0; i < failures && seconds < 300; i++) {
+      seconds *= 2;
+    }
+    return Duration(seconds: seconds > 300 ? 300 : seconds);
+  }
+
+  @visibleForTesting
+  bool shouldAttemptLyricsLookupForTesting(String songId) =>
+      _shouldAttemptLyricsLookup(songId);
+
+  @visibleForTesting
+  void recordLyricsLookupFailureForTesting(String songId) {
+    _lyricsLookupAttemptedAt[songId] = DateTime.now();
+    _lyricsLookupFailureCount[songId] =
+        (_lyricsLookupFailureCount[songId] ?? 0) + 1;
+    _enforceSessionCaps();
   }
 
   /// Decode a stored lyrics JSON blob the same way the playlist loader
@@ -5785,20 +5860,14 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }
 
-    final hasFakeLyrics = _offlineFakeLyricsIds.contains(song.id);
-    final hasSyncedLyrics = song.lyrics.any(
-      (l) => Song.parseLyricTimestamp(l) != null,
-    );
-    final enrichmentHasSynced = enrichment.lyrics.any(
-      (l) => Song.parseLyricTimestamp(l) != null,
-    );
+    final hasSyncedLyrics = Song.hasSyncedLyrics(song.lyrics);
+    final enrichmentHasSynced = Song.hasSyncedLyrics(enrichment.lyrics);
     if (enrichment.hasLyrics &&
         (song.lyrics.isEmpty ||
-            hasFakeLyrics ||
+            Song.hasPlaceholderLyrics(song.lyrics) ||
             !hasSyncedLyrics ||
             enrichmentHasSynced)) {
       song.lyrics = enrichment.lyrics;
-      _offlineFakeLyricsIds.remove(song.id);
       changed = true;
     }
 
@@ -7221,29 +7290,22 @@ class MusicPlayerController extends ChangeNotifier {
     return completer.future;
   }
 
-  /// Drops the generated "Playing in Offline Mode" placeholder lines that
-  /// older builds saved to the database. Kept, they looked like real synced
-  /// lyrics, so the lyrics sheet never looked the real ones up and the
-  /// highlight sat on one line for up to 25 seconds at a time.
+  /// Drops invented placeholder lyrics that older builds saved to the
+  /// database. Kept, they looked like real synced lyrics, so the lyrics sheet
+  /// never looked the real ones up and the highlight sat on a fake timeline.
   static List<String> _withoutPlaceholderLyrics(List<String> lines) {
-    if (lines.any((l) => l.contains('Playing in Offline Mode'))) {
-      return <String>[];
-    }
+    if (Song.hasPlaceholderLyrics(lines)) return <String>[];
     return lines;
   }
 
   List<String> _ensureOfflineLyrics(Song song) {
-    // Real lyrics (or already-generated fake) stay — but never block a future
-    // real lookup: fake lines are tracked so enrichment can overwrite them.
-    if (song.lyrics.isNotEmpty && !_offlineFakeLyricsIds.contains(song.id)) {
-      return song.lyrics;
+    if (Song.hasPlaceholderLyrics(song.lyrics)) {
+      song.lyrics = const [];
     }
-    if (song.lyrics.isNotEmpty && _offlineFakeLyricsIds.contains(song.id)) {
-      return song.lyrics;
-    }
-    // Check if matched bundled track has lyrics (genuine, not fake).
+    if (song.lyrics.isNotEmpty) return song.lyrics;
+    // Check if a matched bundled track has genuine lyrics.
     final cleanT = _cleanSongTitle(song.title).toLowerCase();
-    for (final sample in SampleMusicData.sampleSongs) {
+    for (final sample in SampleMusicData.bundledTracks) {
       final sampleT = _cleanSongTitle(sample.title).toLowerCase();
       if (cleanT.isNotEmpty &&
           (cleanT == sampleT ||
@@ -7257,37 +7319,13 @@ class MusicPlayerController extends ChangeNotifier {
             a.isNotEmpty && sa.isNotEmpty && (a.contains(sa) || sa.contains(a));
         if (sample.lyrics.isNotEmpty && sameArtist) {
           song.lyrics = List<String>.from(sample.lyrics);
-          _offlineFakeLyricsIds.remove(song.id);
           return song.lyrics;
         }
       }
     }
-    // Imported tracks never get invented placeholder lyrics: an empty list
-    // makes the lyrics sheet look up the real ones instead of showing a
-    // fixed fake timeline, UNLESS this imported track matches a bundled offline asset.
-    if ((song.id.startsWith('spotify-') || song.id.startsWith('itunes-')) &&
-        !_offlineFallbackIds.contains(song.id) &&
-        !song.audioUrl.startsWith('assets/')) {
-      return song.lyrics;
-    }
-    // Generate rhythmic, timestamped lyrics for offline tracking
-    final durationSeconds = song.duration.inSeconds > 0
-        ? song.duration.inSeconds
-        : 180;
-    final lines = <String>[
-      '[00:00.00] ♫ ${song.title} ♫',
-      '[00:05.00] ${song.artist}',
-      if (song.album.isNotEmpty) '[00:10.00] ${song.album}',
-      '[00:16.00] ♫ Playing in Offline Mode ♫',
-      '[00:26.00] ♫ High-fidelity audio playback active ♫',
-      '[01:00.00] ♫ Lyrics tracker moving in real-time ♫',
-      '[01:25.00] ♫ Enjoying music without internet connection ♫',
-      '[02:15.00] ♫ Seamless offline listening experience ♫',
-      if (durationSeconds > 180) '[03:00.00] ♫ Pulse Studio ♫',
-    ];
-    song.lyrics = lines;
-    _offlineFakeLyricsIds.add(song.id);
-    return lines;
+    // Never invent placeholder lyrics: an empty list makes the lyrics views
+    // look up the real ones (or say they are unavailable).
+    return song.lyrics;
   }
 
   @visibleForTesting
@@ -9130,16 +9168,15 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Public retry used by the lyrics sheet when a track has no lyrics yet
-  /// (or is still stuck on a 30s preview). Returns true when lyrics are
-  /// now available.
+  /// Requests lyrics (and a full-length upgrade when needed) for any track.
+  /// Returns true when real lyrics are available; unavailable tracks stay
+  /// empty instead of showing invented placeholder lines.
   Future<bool> ensureLyricsFor(Song song) async {
-    final hasFakeLyrics = _offlineFakeLyricsIds.contains(song.id);
-    final hasSyncedLyrics = song.lyrics.any(
-      (l) => Song.parseLyricTimestamp(l) != null,
-    );
+    if (Song.hasPlaceholderLyrics(song.lyrics)) {
+      song.lyrics = const [];
+    }
     final needsLyrics =
-        song.lyrics.isEmpty || hasFakeLyrics || !hasSyncedLyrics;
+        song.lyrics.isEmpty || !Song.hasSyncedLyrics(song.lyrics);
     final needsFullAudio =
         (song.isPreview ||
             _offlineFallbackIds.contains(song.id) ||
@@ -9155,9 +9192,15 @@ class MusicPlayerController extends ChangeNotifier {
       return song.lyrics.isNotEmpty;
     }
     if (_enrichingIds.contains(song.id)) return song.lyrics.isNotEmpty;
-    // Reuse the local bundled lyrics when this import matched a local song.
-    if (!song.id.startsWith('spotify-')) return song.lyrics.isNotEmpty;
+    if (needsLyrics &&
+        !needsFullAudio &&
+        !_shouldAttemptLyricsLookup(song.id)) {
+      return song.lyrics.isNotEmpty;
+    }
     _enrichingIds.add(song.id);
+    if (needsLyrics) {
+      _lyricsLookupAttemptedAt[song.id] = DateTime.now();
+    }
     if (needsFullAudio) {
       _fullUpgradeAttemptedAt[song.id] = DateTime.now();
     }
@@ -9178,56 +9221,28 @@ class MusicPlayerController extends ChangeNotifier {
         _enrichedIds.add(song.id);
         _enforceSessionCaps();
       }
-      final changed = _applyEnrichment(song, enrichment);
-      song.isEnrichingLyrics = false;
-      if (changed) notifyListeners();
-      // If enrichment found nothing (offline), ensure the tracker still has
-      // timestamped lines so it moves instead of showing empty.
-      if (song.lyrics.isEmpty) {
-        _ensureOfflineLyrics(song);
-        if (song.lyrics.isEmpty) {
-          final durationSeconds = song.duration.inSeconds > 0
-              ? song.duration.inSeconds
-              : 180;
-          song.lyrics = [
-            '[00:00.00] ♫ ${song.title} ♫',
-            '[00:05.00] ${song.artist}',
-            if (song.album.isNotEmpty) '[00:10.00] ${song.album}',
-            '[00:16.00] ♫ High-fidelity audio playback active ♫',
-            '[00:40.00] ♫ Lyrics tracker moving in real-time ♫',
-            '[01:00.00] ♫ ${song.title} by ${song.artist} ♫',
-            '[01:50.00] ♫ Seamless listening experience ♫',
-            if (durationSeconds > 180) '[02:40.00] ♫ Pulse Studio ♫',
-          ];
-          _offlineFakeLyricsIds.add(song.id);
-        }
-        notifyListeners();
-      }
-      return song.lyrics.isNotEmpty;
+      _applyEnrichment(song, enrichment);
     } catch (_) {
-      song.isEnrichingLyrics = false;
-      _ensureOfflineLyrics(song);
-      if (song.lyrics.isEmpty) {
-        final durationSeconds = song.duration.inSeconds > 0
-            ? song.duration.inSeconds
-            : 180;
-        song.lyrics = [
-          '[00:00.00] ♫ ${song.title} ♫',
-          '[00:05.00] ${song.artist}',
-          if (song.album.isNotEmpty) '[00:10.00] ${song.album}',
-          '[00:16.00] ♫ High-fidelity audio playback active ♫',
-          '[00:40.00] ♫ Lyrics tracker moving in real-time ♫',
-          '[01:00.00] ♫ ${song.title} by ${song.artist} ♫',
-          '[01:50.00] ♫ Seamless listening experience ♫',
-          if (durationSeconds > 180) '[02:40.00] ♫ Pulse Studio ♫',
-        ];
-        _offlineFakeLyricsIds.add(song.id);
-      }
-      notifyListeners();
-      return song.lyrics.isNotEmpty;
+      // Leave the track empty; views show an honest unavailable state.
     } finally {
+      song.isEnrichingLyrics = false;
+      if (song.lyrics.isEmpty) {
+        // A bundled track still has genuine local lyrics even when offline.
+        _ensureOfflineLyrics(song);
+      }
+      if (needsLyrics) {
+        if (Song.hasSyncedLyrics(song.lyrics)) {
+          _lyricsLookupAttemptedAt.remove(song.id);
+          _lyricsLookupFailureCount.remove(song.id);
+        } else {
+          _lyricsLookupFailureCount[song.id] =
+              (_lyricsLookupFailureCount[song.id] ?? 0) + 1;
+        }
+      }
       _enrichingIds.remove(song.id);
+      notifyListeners();
     }
+    return song.lyrics.isNotEmpty;
   }
 
   bool isEnriching(String songId) => _enrichingIds.contains(songId);

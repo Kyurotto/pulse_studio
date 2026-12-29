@@ -72,13 +72,11 @@ class _SpotifyLyricsSheetState extends State<SpotifyLyricsSheet> {
   }
 
   Future<void> _maybeFetchLyrics(Song song) async {
-    final hasSyncedLyrics = song.lyrics.any(
-      (l) => Song.parseLyricTimestamp(l) != null,
-    );
-    if (song.lyrics.isNotEmpty && hasSyncedLyrics) return;
-    // Auto-lookup for Spotify imports — bundled songs already ship lyrics,
-    // but imported previews still need a full-length upgrade pass.
-    if (!song.id.startsWith('spotify-')) return;
+    if (song.lyrics.isNotEmpty &&
+        !Song.hasPlaceholderLyrics(song.lyrics) &&
+        Song.hasSyncedLyrics(song.lyrics)) {
+      return;
+    }
     if (_lyricsLookupRunning && _fetchingForId == song.id) return;
     _fetchingForId = song.id;
     setState(() {
@@ -251,13 +249,11 @@ class _SpotifyLyricsSheetState extends State<SpotifyLyricsSheet> {
           _lastSeenSongId = currentSong.id;
           _highlightedLineIndex = null;
           _userPinnedLine = false;
-          final hasSyncedLyrics = currentSong.lyrics.any(
-            (l) => Song.parseLyricTimestamp(l) != null,
-          );
-          if (currentSong.id.startsWith('spotify-') &&
-              (currentSong.lyrics.isEmpty ||
-                  !hasSyncedLyrics ||
-                  currentSong.isPreview)) {
+          final hasSyncedLyrics = Song.hasSyncedLyrics(currentSong.lyrics);
+          if (currentSong.lyrics.isEmpty ||
+              Song.hasPlaceholderLyrics(currentSong.lyrics) ||
+              !hasSyncedLyrics ||
+              currentSong.isPreview) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) _maybeFetchLyrics(currentSong);
             });
