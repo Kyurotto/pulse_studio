@@ -740,24 +740,52 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                 },
                               ),
 
-                              // Bookmark / Library Add (for non-radio playlists)
+                              // Bookmark / Library state (for non-radio playlists)
                               if (widget.playlist == null ||
                                   !widget.playlist!.id.startsWith('radio-'))
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.bookmark_border_rounded,
-                                    color: Colors.white,
-                                    size: 26,
-                                  ),
-                                  tooltip: 'Save to library',
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Playlist saved to your library',
-                                        ),
-                                        backgroundColor: Color(0xFF222222),
+                                ListenableBuilder(
+                                  listenable: widget.controller,
+                                  builder: (context, _) {
+                                    final isSaved =
+                                        widget.playlist != null &&
+                                        widget.controller.libraryPlaylists.any(
+                                          (p) => p.id == widget.playlist!.id,
+                                        );
+                                    return IconButton(
+                                      icon: Icon(
+                                        isSaved
+                                            ? Icons.bookmark_rounded
+                                            : Icons.bookmark_border_rounded,
+                                        color: isSaved
+                                            ? AppTheme.accentGreen
+                                            : Colors.white,
+                                        size: 26,
                                       ),
+                                      tooltip: isSaved
+                                          ? 'Saved in library'
+                                          : 'Save to library',
+                                      onPressed: () {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).hideCurrentSnackBar();
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              isSaved
+                                                  ? 'Already saved in your library'
+                                                  : 'Playlist saved to your library',
+                                            ),
+                                            backgroundColor: const Color(
+                                              0xFF222222,
+                                            ),
+                                            duration: const Duration(
+                                              seconds: 2,
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     );
                                   },
                                 ),

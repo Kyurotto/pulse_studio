@@ -194,5 +194,31 @@ void main() {
 
       controller.dispose();
     });
+
+    testWidgets('Owned library playlist shows filled Saved in library bookmark', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = MusicPlayerController();
+      expect(controller.createPlaylist('Saved Mix'), isTrue);
+      final savedPlaylist = controller.libraryPlaylists.firstWhere(
+        (p) => p.title == 'Saved Mix',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlaylistScreen(
+            playlist: savedPlaylist,
+            controller: controller,
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+      expect(find.byTooltip('Saved in library'), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+
+      controller.dispose();
+    });
   });
 }

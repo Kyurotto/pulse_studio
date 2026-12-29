@@ -255,4 +255,25 @@ void main() {
     await tester.pump();
     controller.dispose();
   });
+
+  testWidgets('Mobile Library hides Albums chip and keeps All/Playlists', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final controller = MusicPlayerController();
+    controller.setNavIndex(2);
+
+    await pumpDashboard(tester, () async {}, controller: controller);
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Playlists'), findsOneWidget);
+    expect(find.text('Albums'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    controller.dispose();
+  });
 }
