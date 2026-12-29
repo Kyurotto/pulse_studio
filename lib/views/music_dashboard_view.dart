@@ -225,7 +225,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       }
     });
     _dynamicPopularRadios = _radioService.getPopularRadios();
-    _controller.preLocateExploreRadios(_dynamicPopularRadios);
     _refreshRadioState();
     final isTest = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
     if (!isTest) {
@@ -234,15 +233,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _checkBiometricOffer();
-      });
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) {
-          _controller.autoDownloadExploreRadios([
-            ..._dynamicPopularRadios,
-            ..._radioService.getOpmRadios(),
-            ..._radioService.getGlobalRadios(),
-          ]);
-        }
       });
       _loadDynamicRadios();
     }
@@ -432,28 +422,15 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       final globalFuture = _radioService.fetchGlobalRadios();
 
       final stations = await trendingFuture;
-      final opmStations = await opmFuture;
-      final globalStations = await globalFuture;
+      // Wait for OPM and Global rows too; they read from the service cache.
+      await opmFuture;
+      await globalFuture;
 
       if (mounted) {
         setState(() {
           _dynamicPopularRadios = stations;
           _isLoadingDynamicRadios = false;
         });
-        _controller.preLocateExploreRadios(stations);
-        final isTest =
-            !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-        if (!isTest) {
-          Future.delayed(const Duration(milliseconds: 600), () {
-            if (mounted) {
-              _controller.autoDownloadExploreRadios([
-                ...stations,
-                ...opmStations,
-                ...globalStations,
-              ]);
-            }
-          });
-        }
       }
     } catch (_) {
       if (mounted) {

@@ -253,9 +253,18 @@ class RadioDiscoveryService {
     }
   }
 
+  Future<void>? _loadCachedRadiosFuture;
+  bool _cachedRadiosLoaded = false;
+
   /// Loads previously cached radio stations from persistent local SQLite storage.
   /// This allows Explore and Popular Radio to display immediately on app startup.
-  Future<void> loadCachedRadios() async {
+  /// Safe to call more than once: the cached data is parsed only once.
+  Future<void> loadCachedRadios() {
+    if (_cachedRadiosLoaded) return Future<void>.value();
+    return _loadCachedRadiosFuture ??= _doLoadCachedRadios();
+  }
+
+  Future<void> _doLoadCachedRadios() async {
     try {
       final db = LocalDatabase.instance;
       final trendingJson = await db.getSetting('cached_trending_radios');
@@ -303,7 +312,12 @@ class RadioDiscoveryService {
     } catch (e) {
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
     }
-    await syncTikTokTrendingStations();
+    try {
+      await syncTikTokTrendingStations();
+    } catch (e) {
+      debugPrint('[RadioDiscoveryService] syncTikTok failed: $e');
+    }
+    _cachedRadiosLoaded = true;
   }
 
   /// Stable station id for a TikTok trending year, e.g. `tiktok-trending-2026`.

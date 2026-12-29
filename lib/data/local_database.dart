@@ -292,7 +292,12 @@ class LocalDatabase {
     }
   }
 
-  Future<void> initialize() async {
+  /// Opens the database and makes sure the schema exists.
+  ///
+  /// When [deferMaintenance] is true the slow cleanup and migration steps are
+  /// skipped here; the caller must run [runMaintenance] after the first frame.
+  /// The default keeps the full startup behavior for tests and other callers.
+  Future<void> initialize({bool deferMaintenance = false}) async {
     final db = await database;
     await db.execute('''
       CREATE TABLE IF NOT EXISTS app_settings (
@@ -310,6 +315,13 @@ class LocalDatabase {
     try {
       await db.execute('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
     } catch (_) {}
+    if (deferMaintenance) return;
+    await runMaintenance();
+  }
+
+  /// Slow cleanup and migration steps. Safe to run after the first frame.
+  Future<void> runMaintenance() async {
+    final db = await database;
     // No more default admin seed. New accounts (e.g. John Laurence) become
     // the active user instead of "System Administrator".
     await removeDefaultAdminIfSeeded();
