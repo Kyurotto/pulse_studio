@@ -6143,22 +6143,43 @@ class MusicPlayerController extends ChangeNotifier {
     _systemTempDownloadDir,
   ];
 
+  static bool _staticOfflineCachePrimeScheduled = false;
+
+  /// Scans the offline audio folders once, after the first frame.
+  ///
+  /// The scan uses async file APIs so it does not block the UI thread.
   static void primeStaticOfflineCache() {
     if (kIsWeb) return;
+    if (_staticOfflineCachePrimeScheduled) return;
+    _staticOfflineCachePrimeScheduled = true;
+    try {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_primeStaticOfflineCacheAsync());
+      });
+    } catch (_) {
+      // WidgetsBinding may not be initialized in pure unit tests.
+      unawaited(_primeStaticOfflineCacheAsync());
+    }
+  }
+
+  static Future<void> _primeStaticOfflineCacheAsync() async {
     final dirs = <Directory>[
       ...?_staticOfflineDirs,
       for (final pth in _knownFallbackDirs) Directory(pth),
     ];
     for (final dir in dirs) {
       try {
-        if (!dir.existsSync()) continue;
-        for (final entity in dir.listSync()) {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
           if (entity is File) {
             final ext = p.extension(entity.path).toLowerCase();
-            if (_audioExtensions.contains(ext) && entity.lengthSync() > 1024) {
-              final id = p.basenameWithoutExtension(entity.path);
-              _staticAudioLookupMemo[id] = entity;
-            }
+            if (!_audioExtensions.contains(ext)) continue;
+            try {
+              if (await entity.length() > 1024) {
+                final id = p.basenameWithoutExtension(entity.path);
+                _staticAudioLookupMemo[id] = entity;
+              }
+            } catch (_) {}
           }
         }
       } catch (_) {}

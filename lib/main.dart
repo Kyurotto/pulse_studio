@@ -19,7 +19,6 @@ import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
 import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
-import 'services/radio_discovery_service.dart';
 import 'services/system_media_session_service.dart';
 import 'services/system_tray_service.dart';
 import 'theme/app_theme.dart';
@@ -29,7 +28,6 @@ import 'views/music_dashboard_view.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemTrayService.instance.initialize();
-  await CustomBackgroundService.instance.init();
 
   // Windows: initialize the libmpv-backed engine before the player controller
   // is built. Widget tests never run main(), so they keep using just_audio.
@@ -40,9 +38,6 @@ Future<void> main() async {
     } catch (e) {
       debugPrint('[MusicApp] media_kit initialization failed: $e');
     }
-    // Register the SMTC identity early so the Windows media flyout shows
-    // "Pulse Studio" (and its icon) instead of "Unknown Application".
-    await SystemMediaSessionService.instance.initialize();
   }
 
   // Configure the shared AudioSession BEFORE any AudioPlayer is constructed.
@@ -79,15 +74,14 @@ Future<void> main() async {
   }
 
   try {
-    await LocalDatabase.instance.initialize();
+    // Only open the database and create the schema before the first frame.
+    // Cleanup and migrations run after launch (see _postLaunchInit).
+    await LocalDatabase.instance.initialize(deferMaintenance: true);
   } catch (e) {
     debugPrint('[MusicApp] LocalDatabase initialization error: $e');
   }
   await AppTheme.init();
   DisplayRateService.instance.initialize();
-  try {
-    await RadioDiscoveryService.instance.loadCachedRadios();
-  } catch (_) {}
   // Initialize Firebase on every platform so Google OAuth can return the
   // authenticated profile. Web requires its Firebase app options at build time.
   try {
@@ -137,6 +131,33 @@ Future<void> main() async {
     );
   }
   runApp(const MusicApp(firebaseEnabled: true));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_postLaunchInit());
+  });
+}
+
+/// Work that is not needed to show the first screen. It runs after the first
+/// frame so startup is not blocked.
+Future<void> _postLaunchInit() async {
+  try {
+    await CustomBackgroundService.instance.init();
+  } catch (e) {
+    debugPrint('[MusicApp] Custom background init failed: $e');
+  }
+  if (!kIsWeb && Platform.isWindows) {
+    // Register the SMTC identity so the Windows media flyout shows
+    // "Pulse Studio" (and its icon) instead of "Unknown Application".
+    try {
+      await SystemMediaSessionService.instance.initialize();
+    } catch (e) {
+      debugPrint('[MusicApp] SystemMediaSession init failed: $e');
+    }
+  }
+  try {
+    await LocalDatabase.instance.runMaintenance();
+  } catch (e) {
+    debugPrint('[MusicApp] LocalDatabase maintenance error: $e');
+  }
 }
 
 class MusicApp extends StatelessWidget {
