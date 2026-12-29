@@ -5,6 +5,8 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -121,6 +123,18 @@ Future<void> main() async {
     }
   } catch (e) {
     debugPrint('[MusicApp] Firebase not configured, using local auth: $e');
+  }
+  const emulatorHost = String.fromEnvironment('FIREBASE_EMULATOR_HOST');
+  const emulatorFirestorePort = int.fromEnvironment(
+    'FIREBASE_FIRESTORE_EMULATOR_PORT',
+    defaultValue: 8080,
+  );
+  if (emulatorHost.isNotEmpty && Firebase.apps.isNotEmpty) {
+    FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
+    FirebaseFirestore.instance.useFirestoreEmulator(
+      emulatorHost,
+      emulatorFirestorePort,
+    );
   }
   runApp(const MusicApp(firebaseEnabled: true));
 }

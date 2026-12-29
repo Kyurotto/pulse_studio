@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import '../data/local_database.dart';
 import '../models/cloud_sync_outcome.dart';
 import '../auth/auth_service.dart';
-import 'session_identity.dart';
 
 /// Cross-device playlist sync for Firebase-backed accounts.
 ///
@@ -62,20 +61,36 @@ class CloudPlaylistSyncService {
 
     var user = auth.currentUser;
     if (user == null) {
-      // On desktop the Firebase session is rebuilt at startup from a stored
-      // Google refresh token (the SDK persists nothing itself), so wait for
-      // that attempt instead of silently treating the account as local-only.
-      try {
-        await AuthService.instance.ensureDesktopSession().timeout(
-          const Duration(seconds: 8),
-        );
-      } catch (_) {}
-      user = auth.currentUser;
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        // On desktop the Firebase session is rebuilt at startup from a stored
+        // Google refresh token (the SDK persists nothing itself), so wait for
+        // that attempt instead of silently treating the account as local-only.
+        try {
+          await AuthService.instance.ensureDesktopSession().timeout(
+            const Duration(seconds: 8),
+          );
+        } catch (_) {}
+        user = auth.currentUser;
+      } else {
+        // Web and mobile restore persisted Firebase sessions asynchronously.
+        // The first event can be `null` while FirebaseAuth is still restoring,
+        // so wait for a non-null user (or the timeout) instead of accepting
+        // the first null and treating the account as local-only.
+        try {
+          user = await auth.authStateChanges()
+              .where((candidate) => candidate != null)
+              .first
+              .timeout(const Duration(seconds: 15));
+        } catch (_) {}
+        user ??= auth.currentUser;
+      }
     }
-    if (user == null) return null;
-    if (!firebaseSessionMatchesLocalEmail(
+    if (user == null) {
+      return null;
+    }
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      user.uid,
       user.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[CloudPlaylistSync] Firebase session email does not match the '
@@ -106,16 +121,10 @@ class CloudPlaylistSyncService {
     } else {
       if (!_available) return const CloudSyncOutcome.localOnly();
       final session = await _session();
-      if (session == null) return const CloudSyncOutcome.localOnly();
-      final (firestore, user) = session;
-
-      // Retry tombstones queued while offline before reading, so a deleted
-      // playlist can't be pushed back by the reconcile step below.
-      try {
-        await LocalDatabase.instance.retryPendingTombstones();
-      } catch (e) {
-        debugPrint('[CloudPlaylistSync] tombstone retry failed: $e');
+      if (session == null) {
+        return const CloudSyncOutcome.localOnly();
       }
+      final (firestore, user) = session;
 
       final collection = firestore
           .collection('users')
@@ -159,6 +168,24 @@ class CloudPlaylistSyncService {
         if (isNewer || sameTimeTombstone) {
           latestByLogicalId[logicalId] = doc;
         }
+      }
+
+      // Replay queued offline tombstones AFTER reading remote state so a stale
+      // deletion never overwrites a strictly newer live re-import from another
+      // device.
+      final remoteVersions = <String, ({int updatedAt, bool isDeleted})>{
+        for (final entry in latestByLogicalId.entries)
+          entry.key: (
+            updatedAt: _millis(entry.value.data['updated_at']),
+            isDeleted: entry.value.data['is_deleted'] == true,
+          ),
+      };
+      try {
+        await LocalDatabase.instance.retryPendingTombstones(
+          remoteDocs: remoteVersions,
+        );
+      } catch (e) {
+        debugPrint('[CloudPlaylistSync] tombstone retry failed: $e');
       }
 
       for (final entry in latestByLogicalId.entries) {
@@ -216,6 +243,9 @@ class CloudPlaylistSyncService {
         }
       }
 
+      debugPrint(
+        '[CloudPlaylistSync] restore done: remote=${remoteIds.length}',
+      );
       return const CloudSyncOutcome.synced();
     } catch (e) {
       debugPrint('[CloudPlaylistSync] restore failed: $e');

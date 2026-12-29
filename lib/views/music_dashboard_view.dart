@@ -149,7 +149,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   String? _selectedPlaylistId;
   StreamSubscription<Object?>? _authSub;
 
-  String _libraryFilter = 'All'; // 'All', 'Playlists', 'Artists', 'Albums'
+  String _libraryFilter = 'All'; // 'All', 'Playlists'
   final String _librarySearchQuery = '';
   final bool _isLibraryGridView = false;
   int _libraryVisibleCount = 40;
@@ -2863,11 +2863,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
         const SizedBox(height: 18),
 
-        // Spotify Filter Pills: [All] [Playlists] [Albums]
+        // Spotify Filter Pills: [All] [Playlists]
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: ['All', 'Playlists', 'Albums'].map((filter) {
+            children: ['All', 'Playlists'].map((filter) {
               final isSelected = _libraryFilter == filter;
               return Padding(
                 padding: const EdgeInsets.only(right: 8.0),

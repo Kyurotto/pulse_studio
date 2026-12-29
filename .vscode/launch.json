@@ -9,6 +9,8 @@
       "toolArgs": [
         "-d",
         "windows",
+        "--release",
+        "--dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1",
         "--dart-define-from-file=google_oauth.local.json"
       ]
     },

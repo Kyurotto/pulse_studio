@@ -15,10 +15,16 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
-import '../services/session_identity.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
 import '../auth/auth_service.dart';
+
+/// Expected row state required for a background Spotify repair write to commit.
+typedef ImportedPlaylistRepairGuard = ({
+  String userId,
+  String spotifyUrl,
+  int updatedAt,
+});
 
 /// Bytes of audio the app keeps on this device, split by ownership.
 ///
@@ -64,7 +70,7 @@ class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const _databaseName = 'pulse_music.db';
-  static const _databaseVersion = 8;
+  static const _databaseVersion = 9;
 
   static WebOfflineAudioStore? _webAudioStore;
   static WebOfflineAudioStore? _webStreamingAudioStore;
@@ -300,6 +306,9 @@ class LocalDatabase {
     } catch (_) {}
     try {
       await db.execute('ALTER TABLE users ADD COLUMN phone_number TEXT');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
     } catch (_) {}
     // No more default admin seed. New accounts (e.g. John Laurence) become
     // the active user instead of "System Administrator".
@@ -1027,6 +1036,13 @@ class LocalDatabase {
     if (oldVersion < 8) {
       await _createListeningHistoryTable(database);
     }
+    if (oldVersion < 9) {
+      try {
+        await database.execute(
+          'ALTER TABLE users ADD COLUMN firebase_uid TEXT',
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> _createImportedPlaylistTables(Database database) async {
@@ -1127,6 +1143,7 @@ class LocalDatabase {
         password_hash TEXT,
         backup_email TEXT,
         phone_number TEXT,
+        firebase_uid TEXT,
         created_at INTEGER NOT NULL,
         last_login_at INTEGER NOT NULL
       )
@@ -1394,6 +1411,7 @@ class LocalDatabase {
     String? passwordHash,
     String? backupEmail,
     String? phoneNumber,
+    String? firebaseUid,
   }) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1421,6 +1439,10 @@ class LocalDatabase {
     String? resolvedHash = passwordHash;
     String? resolvedBackupEmail = backupEmail?.trim();
     String? resolvedPhone = phoneNumber?.trim();
+    String? resolvedFirebaseUid = firebaseUid?.trim();
+    if (resolvedFirebaseUid != null && resolvedFirebaseUid.isEmpty) {
+      resolvedFirebaseUid = null;
+    }
     try {
       final byId = await db.query(
         'users',
@@ -1438,6 +1460,7 @@ class LocalDatabase {
         resolvedHash ??= existing['password_hash'] as String?;
         resolvedBackupEmail ??= existing['backup_email'] as String?;
         resolvedPhone ??= existing['phone_number'] as String?;
+        resolvedFirebaseUid ??= existing['firebase_uid'] as String?;
       } else if (resolvedHash == null) {
         final byEmail = await _rowByEmail(db, cleanEmail);
         if (byEmail != null) {
@@ -1447,6 +1470,7 @@ class LocalDatabase {
           resolvedHash ??= byEmail['password_hash'] as String?;
           resolvedBackupEmail ??= byEmail['backup_email'] as String?;
           resolvedPhone ??= byEmail['phone_number'] as String?;
+          resolvedFirebaseUid ??= byEmail['firebase_uid'] as String?;
         }
       }
     } catch (_) {}
@@ -1460,6 +1484,7 @@ class LocalDatabase {
       'password_hash': resolvedHash,
       'backup_email': resolvedBackupEmail,
       'phone_number': resolvedPhone,
+      'firebase_uid': resolvedFirebaseUid,
       'created_at': createdAt,
       'last_login_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -2231,6 +2256,15 @@ class LocalDatabase {
     return res.trim();
   }
 
+  /// Epoch-ms timestamp of the last deletion for [playlistId].
+  ///
+  /// Older builds stored only `deleted_playlist_<id> = true` with no time, so
+  /// a re-imported copy from another device could never be restored. Newer
+  /// markers keep the legacy boolean for compatibility and record the time
+  /// here so a strictly newer cloud copy can win (newest-wins).
+  static String playlistDeletedAtKey(String playlistId) =>
+      'deleted_playlist_at_$playlistId';
+
   /// Checks whether a playlist has been deleted or marked as deleted in settings.
   Future<bool> isPlaylistDeleted(
     String playlistId, {
@@ -2381,10 +2415,14 @@ class LocalDatabase {
     final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
     final keysToRemove = <String>{
       'deleted_playlist_$targetId',
+      playlistDeletedAtKey(targetId),
       // Also clear any legacy unscoped marker so a deliberate re-import is
       // not blocked by a deletion recorded before account-scoped ids.
       'deleted_playlist_$logicalId',
+      playlistDeletedAtKey(logicalId),
       if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
+      if (cleanLogicalId != logicalId)
+        playlistDeletedAtKey(cleanLogicalId),
     };
 
     if (!isScoped && title != null && title.isNotEmpty) {
@@ -2432,8 +2470,9 @@ class LocalDatabase {
     String? imageUrl,
     List<int>? gradientColors,
     required List<Map<String, dynamic>> songs,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
-    await _writeImportedPlaylist(
+    final wrote = await _writeImportedPlaylist(
       id: id,
       userId: userId,
       title: title,
@@ -2442,7 +2481,9 @@ class LocalDatabase {
       imageUrl: imageUrl,
       gradientColors: gradientColors,
       songs: songs,
+      repairGuard: repairGuard,
     );
+    if (!wrote) return const CloudSyncOutcome.localOnly();
     final outcome = await _writeImportedPlaylistToFirestore(
       playlistId: id,
       title: title,
@@ -2485,6 +2526,9 @@ class LocalDatabase {
   }
 
   /// Updates only the image_url of an imported playlist.
+  ///
+  /// Cover art is derived metadata: refreshing it must not bump `updated_at`,
+  /// or every app launch would make stale local playlists outrank the cloud.
   Future<void> updateImportedPlaylistImageUrl(
     String playlistId,
     String imageUrl, {
@@ -2492,15 +2536,13 @@ class LocalDatabase {
   }) async {
     try {
       final db = await database;
-      await db.update(
+      final updated = await db.update(
         'imported_playlists',
-        {
-          'image_url': imageUrl,
-          'updated_at': DateTime.now().millisecondsSinceEpoch,
-        },
-        where: 'id = ?',
-        whereArgs: [storedPlaylistId(playlistId, userId)],
+        {'image_url': imageUrl},
+        where: 'id = ? AND (image_url IS NULL OR image_url != ?)',
+        whereArgs: [storedPlaylistId(playlistId, userId), imageUrl],
       );
+      if (updated > 0) await _syncToWorkspace();
     } catch (_) {}
   }
 
@@ -2509,7 +2551,7 @@ class LocalDatabase {
   ///
   /// [createdAtOverride]/[updatedAtOverride] are used by cloud restore so a
   /// pull keeps the original cloud timestamps instead of "now".
-  Future<void> _writeImportedPlaylist({
+  Future<bool> _writeImportedPlaylist({
     required String id,
     required String userId,
     required String title,
@@ -2520,11 +2562,87 @@ class LocalDatabase {
     required List<Map<String, dynamic>> songs,
     int? createdAtOverride,
     int? updatedAtOverride,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
     final db = await database;
     final storedId = storedPlaylistId(id, userId);
     final now = updatedAtOverride ?? DateTime.now().millisecondsSinceEpoch;
     final createdAt = createdAtOverride ?? now;
+
+    if (repairGuard != null) {
+      // Repair path: compare version, check deletion markers, and write
+      // atomically in one transaction so a newer replace/delete always wins.
+      return db.transaction<bool>((txn) async {
+        final rows = await txn.query(
+          'imported_playlists',
+          columns: [
+            'id',
+            'user_id',
+            'spotify_url',
+            'image_url',
+            'updated_at',
+            'is_deleted',
+          ],
+          where: 'id = ?',
+          whereArgs: [storedId],
+          limit: 1,
+        );
+        if (rows.isEmpty) return false;
+        final row = rows.first;
+        final existingOwner = (row['user_id'] as String? ?? '').trim();
+        final existingSpotifyUrl = (row['spotify_url'] as String? ?? '').trim();
+        final existingImageUrl = row['image_url'] as String?;
+        final existingUpdatedAt = row['updated_at'] as int? ?? 0;
+        final existingIsDeleted = (row['is_deleted'] as int? ?? 0) == 1;
+        if (existingIsDeleted ||
+            existingOwner != repairGuard.userId.trim() ||
+            existingSpotifyUrl != repairGuard.spotifyUrl.trim() ||
+            existingUpdatedAt != repairGuard.updatedAt) {
+          return false;
+        }
+
+        final logicalId = logicalPlaylistId(id);
+        final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
+        final deletionKeys = <String>{
+          'deleted_playlist_$storedId',
+          'deleted_playlist_$logicalId',
+          if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
+        };
+        final placeholders = List.filled(deletionKeys.length, '?').join(',');
+        final deletedRows = await txn.query(
+          'app_settings',
+          columns: ['key'],
+          where: "key IN ($placeholders) AND value = 'true'",
+          whereArgs: deletionKeys.toList(),
+          limit: 1,
+        );
+        if (deletedRows.isNotEmpty) return false;
+
+        final effectiveSpotifyUrl =
+            (spotifyUrl != null && spotifyUrl.isNotEmpty)
+            ? spotifyUrl
+            : existingSpotifyUrl;
+        final effectiveImageUrl =
+            (imageUrl != null && imageUrl.trim().isNotEmpty)
+            ? imageUrl.trim()
+            : (existingImageUrl ?? '');
+
+        await _writeImportedPlaylistRows(
+          txn,
+          storedId: storedId,
+          userId: userId,
+          title: title,
+          subtitle: subtitle,
+          spotifyUrl: effectiveSpotifyUrl,
+          imageUrl: effectiveImageUrl,
+          gradientColors: gradientColors,
+          songs: songs,
+          createdAt: createdAt,
+          now: now,
+        );
+        return true;
+      });
+    }
 
     // Verify existing playlist ownership before modifying
     final existingPlaylists = await db.query(
@@ -2557,69 +2675,103 @@ class LocalDatabase {
     await unmarkPlaylistDeleted(id, title: title, userId: userId);
 
     await db.transaction((txn) async {
-      await txn.insert('imported_playlists', {
-        'id': storedId,
-        'user_id': userId,
-        'title': title,
-        'subtitle': subtitle ?? 'Imported from Spotify',
-        'spotify_url': effectiveSpotifyUrl,
-        'image_url': effectiveImageUrl,
-        'gradient_colors': gradientColors != null
-            ? jsonEncode(gradientColors)
-            : null,
-        'is_deleted': 0,
-        'created_at': createdAt,
+      await _writeImportedPlaylistRows(
+        txn,
+        storedId: storedId,
+        userId: userId,
+        title: title,
+        subtitle: subtitle,
+        spotifyUrl: effectiveSpotifyUrl,
+        imageUrl: effectiveImageUrl,
+        gradientColors: gradientColors,
+        songs: songs,
+        createdAt: createdAt,
+        now: now,
+      );
+    });
+    return true;
+  }
+
+  Future<void> _writeImportedPlaylistRows(
+    DatabaseExecutor txn, {
+    required String storedId,
+    required String userId,
+    required String title,
+    String? subtitle,
+    String? spotifyUrl,
+    required String imageUrl,
+    List<int>? gradientColors,
+    required List<Map<String, dynamic>> songs,
+    required int createdAt,
+    required int now,
+  }) async {
+    await txn.insert('imported_playlists', {
+      'id': storedId,
+      'user_id': userId,
+      'title': title,
+      'subtitle': subtitle ?? 'Imported from Spotify',
+      'spotify_url': spotifyUrl,
+      'image_url': imageUrl,
+      'gradient_colors': gradientColors != null
+          ? jsonEncode(gradientColors)
+          : null,
+      'is_deleted': 0,
+      'created_at': createdAt,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    // Replace old links so songs removed from the playlist (or dropped by a
+    // newer cloud copy) do not linger.
+    await txn.delete(
+      'imported_playlist_songs',
+      where: 'playlist_id = ?',
+      whereArgs: [storedId],
+    );
+
+    for (var i = 0; i < songs.length; i++) {
+      final song = songs[i];
+      final songId = song['id'] as String;
+      final lyrics = song['lyrics'];
+      final String lyricsJson;
+      if (lyrics is List) {
+        lyricsJson = jsonEncode(lyrics);
+      } else if (lyrics is String) {
+        lyricsJson = lyrics;
+      } else {
+        lyricsJson = jsonEncode(<String>[]);
+      }
+
+      await txn.insert('imported_songs', {
+        'id': songId,
+        'title': song['title'] as String? ?? 'Unknown Title',
+        'artist': song['artist'] as String? ?? 'Unknown Artist',
+        'album': song['album'] as String? ?? '',
+        'duration_ms': song['duration_ms'] as int? ?? 180000,
+        'image_url': song['image_url'] as String? ?? '',
+        'audio_url': song['audio_url'] as String? ?? '',
+        'lyrics': lyricsJson,
+        'genre': song['genre'] as String? ?? 'Spotify',
+        'is_preview': (song['is_preview'] == true || song['is_preview'] == 1)
+            ? 1
+            : 0,
+        'is_youtube_audio':
+            (song['is_youtube_audio'] == true ||
+                song['is_youtube_audio'] == 1)
+            ? 1
+            : 0,
+        if (song['youtube_video_id'] != null)
+          'youtube_video_id': song['youtube_video_id'] as String,
+        'is_explicit':
+            (song['is_explicit'] == true || song['is_explicit'] == 1) ? 1 : 0,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-      for (var i = 0; i < songs.length; i++) {
-        final song = songs[i];
-        final songId = song['id'] as String;
-        final lyrics = song['lyrics'];
-        final String lyricsJson;
-        if (lyrics is List) {
-          lyricsJson = jsonEncode(lyrics);
-        } else if (lyrics is String) {
-          lyricsJson = lyrics;
-        } else {
-          lyricsJson = jsonEncode(<String>[]);
-        }
-
-        await txn.insert('imported_songs', {
-          'id': songId,
-          'title': song['title'] as String? ?? 'Unknown Title',
-          'artist': song['artist'] as String? ?? 'Unknown Artist',
-          'album': song['album'] as String? ?? '',
-          'duration_ms': song['duration_ms'] as int? ?? 180000,
-          'image_url': song['image_url'] as String? ?? '',
-          'audio_url': song['audio_url'] as String? ?? '',
-          'lyrics': lyricsJson,
-          'genre': song['genre'] as String? ?? 'Spotify',
-          'is_preview': (song['is_preview'] == true || song['is_preview'] == 1)
-              ? 1
-              : 0,
-          'is_youtube_audio':
-              (song['is_youtube_audio'] == true ||
-                  song['is_youtube_audio'] == 1)
-              ? 1
-              : 0,
-          if (song['youtube_video_id'] != null)
-            'youtube_video_id': song['youtube_video_id'] as String,
-          'is_explicit':
-              (song['is_explicit'] == true || song['is_explicit'] == 1) ? 1 : 0,
-          'updated_at': now,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-
-        await txn.insert('imported_playlist_songs', {
-          'playlist_id': storedId,
-          'song_id': songId,
-          'position': i,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-    });
-
-    // End of the shared local write. Firestore sync (online only) is done
-    // by saveImportedPlaylist; the offline variant stops here.
+      await txn.insert('imported_playlist_songs', {
+        'playlist_id': storedId,
+        'song_id': songId,
+        'position': i,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   /// Inserts a song row if [id] does not exist yet, without overwriting any
@@ -3038,6 +3190,7 @@ class LocalDatabase {
         'image_url': playlist['image_url'] as String? ?? '',
         'gradient_colors': gradientColors,
         'created_at': playlist['created_at'] as int,
+        'updated_at': playlist['updated_at'] as int? ?? 0,
         'songs': songs,
       };
       if (titleKey.isNotEmpty) {
@@ -3171,8 +3324,13 @@ class LocalDatabase {
       );
 
       // 2. Persist deleted settings so that this playlist NEVER resurrects across app restarts
+      final deletedAt = DateTime.now().millisecondsSinceEpoch;
       await setSetting('deleted_playlist_$playlistId', 'true');
+      await setSetting(playlistDeletedAtKey(playlistId), '$deletedAt');
       await setSetting('deleted_playlist_$cleanId', 'true');
+      if (cleanId != playlistId) {
+        await setSetting(playlistDeletedAtKey(cleanId), '$deletedAt');
+      }
       if (titleKey.isNotEmpty) {
         await setSetting('deleted_playlist_$titleKey', 'true');
         for (final uid in [
@@ -3243,8 +3401,13 @@ class LocalDatabase {
       }
     } else {
       final cleanId = playlistId.replaceAll(RegExp(r'-[356]$'), '');
+      final deletedAt = DateTime.now().millisecondsSinceEpoch;
       await setSetting('deleted_playlist_$playlistId', 'true');
+      await setSetting(playlistDeletedAtKey(playlistId), '$deletedAt');
       await setSetting('deleted_playlist_$cleanId', 'true');
+      if (cleanId != playlistId) {
+        await setSetting(playlistDeletedAtKey(cleanId), '$deletedAt');
+      }
       await db.delete(
         'imported_playlists',
         where: 'id = ? OR id LIKE ?',
@@ -3287,6 +3450,10 @@ class LocalDatabase {
       }
     }
     await setSetting('deleted_playlist_$storedId', 'true');
+    await setSetting(
+      playlistDeletedAtKey(storedId),
+      '${DateTime.now().millisecondsSinceEpoch}',
+    );
     await db.delete(
       'imported_playlists',
       where: 'id = ?',
@@ -3313,12 +3480,22 @@ class LocalDatabase {
     String? userId,
   }) async {
     final db = await database;
+    final storedId = storedPlaylistId(playlistId, userId);
     await db.delete(
       'imported_playlist_songs',
       where: 'playlist_id = ? AND song_id = ?',
-      whereArgs: [storedPlaylistId(playlistId, userId), songId],
+      whereArgs: [storedId, songId],
     );
-    _syncToWorkspace();
+    final updated = await db.update(
+      'imported_playlists',
+      {'updated_at': DateTime.now().millisecondsSinceEpoch},
+      where: 'id = ?',
+      whereArgs: [storedId],
+    );
+    await _syncToWorkspace();
+    if (updated > 0 && (userId ?? '').isNotEmpty) {
+      await resyncImportedPlaylistToCloud(id: storedId, userId: userId!);
+    }
   }
 
   /// Soft-deletes an imported song so that it never appears on the dashboard or library,
@@ -3387,6 +3564,9 @@ class LocalDatabase {
       }
       await db.delete(entry.$1);
     }
+    // Reset playlist timestamps so a subsequent cloud reconcile cannot treat
+    // these newly-emptied local rows as newer than Firestore and push tracks:[].
+    await db.update('imported_playlists', {'updated_at': 0});
     for (final id in ids) {
       await _deleteCachedAudioFile(id);
     }
@@ -3934,6 +4114,15 @@ class LocalDatabase {
   /// device-local SQLite account, so the local id may differ). Returns
   /// [CloudSyncOutcome.localOnly] (no write) when Firebase is missing or no one
   /// is signed in — local-only accounts never appear cloud-saved.
+  /// Test seam: replaces the Firestore playlist write so song-removal resync
+  /// can be verified without Firebase.
+  @visibleForTesting
+  static Future<CloudSyncOutcome> Function(
+    String playlistId,
+    List<Map<String, dynamic>> songs,
+  )?
+  debugWritePlaylistOverride;
+
   Future<CloudSyncOutcome> _writeImportedPlaylistToFirestore({
     required String playlistId,
     required String title,
@@ -3946,6 +4135,10 @@ class LocalDatabase {
     int? updatedAt,
     bool isDeleted = false,
   }) async {
+    final override = debugWritePlaylistOverride;
+    if (override != null) {
+      return override(logicalPlaylistId(playlistId), songs);
+    }
     final firestore = _firestore;
     final auth = _auth;
     if (firestore == null || auth == null) {
@@ -3953,9 +4146,9 @@ class LocalDatabase {
     }
     final user = auth.currentUser;
     if (user == null) return const CloudSyncOutcome.localOnly();
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      user.uid,
       user.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[LocalDatabase] Firebase session email does not match the signed-in '
@@ -4033,6 +4226,13 @@ class LocalDatabase {
     return (uid: user.uid, email: user.email);
   }
 
+  static int _timestampMillis(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is Timestamp) return value.millisecondsSinceEpoch;
+    return 0;
+  }
+
   Future<bool> _writeTombstoneToCloud(
     String uid,
     String docId,
@@ -4045,17 +4245,32 @@ class LocalDatabase {
     if (firestore == null || auth == null) return false;
     final user = auth.currentUser;
     if (user == null || user.uid != uid) return false;
-    await firestore
+    final ref = firestore
         .collection('users')
         .doc(uid)
         .collection('imported_playlists')
-        .doc(docId)
-        .set({
-          'id': docId,
-          'is_deleted': true,
-          'updated_at': updatedAt,
-        }, SetOptions(merge: true));
-    return true;
+        .doc(docId);
+    return firestore.runTransaction<bool>((tx) async {
+      final snap = await tx.get(ref);
+      if (snap.exists) {
+        final data = snap.data();
+        final remoteUpdated = _timestampMillis(data?['updated_at']);
+        final remoteDeleted = data?['is_deleted'] == true;
+        // Never overwrite a strictly newer live re-import or regress a newer
+        // (or equal) tombstone. Returning true lets the caller clear the
+        // superseded pending queue entry.
+        if ((!remoteDeleted && remoteUpdated > updatedAt) ||
+            (remoteDeleted && remoteUpdated >= updatedAt)) {
+          return true;
+        }
+      }
+      tx.set(ref, {
+        'id': docId,
+        'is_deleted': true,
+        'updated_at': updatedAt,
+      }, SetOptions(merge: true));
+      return true;
+    });
   }
 
   /// Soft-deletes a playlist across devices by writing a tombstone to Firestore.
@@ -4067,9 +4282,9 @@ class LocalDatabase {
   Future<void> _markPlaylistTombstoneInCloud(String playlistId) async {
     final identity = _currentCloudIdentity();
     if (identity == null) return;
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      identity.uid,
       identity.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[LocalDatabase] Firebase session email does not match the signed-in '
@@ -4092,12 +4307,18 @@ class LocalDatabase {
 
   /// Retries tombstones queued while offline for the live Firebase account.
   /// Never touches production Firestore in tests (uses the debug override).
-  Future<void> retryPendingTombstones() async {
+  ///
+  /// When [remoteDocs] is supplied from the snapshot already read during
+  /// restore, tombstones superseded by a strictly newer live copy (or already
+  /// matched by an equal/newer cloud tombstone) are cleared without writing.
+  Future<void> retryPendingTombstones({
+    Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
+  }) async {
     final identity = _currentCloudIdentity();
     if (identity == null) return;
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      identity.uid,
       identity.email,
-      AuthService.instance.userEmail,
     )) {
       return;
     }
@@ -4109,6 +4330,13 @@ class LocalDatabase {
       if (docId.isEmpty) continue;
       final updatedAt =
           int.tryParse(entry.value) ?? DateTime.now().millisecondsSinceEpoch;
+      final remote = remoteDocs?[docId];
+      if (remote != null &&
+          ((!remote.isDeleted && remote.updatedAt > updatedAt) ||
+              (remote.isDeleted && remote.updatedAt >= updatedAt))) {
+        await removeSetting(entry.key);
+        continue;
+      }
       try {
         if (await _writeTombstoneToCloud(identity.uid, docId, updatedAt)) {
           await removeSetting(entry.key);
@@ -4158,6 +4386,7 @@ class LocalDatabase {
         }
       }
       await setSetting('deleted_playlist_$storedId', 'true');
+      await setSetting(playlistDeletedAtKey(storedId), '$updatedAtMillis');
       await db.update(
         'imported_playlists',
         {'is_deleted': 1, 'updated_at': updatedAtMillis},
@@ -4168,8 +4397,14 @@ class LocalDatabase {
       return true;
     }
 
-    // A local deletion is authoritative: never bring it back from the cloud.
-    if (await getSetting('deleted_playlist_$storedId') == 'true') return false;
+    // A local deletion blocks older cloud copies. A strictly newer cloud copy
+    // (re-imported on another device) wins, matching the newest-wins contract.
+    if (await getSetting('deleted_playlist_$storedId') == 'true') {
+      final deletedAt = int.tryParse(
+        await getSetting(playlistDeletedAtKey(storedId)) ?? '',
+      );
+      if (deletedAt == null || updatedAtMillis <= deletedAt) return false;
+    }
     // Legacy builds wrote radio/snapshot delete markers under the unscoped
     // logical id without recording which account deleted them. Honour the
     // shared marker so an old local delete cannot revive a surviving live
@@ -4197,6 +4432,22 @@ class LocalDatabase {
     if (existing.isNotEmpty) {
       final localUpdated = existing.first['updated_at'] as int? ?? 0;
       if (localUpdated >= updatedAtMillis) return false;
+      // Guard against an empty cloud doc wiping locally-stored tracks (e.g.
+      // after a device pushed a playlist whose songs table had been cleared).
+      if (songs.isEmpty) {
+        final countRow = await db.rawQuery(
+          'SELECT COUNT(*) AS c FROM imported_playlist_songs WHERE playlist_id = ?',
+          [storedId],
+        );
+        final localSongCount = (countRow.first['c'] as num?)?.toInt() ?? 0;
+        if (localSongCount > 0) {
+          debugPrint(
+            '[LocalDatabase] ignoring empty cloud overwrite for $storedId '
+            '(local has $localSongCount songs)',
+          );
+          return false;
+        }
+      }
       createdAt = existing.first['created_at'] as int? ?? createdAt;
     }
 
@@ -4214,6 +4465,34 @@ class LocalDatabase {
     );
     await _syncToWorkspace();
     return true;
+  }
+
+  /// Returns the current SQLite ownership and version snapshot for [playlistId],
+  /// used to guard deferred background repairs against stale overwrites.
+  Future<
+    ({String userId, String spotifyUrl, int updatedAt, bool isDeleted})?
+  >
+  getImportedPlaylistRepairGuard(
+    String playlistId, {
+    required String userId,
+  }) async {
+    final db = await database;
+    final storedId = storedPlaylistId(playlistId, userId);
+    final rows = await db.query(
+      'imported_playlists',
+      columns: ['user_id', 'spotify_url', 'updated_at', 'is_deleted'],
+      where: 'id = ?',
+      whereArgs: [storedId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return (
+      userId: (row['user_id'] as String? ?? '').trim(),
+      spotifyUrl: (row['spotify_url'] as String? ?? '').trim(),
+      updatedAt: row['updated_at'] as int? ?? 0,
+      isDeleted: (row['is_deleted'] as int? ?? 0) == 1,
+    );
   }
 
   /// Lightweight per-playlist sync metadata used to reconcile local -> cloud.
@@ -4236,7 +4515,12 @@ class LocalDatabase {
     required String id,
     required String userId,
   }) async {
+    // Local files point at device-only paths; keep them off Firestore.
+    if (logicalPlaylistId(id) == 'local-files') {
+      return const CloudSyncOutcome.localOnly();
+    }
     final db = await database;
+    final effectiveUserId = userId.isEmpty ? 'default_user' : userId;
     final rows = await db.query(
       'imported_playlists',
       where: 'id = ?',
@@ -4245,6 +4529,10 @@ class LocalDatabase {
     );
     if (rows.isEmpty) return const CloudSyncOutcome.localOnly();
     final row = rows.first;
+    final rowUserId = (row['user_id'] as String? ?? '').trim();
+    if (rowUserId != effectiveUserId) {
+      return const CloudSyncOutcome.localOnly();
+    }
     if ((row['is_deleted'] as int? ?? 0) == 1) {
       await _markPlaylistTombstoneInCloud(id);
       return const CloudSyncOutcome.synced();
@@ -4279,6 +4567,16 @@ class LocalDatabase {
           },
         )
         .toList();
+
+    // Never push an empty active playlist over Firestore during background
+    // reconciliation: an empty local row (e.g. after clearImportedSongs or a
+    // partial sync) would wipe valid tracks across every signed-in device.
+    if (songs.isEmpty) {
+      debugPrint(
+        '[LocalDatabase] skipping empty cloud resync for $id',
+      );
+      return const CloudSyncOutcome.localOnly();
+    }
 
     List<int>? gradient;
     final rawGradient = row['gradient_colors'] as String?;

@@ -17,6 +17,7 @@ class PlaylistPersistenceService {
     required List<Song> songs,
     String? spotifyUrl,
     required String userId,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
     try {
       final effectiveUserId = userId.isEmpty ? 'default_user' : userId;
@@ -47,6 +48,7 @@ class PlaylistPersistenceService {
         imageUrl: playlist.imageUrl,
         gradientColors: gradientColors,
         songs: songMaps,
+        repairGuard: repairGuard,
       );
     } catch (e) {
       debugPrint('[PlaylistPersistenceService] persistPlaylist error: $e');

@@ -25,6 +25,8 @@ async function tap(locator: Locator) {
 async function typeInto(page: Page, label: RegExp, text: string) {
   const field = page.getByRole('textbox', { name: label }).first();
   await tap(field);
+  // Flutter moves focus asynchronously; typing too early drops the first key.
+  await page.waitForTimeout(150);
   await page.keyboard.type(text, { delay: 15 });
 }
 
@@ -70,7 +72,7 @@ test.beforeEach(async ({ page }) => {
         title: 'New Releases',
         subtitle: 'Imported from Spotify',
         spotify_url: null,
-        image_url: '',
+        image_url: 'https://example.com/cover.jpg',
         gradient_colors: null,
         is_deleted: 0,
         created_at: 1000,
@@ -153,11 +155,6 @@ test('same-titled download snapshot and library import stay separate after sign-
   page,
   viewport,
 }) => {
-  test.skip(
-    (viewport?.width ?? 0) < 768,
-    'On web the library list is shown only by the tablet/desktop sidebar.',
-  );
-
   await page.goto('/');
   await enableFlutterSemantics(page);
 
@@ -174,10 +171,40 @@ test('same-titled download snapshot and library import stay separate after sign-
   // listed: the older library import and the independent download snapshot.
   // Offline registration can take ~20s while Firebase times out and the
   // account falls back to local SQLite.
-  await expect(
-    page.getByText(/New Releases[\s\S]*Imported from Spotify/).first(),
-  ).toBeVisible({ timeout: 90_000 });
-  await expect(
-    page.getByText(/New Releases[\s\S]*Downloaded for offline/).first(),
-  ).toBeVisible({ timeout: 30_000 });
+  if ((viewport?.width ?? 0) < 768) {
+    // Narrow web layout has no library sidebar; the profile page lists it.
+    await tap(page.getByRole('button', { name: 'Open menu' }).first());
+    await tap(page.getByRole('button', { name: /View profile/ }).first());
+    await expect(page.getByText('Your Library').first()).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(page.getByText('2 playlists', { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+  } else {
+    await expect(
+      page.getByText(/New Releases[\s\S]*Imported from Spotify/).first(),
+    ).toBeVisible({ timeout: 90_000 });
+    await expect(
+      page.getByText(/New Releases[\s\S]*Downloaded for offline/).first(),
+    ).toBeVisible({ timeout: 30_000 });
+  }
+
+  // Loading the playlist cover must not make the local row look newer than cloud.
+  await expect
+    .poll(
+      async () => {
+        const raw = await page.evaluate(() =>
+          window.localStorage.getItem('pulse_web_imported_playlists_v1'),
+        );
+        const rows = JSON.parse(raw ?? '[]') as Array<{
+          id: string;
+          updated_at: number;
+        }>;
+        return rows.find((row) => row.id === 'playlist-old-new-releases')
+          ?.updated_at;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(1000);
 });

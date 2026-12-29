@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/models/song_model.dart';
+import 'package:music/theme/app_theme.dart';
 import 'package:music/views/playlist_screen.dart';
 
 void main() {
@@ -193,6 +194,83 @@ void main() {
       expect(find.byTooltip('Download all'), findsOneWidget);
 
       controller.dispose();
+    });
+
+    testWidgets('Owned library playlist shows filled Saved in library bookmark', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = MusicPlayerController();
+      expect(controller.createPlaylist('Saved Mix'), isTrue);
+      final savedPlaylist = controller.libraryPlaylists.firstWhere(
+        (p) => p.title == 'Saved Mix',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlaylistScreen(
+            playlist: savedPlaylist,
+            controller: controller,
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.bookmark_rounded), findsOneWidget);
+      expect(find.byTooltip('Saved in library'), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark_border_rounded), findsNothing);
+
+      controller.dispose();
+    });
+
+    testWidgets('Saved in library SnackBar stays legible in dark and light themes', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      for (final entry in [
+        ('dark', AppTheme.darkTheme),
+        ('light', AppTheme.lightTheme),
+      ]) {
+        final controller = MusicPlayerController();
+        expect(controller.createPlaylist('Contrast Mix ${entry.$1}'), isTrue);
+        final savedPlaylist = controller.libraryPlaylists.firstWhere(
+          (p) => p.title == 'Contrast Mix ${entry.$1}',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: entry.$2,
+            home: PlaylistScreen(
+              playlist: savedPlaylist,
+              controller: controller,
+            ),
+          ),
+        );
+
+        await tester.tap(find.byTooltip('Saved in library'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final snackBarText = find.text('Already saved in your library');
+        expect(snackBarText, findsOneWidget, reason: '${entry.$1} SnackBar text');
+
+        final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+        final bg = snackBar.backgroundColor ?? entry.$2.colorScheme.inverseSurface;
+        final textElement = tester.element(snackBarText);
+        final fg = DefaultTextStyle.of(textElement).style.color!;
+        final bgLum = bg.computeLuminance();
+        final fgLum = fg.computeLuminance();
+        final contrast =
+            (bgLum > fgLum ? (bgLum + 0.05) / (fgLum + 0.05) : (fgLum + 0.05) / (bgLum + 0.05));
+        expect(
+          contrast,
+          greaterThanOrEqualTo(4.5),
+          reason: '${entry.$1} SnackBar contrast ($contrast) too low: fg=$fg bg=$bg',
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        controller.dispose();
+      }
     });
   });
 }
