@@ -1723,6 +1723,16 @@ class MusicPlayerController extends ChangeNotifier {
   static bool isExploreRadioPlaylist(String id) =>
       LocalDatabase.isExploreRadioPlaylistId(id);
 
+  /// Current curated catalog tracks for a saved Explore radio/mix snapshot id.
+  List<Song> _freshExploreRadioSongs(String playlistId) {
+    final service = RadioDiscoveryService.instance;
+    final station = service.findStationById(playlistId);
+    if (station != null && station.songs.isNotEmpty) return station.songs;
+    final mix = service.findMixById(playlistId);
+    if (mix != null && mix.songs.isNotEmpty) return mix.songs;
+    return const [];
+  }
+
   /// Returns only user library playlists, strictly excluding Explore radio
   /// stations and the Local Files playlist while local music is disabled.
   List<MusicPlaylist> get libraryPlaylists => _playlists
@@ -3062,6 +3072,67 @@ class MusicPlayerController extends ChangeNotifier {
           }
         }
 
+        // Old download snapshots can keep a short or polluted radio/mix song
+        // list (for example from earlier unrelated-artist padding). Merge the
+        // accurate catalog in and keep only saved songs that match the
+        // station/mix artists or fresh catalog so downloaded audio survives.
+        List<Song>? refreshedRadioSongs;
+        if (isExploreRadioPlaylist(playlistId)) {
+          final service = RadioDiscoveryService.instance;
+          final station = service.findStationById(playlistId);
+          final freshSongs = _freshExploreRadioSongs(playlistId);
+          final allowedArtists = station != null
+              ? service.allowedArtistsForStation(station)
+              : freshSongs.map((s) => s.artist).toSet().toList();
+          if (freshSongs.isNotEmpty) {
+            final savedSongs = <Song>[];
+            for (final sid in songIds) {
+              final saved = _allSongs.where((s) => s.id == sid).firstOrNull;
+              if (saved != null &&
+                  (RadioDiscoveryService.songMatchesAnyArtist(
+                        saved,
+                        allowedArtists,
+                      ) ||
+                      freshSongs.any((f) => isSameSong(saved, f)))) {
+                savedSongs.add(saved);
+              }
+            }
+            final wasStale =
+                savedSongs.length != songIds.length ||
+                freshSongs.any(
+                  (song) =>
+                      !savedSongs.any((saved) => isSameSong(saved, song)),
+                );
+            if (wasStale) {
+              final merged = <Song>[];
+              final mergedIds = <String>{};
+              void addSong(Song song) {
+                if (mergedIds.add(song.id)) merged.add(song);
+              }
+
+              for (final song in savedSongs) {
+                addSong(song);
+              }
+              for (final song in freshSongs) {
+                if (merged.any((s) => isSameSong(s, song))) continue;
+                final existing = _allSongs
+                    .where((s) => s.id == song.id)
+                    .firstOrNull;
+                if (existing == null) {
+                  _allSongs.add(song);
+                  _markSongsChanged();
+                }
+                addSong(existing ?? song);
+              }
+              songIds
+                ..clear()
+                ..addAll(merged.map((s) => s.id));
+              refreshedRadioSongs = merged;
+              hasChanges = true;
+            }
+          }
+        }
+
         var rawImageUrl = (pData['image_url'] as String? ?? '').trim();
         final spotifyUrl = (pData['spotify_url'] as String? ?? '').trim();
 
@@ -3180,6 +3251,16 @@ class MusicPlayerController extends ChangeNotifier {
         }
 
         final targetPl = playlistById(playlistId);
+        if (refreshedRadioSongs != null && targetPl != null) {
+          unawaited(
+            _safePersistDownloadTarget(
+              refreshedRadioSongs,
+              playlist: targetPl,
+              title: title,
+              subtitle: subtitle,
+            ),
+          );
+        }
         final currentPlCover = targetPl?.imageUrl ?? rawImageUrl;
         if (currentPlCover.isNotEmpty) {
           unawaited(
@@ -9072,7 +9153,7 @@ class MusicPlayerController extends ChangeNotifier {
         gradientColors: target.gradient.map((c) => c.toARGB32()).toList(),
         songs: songRows,
       );
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     } catch (e) {
       debugPrint(
         '[MusicPlayerController] persist download playlist skipped: $e',

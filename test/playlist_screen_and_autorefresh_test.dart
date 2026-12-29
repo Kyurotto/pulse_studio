@@ -272,5 +272,55 @@ void main() {
         controller.dispose();
       }
     });
+
+    testWidgets('PlaylistScreen prefers fresh passed songs over a shorter stored snapshot', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      expect(controller.createPlaylist('Radio Snapshot'), isTrue);
+      final stored = controller.libraryPlaylists.firstWhere(
+        (p) => p.title == 'Radio Snapshot',
+      );
+
+      Song makeSong(int i) => Song(
+        id: 'fresh-song-$i',
+        title: 'Fresh Song $i',
+        artist: 'Artist $i',
+        album: 'Album',
+        duration: const Duration(minutes: 3),
+        genre: 'OPM',
+        imageUrl: '',
+        gradientColors: const [],
+        plays: '1K',
+        lyrics: const [],
+        audioUrl: 'assets/audio/acoustic.mp3',
+        isPreview: false,
+      );
+
+      expect(controller.addSongToPlaylist(stored.id, makeSong(0)), isTrue);
+      final freshSongs = List.generate(30, makeSong);
+      expect(controller.songsForPlaylist(stored.id).length, 1);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlaylistScreen(
+            playlist: stored,
+            songs: freshSongs,
+            controller: controller,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.textContaining('30 songs •'), findsOneWidget);
+      expect(find.textContaining('1 songs •'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+      controller.dispose();
+    });
   });
 }

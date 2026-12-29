@@ -460,19 +460,44 @@ const List<RadioMixPreset> radioMixPresets = [
 
 /// Finds a preset by artist name, ignoring "Radio", case and punctuation.
 RadioArtistPreset? findArtistPreset(String name) {
-  final target = slugify(name.replaceAll(RegExp(r'radio$', caseSensitive: false), ''));
+  final cleaned = name.replaceAll(RegExp(r'radio$', caseSensitive: false), '').trim();
+  if (cleaned.isEmpty) return null;
+  final target = slugify(cleaned);
   for (final preset in radioArtistPresets) {
-    final presetSlug = slugify(preset.name);
-    if (presetSlug == target || target.contains(presetSlug) || presetSlug.contains(target)) {
+    if (slugify(preset.name) == target) return preset;
+  }
+  for (final preset in radioArtistPresets) {
+    if (artistNamesMatch(preset.name, cleaned)) {
       return preset;
     }
   }
   return null;
 }
 
+final RegExp _artistSeparator = RegExp(
+  r'[,/]|\s+(?:&|feat\.?|ft\.?|with|x)\s+',
+  caseSensitive: false,
+);
+
+Set<String> _artistSlugs(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return const {};
+  final slugs = <String>{slugify(trimmed)};
+  for (final part in trimmed.split(_artistSeparator)) {
+    final cleaned = part.trim();
+    if (cleaned.isNotEmpty) slugs.add(slugify(cleaned));
+  }
+  return slugs;
+}
+
 /// Normalizes a provider/caller artist string before comparing.
+/// Compares exact artist slugs split on collaboration separators so e.g.
+/// "Adie" matches "Adie, Janine Berdin" and "Cup of Joe" matches
+/// "Cup of Joe & Janine", while "Ben" does not match "Ben&Ben" and "Adie"
+/// does not match "Sadie".
 bool artistNamesMatch(String a, String b) {
-  final left = slugify(a);
-  final right = slugify(b);
-  return left == right || left.contains(right) || right.contains(left);
+  if (a.trim().isEmpty || b.trim().isEmpty) return false;
+  final left = _artistSlugs(a);
+  final right = _artistSlugs(b);
+  return left.any(right.contains);
 }

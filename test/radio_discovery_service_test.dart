@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:music/data/local_database.dart';
+import 'package:music/data/radio_station_presets.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/radio_discovery_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -129,6 +130,185 @@ void main() {
       final stations = service.getMoreLikeStations('Maki');
       expect(stations.first.title, 'Maki Radio');
       expect(stations.every((s) => s.songs.isNotEmpty), isTrue);
+    });
+  });
+
+  group('accurate curated catalog and live hydration', () {
+    void expectUniqueAndScopedSongs(
+      List<Song> songs,
+      List<String> allowedArtists,
+    ) {
+      expect(songs, isNotEmpty);
+      expect(songs.map((s) => s.id).toSet(), hasLength(songs.length));
+      expect(
+        songs
+            .map((s) => '${s.title.toLowerCase()}|${s.artist.toLowerCase()}')
+            .toSet(),
+        hasLength(songs.length),
+      );
+      for (final song in songs) {
+        expect(
+          RadioDiscoveryService.songMatchesAnyArtist(song, allowedArtists),
+          isTrue,
+          reason: '"${song.title}" by "${song.artist}" is not in $allowedArtists',
+        );
+      }
+    }
+
+    test('artist matching uses whole slug tokens and rejects empty input', () {
+      expect(artistNamesMatch('Adie', 'Adie, Janine Berdin'), isTrue);
+      expect(artistNamesMatch('Adie', 'Sadie'), isFalse);
+      expect(artistNamesMatch('Ben', 'Ben&Ben'), isFalse);
+      expect(artistNamesMatch('Cup of Joe', 'Cup of Joe & Janine'), isTrue);
+      expect(findArtistPreset(''), isNull);
+    });
+
+    test('recommended stations keep only seed and collaborator artists offline', () {
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final stations = service.getRecommendedStations();
+      expect(stations, isNotEmpty);
+      for (final station in stations) {
+        final preset = findArtistPreset(station.artistName)!;
+        final allowed = [preset.name, ...preset.collaborators];
+        expectUniqueAndScopedSongs(station.songs, allowed);
+        expect(
+          station.songs.take(preset.tracks.length).map((s) => s.title),
+          preset.tracks.map((t) => t.title),
+        );
+        expect(
+          station.toPlaylist().songIds,
+          station.songs.map((s) => s.id).toList(),
+        );
+      }
+    });
+
+    test('Lola Amour offline radio contains only Lola Amour, Ben&Ben, Cup of Joe, and Dilaw', () {
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final station = service.findStationById('radio-artist-lola-amour')!;
+      expectUniqueAndScopedSongs(station.songs, [
+        'Lola Amour',
+        'Ben&Ben',
+        'Cup of Joe',
+        'Dilaw',
+      ]);
+      expect(station.songs.any((s) => s.artist.contains('Hev Abi')), isFalse);
+      expect(station.songs.any((s) => s.artist.contains('Flow G')), isFalse);
+      expect(station.songs.any((s) => s.artist.contains('Bruno Mars')), isFalse);
+      expect(station.songs.length, lessThan(30));
+    });
+
+    test('more-like VK Blanka only returns J-Pop collaborators and no unrelated fallback tracks', () {
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final stations = service.getMoreLikeStations('VK Blanka');
+      expect(stations.map((s) => s.artistName).toList(), [
+        'VK Blanka',
+        'Vaundy',
+        'Kenshi Yonezu',
+        'Official HIGE DANdism',
+      ]);
+      for (final station in stations.skip(1)) {
+        expect(station.songs, isEmpty);
+      }
+    });
+
+    test('more-like Arthur Nery keeps matching OPM stations and seeds first', () {
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final stations = service.getMoreLikeStations('Arthur Nery');
+      final first = stations.first;
+      expect(first.title, 'Arthur Nery Radio');
+      final preset = findArtistPreset('Arthur Nery')!;
+      expectUniqueAndScopedSongs(first.songs, [preset.name, ...preset.collaborators]);
+      expect(first.songs.take(3).map((s) => s.title), [
+        'Binhi',
+        'Pagsamo',
+        'Isa Lang',
+      ]);
+      expect(stations.any((s) => s.artistName == 'VK Blanka'), isFalse);
+      expect(stations.any((s) => s.artistName == 'Hev Abi'), isFalse);
+    });
+
+    test('top mixes keep only seed artists offline', () {
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final mixes = service.getTopMixes();
+      expect(mixes, hasLength(5));
+      for (final mix in mixes) {
+        final preset = radioMixPresets.firstWhere((p) => p.id == mix.id);
+        final allowed = [for (final seed in preset.tracks) seed.artist];
+        expectUniqueAndScopedSongs(mix.songs, allowed);
+        expect(
+          mix.songs.take(preset.tracks.length).map((s) => s.title),
+          preset.tracks.map((t) => t.title),
+        );
+        expect(
+          mix.toPlaylist().songIds,
+          mix.songs.map((s) => s.id).toList(),
+        );
+      }
+    });
+
+    test('hydrateStation fetches 30+ accurate tracks and filters wrong-artist and karaoke hits', () async {
+      final queried = <Uri>[];
+      final mockClient = MockClient((request) async {
+        queried.add(request.url);
+        final term = request.url.queryParameters['term'] ?? '';
+        final results = <Map<String, dynamic>>[
+          for (var i = 1; i <= 10; i++)
+            {
+              'trackId': '${term.hashCode.abs()}_$i',
+              'trackName': '$term Track $i',
+              'artistName': term,
+              'collectionName': '$term Album',
+              'trackTimeMillis': 200000,
+              'artworkUrl100': 'https://example.com/$i/100x100bb.jpg',
+              'primaryGenreName': 'OPM',
+            },
+          // Wrong-artist trap (e.g. Maki - Dilaw returned for "Dilaw").
+          {
+            'trackId': '${term.hashCode.abs()}_bad',
+            'trackName': term,
+            'artistName': 'Unrelated Artist',
+            'collectionName': 'Trap',
+            'trackTimeMillis': 180000,
+          },
+          // Karaoke trap.
+          {
+            'trackId': '${term.hashCode.abs()}_karaoke',
+            'trackName': '$term Song (Karaoke Version)',
+            'artistName': term,
+            'collectionName': 'Karaoke',
+            'trackTimeMillis': 180000,
+          },
+        ];
+        return http.Response(
+          jsonEncode({'results': results}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final service = RadioDiscoveryService(client: mockClient);
+      final base = service.findStationById('radio-artist-lola-amour')!;
+      final hydrated = await service.hydrateStation(base);
+
+      expect(hydrated.songs.length, greaterThanOrEqualTo(30));
+      expectUniqueAndScopedSongs(hydrated.songs, [
+        'Lola Amour',
+        'Ben&Ben',
+        'Cup of Joe',
+        'Dilaw',
+      ]);
+      expect(
+        hydrated.songs.any((s) => s.artist == 'Unrelated Artist'),
+        isFalse,
+      );
+      expect(
+        hydrated.songs.any((s) => s.title.toLowerCase().contains('karaoke')),
+        isFalse,
+      );
+      expect(
+        queried.every((u) => u.queryParameters['country'] == 'PH'),
+        isTrue,
+      );
     });
   });
 

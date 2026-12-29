@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:music/auth/auth_service.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
+import 'package:music/services/radio_discovery_service.dart';
 import 'package:music/services/spotify_import_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -1612,6 +1613,73 @@ void main() {
         whereArgs: [playlistId, simplePlanId],
       );
       expect(afterSecondRun, isEmpty);
+    },
+  );
+
+  test(
+    'stale saved radio snapshot removes unrelated filler and merges accurate catalog',
+    () async {
+      const owner = 'uid-radio-refresh';
+      const playlistId = 'radio-artist-maki';
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: playlistId,
+        userId: owner,
+        title: 'Maki Radio',
+        subtitle: 'With Tothapi, Cup of Joe, Adie and more',
+        songs: [
+          {'id': 'preset-maki-1', 'title': 'Saan?', 'artist': 'Maki'},
+          {'id': 'preset-maki-2', 'title': 'Bakit Ba Ikaw', 'artist': 'Maki'},
+          {'id': 'preset-maki-3', 'title': 'Nandito Ako', 'artist': 'Maki'},
+          {'id': 'preset-hev-abi-2', 'title': 'Walang Alam', 'artist': 'Hev Abi'},
+        ],
+      );
+
+      final expectedSongs = RadioDiscoveryService.instance
+          .findStationById(playlistId)!
+          .songs;
+      final expectedCount = expectedSongs.length;
+
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      await controller.loadSavedPlaylists(userId: owner);
+
+      final playlist = controller.playlistById(playlistId);
+      expect(playlist, isNotNull);
+      final songs = controller.songsForPlaylist(playlistId);
+      expect(songs.length, expectedCount);
+      expect(songs.map((s) => s.id).toSet().length, expectedCount);
+      expect(
+        songs.map((s) => s.id),
+        containsAll(['preset-maki-1', 'preset-maki-2', 'preset-maki-3']),
+      );
+      expect(
+        songs.any((s) => s.artist.contains('Hev Abi')),
+        isFalse,
+      );
+
+      // The cleaned snapshot is saved for the next launch too.
+      var savedIds = <String>[];
+      for (var i = 0; i < 20; i++) {
+        final saved = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          owner,
+        );
+        final row = saved.firstWhere(
+          (p) => p['id'] == playlistId,
+          orElse: () => <String, dynamic>{},
+        );
+        savedIds = ((row['songs'] as List?) ?? const [])
+            .map((e) => (e as Map)['id']?.toString() ?? '')
+            .toList();
+        if (savedIds.length == expectedCount &&
+            !savedIds.contains('preset-hev-abi-2')) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(savedIds.length, expectedCount);
+      expect(savedIds, isNot(contains('preset-hev-abi-2')));
+
+      controller.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     },
   );
 }

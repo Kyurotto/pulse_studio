@@ -1918,8 +1918,14 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     );
   }
 
-  void _playStation(RadioStation station) {
-    final songs = RadioDiscoveryService.dedupeSongs(station.songs);
+  Future<void> _playStation(RadioStation station) async {
+    var resolved = station;
+    if (resolved.songs.length <
+        RadioDiscoveryService.expandedStationTrackLimit) {
+      resolved = await _radioService.hydrateStation(resolved);
+      if (!mounted) return;
+    }
+    final songs = RadioDiscoveryService.dedupeSongs(resolved.songs);
     if (songs.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1929,7 +1935,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       return;
     }
     _controller.playSongList(songs, startIndex: 0);
-    unawaited(_radioService.recordStationPlayed(station));
+    unawaited(_radioService.recordStationPlayed(resolved));
     setState(() {
       _recentStations = _radioService.getRecentStations();
     });

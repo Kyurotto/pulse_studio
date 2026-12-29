@@ -80,6 +80,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
   /// Null falls back to the playlist's stored gradient.
   Color? _artworkAccent;
   String _accentSource = '';
+  List<Song>? _hydratedSongs;
+  bool _isHydrating = false;
 
   @override
   void initState() {
@@ -117,7 +119,60 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         );
         widget.controller.prioritizePlaylistDownloads(songs);
       }
+      _hydrateRadioOrMix();
     });
+  }
+
+  /// Hydrates Explore radio stations and mixes with live catalog tracks for
+  /// their artist and collaborators while keeping accurate fallback songs on screen.
+  Future<void> _hydrateRadioOrMix() async {
+    final playlistId = widget.playlist?.id ?? '';
+    if (!playlistId.startsWith('radio-') && !playlistId.startsWith('dailymix-')) {
+      return;
+    }
+    final service = RadioDiscoveryService.instance;
+    if (mounted) setState(() => _isHydrating = true);
+
+    List<Song> hydratedSongs = const [];
+    if (playlistId.startsWith('radio-')) {
+      final station =
+          service.findStationById(playlistId) ??
+          RadioStation(
+            id: playlistId.substring('radio-'.length),
+            title: _displayTitle,
+            artistName: _displayTitle
+                .replaceAll(RegExp(r'\s*radio$', caseSensitive: false), '')
+                .trim(),
+            subtitle: widget.subtitle ?? widget.playlist?.subtitle ?? '',
+            backgroundColor:
+                widget.playlist?.gradient.firstOrNull ?? AppTheme.cardSurface,
+            gradientColors: widget.playlist?.gradient ?? const [],
+            heroImageUrl: widget.playlist?.imageUrl ?? '',
+            songs: _resolveSongs(),
+          );
+      hydratedSongs = (await service.hydrateStation(station)).songs;
+    } else {
+      final mix = service.findMixById(playlistId);
+      if (mix != null) {
+        hydratedSongs = (await service.hydrateMix(mix)).songs;
+      }
+    }
+
+    if (!mounted) return;
+    final currentIds = _resolveSongs().map((s) => s.id).toList();
+    final nextIds = hydratedSongs.map((s) => s.id).toList();
+    final changed =
+        hydratedSongs.isNotEmpty && !listEquals(currentIds, nextIds);
+    setState(() {
+      _isHydrating = false;
+      if (changed) _hydratedSongs = hydratedSongs;
+    });
+    if (changed) {
+      _resolveArtworkAccent(hydratedSongs);
+      widget.controller.fastLocateRadioSongs(
+        hydratedSongs.take(20).toList(growable: false),
+      );
+    }
   }
 
   @override
@@ -164,13 +219,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   List<Song> _resolveSongs() {
     List<Song> base;
-    if (widget.playlist != null) {
-      base = widget.controller.songsForPlaylist(widget.playlist!.id);
-      if (base.isEmpty && widget.songs != null && widget.songs!.isNotEmpty) {
-        base = widget.songs!;
-      }
+    // Hydrated live catalog tracks win, then fresh songs from the caller
+    // (radio station, mix, discovery section), then a stored snapshot.
+    if (_hydratedSongs != null && _hydratedSongs!.isNotEmpty) {
+      base = _hydratedSongs!;
     } else if (widget.songs != null && widget.songs!.isNotEmpty) {
       base = widget.songs!;
+    } else if (widget.playlist != null) {
+      base = widget.controller.songsForPlaylist(widget.playlist!.id);
     } else {
       base = widget.controller.allSongs.take(20).toList();
     }
@@ -885,6 +941,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                     ),
                   ),
                 ),
+
+                if (_isHydrating)
+                  const SliverToBoxAdapter(
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
 
                 // 4. ListView of songs with ListTile or custom row layout
                 SliverPadding(
