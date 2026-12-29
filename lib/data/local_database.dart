@@ -311,6 +311,10 @@ class LocalDatabase {
       'phone_number': 'TEXT',
       'firebase_uid': 'TEXT',
     });
+    // Remove legacy seeded admin and generic placeholder accounts before auth
+    // restores so they are never published as the current user.
+    await removeDefaultAdminIfSeeded();
+    await removeGenericPlaceholderUsers();
     if (deferMaintenance) return;
     await runMaintenance();
   }
@@ -342,10 +346,6 @@ class LocalDatabase {
   /// Slow cleanup and migration steps. Safe to run after the first frame.
   Future<void> runMaintenance() async {
     final db = await database;
-    // No more default admin seed. New accounts (e.g. John Laurence) become
-    // the active user instead of "System Administrator".
-    await removeDefaultAdminIfSeeded();
-    await removeGenericPlaceholderUsers();
     await seedEmployeeIfNeeded();
     await _cleanImportedPlaylistsAndPreviews(db);
     if (kIsWeb) {

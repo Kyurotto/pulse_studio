@@ -887,23 +887,20 @@ class MusicPlayerController extends ChangeNotifier {
     _applyDesktopDsp();
   }
 
-  bool _monoAudioPluginUnsupported = false;
-
   /// Sends the mono flag to the patched just_audio player without reloading.
   ///
   /// Returns false when the native player has not been initialized yet; the
   /// flag is retried from [_markSourceLoaded] once a source is attached.
   Future<bool> _pushMonoSettingToJustAudio() async {
-    if (!AudioCapabilities.isAndroid || _monoAudioPluginUnsupported) return false;
+    if (!AudioCapabilities.isAndroid) return false;
     final player = _justAudioPlayer;
     if (player == null) return false;
     try {
       await player.setMonoAudio(_monoAudio);
       return true;
     } on MissingPluginException {
-      _monoAudioPluginUnsupported = true;
       debugPrint(
-        '[MusicPlayerController] setMonoAudio unsupported on this Android build; skipping further calls',
+        '[MusicPlayerController] setMonoAudio unavailable yet on this Android player; will retry later',
       );
       return false;
     } catch (e) {
@@ -6359,7 +6356,8 @@ class MusicPlayerController extends ChangeNotifier {
       if (length >= _previewFileSizeThreshold) return true;
       final row = songRow ?? await LocalDatabase.instance.getImportedSong(songId);
       if (row == null) return false;
-      final isPreview = (row['is_preview'] as int? ?? 0) == 1;
+      final isPreviewVal = row['is_preview'];
+      final isPreview = isPreviewVal == 1 || isPreviewVal == true;
       if (isPreview) return false;
       final audioUrl = (row['audio_url'] as String? ?? '').trim();
       if (audioUrl.isEmpty) return true;
@@ -11730,6 +11728,7 @@ class MusicPlayerController extends ChangeNotifier {
       final decoded = raw.length > 8192
           ? await compute(_decodePlaybackStateJson, raw)
           : jsonDecode(raw);
+      if (_disposed || _hasUserInitiatedPlayback || _isPlaying) return;
       if (decoded is! Map<String, dynamic>) return;
       final rawQueue = decoded['queue'];
       if (rawQueue is! List || rawQueue.isEmpty) return;

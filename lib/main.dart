@@ -19,6 +19,7 @@ import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
 import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
+import 'services/radio_discovery_service.dart';
 import 'services/system_media_session_service.dart';
 import 'services/system_tray_service.dart';
 import 'theme/app_theme.dart';
@@ -59,6 +60,11 @@ Future<void> main() async {
       await LocalDatabase.instance.initialize(deferMaintenance: true);
     } catch (e) {
       debugPrint('[MusicApp] LocalDatabase initialization error: $e');
+    }
+    try {
+      await RadioDiscoveryService.instance.loadCachedRadios();
+    } catch (e) {
+      debugPrint('[MusicApp] RadioDiscoveryService cache hydration error: $e');
     }
     await AppTheme.init();
   }();

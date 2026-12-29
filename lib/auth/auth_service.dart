@@ -483,6 +483,33 @@ class AuthService {
     );
   }
 
+  /// Loads the local user row and resolves its role from `employees` in
+  /// parallel. Editing the employee row in the database is the only way to
+  /// grant admin.
+  Future<LocalUser?> _loadLocalUserWithResolvedRole(String savedUserId) async {
+    final userAndRole = await Future.wait<Object?>([
+      LocalDatabase.instance.getUserById(savedUserId),
+      LocalDatabase.instance.refreshUserRoleFromEmployees(savedUserId),
+    ]);
+    final localData = userAndRole[0] as Map<String, Object?>?;
+    final resolvedRole = userAndRole[1] as String;
+    if (localData == null) return null;
+    return LocalUser(
+      id: localData['id'] as String,
+      email: (localData['email'] as String? ?? '').trim(),
+      displayName: (localData['display_name'] as String? ?? '').trim(),
+      role: resolvedRole,
+      photoUrl: localData['photo_url'] as String?,
+      backupEmail: (localData['backup_email'] as String? ?? '').trim(),
+      phoneNumber: (localData['phone_number'] as String? ?? '').trim(),
+    );
+  }
+
+  @visibleForTesting
+  Future<LocalUser?> loadLocalUserWithResolvedRoleForTesting(
+    String savedUserId,
+  ) => _loadLocalUserWithResolvedRole(savedUserId);
+
   void _initAuthListener() {
     if (_listenerStarted) return;
     _listenerStarted = true;
@@ -501,7 +528,8 @@ class AuthService {
         // Fetch both independent settings in parallel to shorten startup.
         final persistFuture = LocalDatabase.instance.getPersistSession();
         final savedUserIdFuture = LocalDatabase.instance
-            .getActiveSessionUserId();
+            .getActiveSessionUserId()
+            .catchError((_) => null);
         var persist = true;
         try {
           persist = await persistFuture;
@@ -529,29 +557,16 @@ class AuthService {
           savedUserId = await savedUserIdFuture;
         } catch (_) {}
         if (savedUserId != null) {
-          // Read the user row and resolve the role in parallel. Editing the
-          // employee row in the database is the only way to grant admin.
-          final userAndRole = await Future.wait<Object?>([
-            LocalDatabase.instance.getUserById(savedUserId),
-            LocalDatabase.instance.refreshUserRoleFromEmployees(savedUserId),
-          ]);
-          final localData = userAndRole[0] as Map<String, Object?>?;
-          final resolvedRole = userAndRole[1] as String;
-          if (localData != null) {
-            _currentUser = LocalUser(
-              id: localData['id'] as String,
-              email: (localData['email'] as String? ?? '').trim(),
-              displayName: (localData['display_name'] as String? ?? '').trim(),
-              role: resolvedRole,
-              photoUrl: localData['photo_url'] as String?,
-              backupEmail: (localData['backup_email'] as String? ?? '').trim(),
-              phoneNumber: (localData['phone_number'] as String? ?? '').trim(),
-            );
+          final restoredLocalUser = await _loadLocalUserWithResolvedRole(
+            savedUserId,
+          );
+          if (restoredLocalUser != null) {
+            _currentUser = restoredLocalUser;
             if (defaultTargetPlatform == TargetPlatform.windows) {
               // Desktop keeps no Firebase session on disk, so re-attach it in
               // the background while the local session is being published.
               _desktopSessionRestore = _restoreDesktopFirebaseSession(
-                (localData['email'] as String? ?? '').trim(),
+                restoredLocalUser.email,
               );
             }
             await _checkBiometricLockAtStartup(savedUserId);
