@@ -143,7 +143,7 @@ void main() {
     expect(find.text('Popular Radio'), findsOneWidget);
     expect(find.text('Recommended Stations'), findsOneWidget);
     expect(find.text('Your Top Mixes'), findsOneWidget);
-    expect(find.text('More like Hev Abi'), findsOneWidget);
+    expect(find.text('More like Hev Abi'), findsNothing);
     expect(find.text('2000s Mix'), findsOneWidget);
 
     final popularY = tester.getTopLeft(find.text('Popular Radio')).dy;

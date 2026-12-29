@@ -159,11 +159,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
   // Radio dashboard state.
   String _selectedCategory = 'All';
-  String _moreLikeArtist = 'Hev Abi';
   List<RadioStation> _recentStations = const [];
   List<RadioStation> _recommendedStations = const [];
   List<DailyMix> _topMixes = const [];
-  List<RadioStation> _moreLikeStations = const [];
   Timer? _searchDebounce;
   int _searchRequestId = 0;
   RadioStation? _stationSearchResult;
@@ -296,12 +294,9 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
   /// Recomputes the synchronous Home rows from the radio service.
   void _refreshRadioState() {
-    final artist = _radioService.lastPlayedArtist.trim();
-    _moreLikeArtist = artist.isEmpty ? 'Hev Abi' : artist;
     _recentStations = _radioService.getRecentStations();
     _recommendedStations = _radioService.getRecommendedStations();
     _topMixes = _radioService.getTopMixes();
-    _moreLikeStations = _radioService.getMoreLikeStations(_moreLikeArtist);
   }
 
   /// Loads persisted dashboard state (category + recents) without blocking
@@ -1789,10 +1784,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
         _buildTopMixesSection(isMobile),
         const SizedBox(height: 28),
       ],
-      if (_moreLikeStations.isNotEmpty) ...[
-        _buildMoreLikeSection(isMobile),
-        const SizedBox(height: 28),
-      ],
     ];
   }
 
@@ -1916,10 +1907,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   void _openStation(RadioStation station) {
     unawaited(_radioService.recordStationPlayed(station));
     setState(() {
-      if (station.artistName.trim().isNotEmpty) {
-        _moreLikeArtist = station.artistName.trim();
-        _moreLikeStations = _radioService.getMoreLikeStations(_moreLikeArtist);
-      }
       _recentStations = _radioService.getRecentStations();
     });
     Navigator.of(context).push(
@@ -1944,10 +1931,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     _controller.playSongList(songs, startIndex: 0);
     unawaited(_radioService.recordStationPlayed(station));
     setState(() {
-      if (station.artistName.trim().isNotEmpty) {
-        _moreLikeArtist = station.artistName.trim();
-        _moreLikeStations = _radioService.getMoreLikeStations(_moreLikeArtist);
-      }
       _recentStations = _radioService.getRecentStations();
     });
   }
@@ -2086,16 +2069,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       isMobile: isMobile,
       emptyLabel:
           'No recommendations yet ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â play a few tracks first.',
-    );
-  }
-
-  Widget _buildMoreLikeSection(bool isMobile) {
-    return _buildStationRail(
-      title: 'More like $_moreLikeArtist',
-      subtitle: 'Similar artists and stations you may like',
-      stations: _moreLikeStations,
-      isMobile: isMobile,
-      emptyLabel: 'No similar stations found.',
     );
   }
 
