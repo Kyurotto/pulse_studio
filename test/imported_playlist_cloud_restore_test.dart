@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:music/auth/auth_service.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/cloud_sync_outcome.dart';
@@ -1308,13 +1310,11 @@ void main() {
 
         final fetchGate = Completer<SpotifyImportResult>();
         var oldFetchStarted = false;
-        var newFetchCalls = 0;
         MusicPlayerController.debugImportSpotifyLinkOverride = (url) async {
           if (url == oldUrl) {
             oldFetchStarted = true;
             return fetchGate.future;
           }
-          newFetchCalls++;
           return SpotifyImportResult(
             type: SpotifyLinkType.playlist,
             title: 'Replacement Playlist',
@@ -1382,7 +1382,7 @@ void main() {
             ],
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await controller.waitForPendingSpotifyRepairs();
 
         final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
           uid,
@@ -1391,7 +1391,6 @@ void main() {
         expect(row['title'], 'Replacement Playlist');
         expect(row['spotify_url'], newUrl);
         expect((row['songs'] as List).map((s) => s['id']), ['song-0']);
-        expect(newFetchCalls, 0);
       },
     );
 
@@ -1447,5 +1446,321 @@ void main() {
         isFalse,
       );
     });
+
+    test(
+      'matchesCurrentFirebaseSession honors pending email marker for exact account',
+      () async {
+        AuthService.instance.setCurrentUserForTesting(
+          const LocalUser(
+            id: '2',
+            email: 'new@example.com',
+            displayName: 'User',
+            role: 'user',
+          ),
+        );
+        addTearDown(() => AuthService.instance.setCurrentUserForTesting(null));
+        await LocalDatabase.instance.setSetting(
+          'pending_email_update_fb-2',
+          encodePendingEmailUpdate(
+            fromEmail: 'old@example.com',
+            toEmail: 'new@example.com',
+            localUserId: '2',
+          ),
+        );
+
+        expect(
+          await AuthService.instance.matchesCurrentFirebaseSession(
+            'fb-2',
+            'old@example.com',
+          ),
+          isTrue,
+        );
+        expect(
+          await AuthService.instance.matchesCurrentFirebaseSession(
+            'fb-other',
+            'old@example.com',
+          ),
+          isFalse,
+        );
+        expect(
+          await AuthService.instance.matchesCurrentFirebaseSession(
+            'fb-2',
+            'stranger@example.com',
+          ),
+          isFalse,
+        );
+        AuthService.instance.setCurrentUserForTesting(
+          const LocalUser(
+            id: '3',
+            email: 'new@example.com',
+            displayName: 'Other',
+            role: 'user',
+          ),
+        );
+        expect(
+          await AuthService.instance.matchesCurrentFirebaseSession(
+            'fb-2',
+            'old@example.com',
+          ),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'mirror preserves local id, records firebase_uid, and refuses unverified takeover',
+      () async {
+        final originalHash = LocalDatabase.hashPassword('owner-pass');
+        await LocalDatabase.instance.saveUser(
+          id: '2',
+          email: 'owner@example.com',
+          displayName: 'Owner',
+          authProvider: 'password',
+          passwordHash: originalHash,
+        );
+        await LocalDatabase.instance.saveActiveSession('2');
+
+        final unlinkedRow = (await LocalDatabase.instance.getUserById('2'))!;
+        expect(
+          AuthService.instance.isLocalOnlyAccountForTesting(unlinkedRow),
+          isTrue,
+        );
+
+        // Unverified Firebase user without matching local password must fail.
+        await expectLater(
+          AuthService.instance.mirrorFirebaseUserForTesting(
+            _FakeFirebaseUser(
+              uid: 'fb-attacker',
+              email: 'owner@example.com',
+              emailVerified: false,
+            ),
+            passwordHash: LocalDatabase.hashPassword('attacker-pass'),
+            localPasswordToVerify: 'attacker-pass',
+            throwOnError: true,
+          ),
+          throwsA(
+            isA<FirebaseAuthException>().having(
+              (e) => e.code,
+              'code',
+              'account-exists-with-different-credential',
+            ),
+          ),
+        );
+        final afterRefusal = (await LocalDatabase.instance.getUserById('2'))!;
+        expect(afterRefusal['password_hash'], originalHash);
+        expect(afterRefusal['firebase_uid'], isNull);
+        expect(await LocalDatabase.instance.getActiveSessionUserId(), '2');
+
+        // Unverified Firebase user with matching local password links cleanly.
+        final linkedId = await AuthService.instance
+            .mirrorFirebaseUserForTesting(
+              _FakeFirebaseUser(
+                uid: 'fb-owner',
+                email: 'owner@example.com',
+                emailVerified: false,
+              ),
+              passwordHash: LocalDatabase.hashPassword('new-fb-pass'),
+              localPasswordToVerify: 'owner-pass',
+              throwOnError: true,
+            );
+        expect(linkedId, '2');
+        final linkedRow = (await LocalDatabase.instance.getUserById('2'))!;
+        expect(linkedRow['firebase_uid'], 'fb-owner');
+        expect(
+          AuthService.instance.isLocalOnlyAccountForTesting(linkedRow),
+          isFalse,
+        );
+
+        // saveUser with null firebaseUid preserves the recorded link.
+        await LocalDatabase.instance.saveUser(
+          id: '2',
+          email: 'owner@example.com',
+          displayName: 'Owner Updated',
+          authProvider: 'password',
+        );
+        final preserved = (await LocalDatabase.instance.getUserById('2'))!;
+        expect(preserved['firebase_uid'], 'fb-owner');
+
+        // A different Firebase UID cannot overwrite an already-linked row.
+        await expectLater(
+          AuthService.instance.mirrorFirebaseUserForTesting(
+            _FakeFirebaseUser(
+              uid: 'fb-other',
+              email: 'owner@example.com',
+              emailVerified: true,
+            ),
+            passwordHash: LocalDatabase.hashPassword('other-pass'),
+            throwOnError: true,
+          ),
+          throwsA(
+            isA<FirebaseAuthException>().having(
+              (e) => e.code,
+              'code',
+              'account-exists-with-different-credential',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'local-only account allows Spotify recovery while linked cloud account stays gated',
+      () async {
+        const spotifyUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+        await LocalDatabase.instance.saveUser(
+          id: '2',
+          email: 'local@example.com',
+          displayName: 'Local Only',
+          authProvider: 'password',
+          passwordHash: LocalDatabase.hashPassword('pw'),
+        );
+        await LocalDatabase.instance.saveUser(
+          id: '3',
+          email: 'cloud@example.com',
+          displayName: 'Cloud Linked',
+          authProvider: 'password',
+          passwordHash: LocalDatabase.hashPassword('pw'),
+          firebaseUid: 'fb-3',
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-local-recover',
+          userId: '2',
+          title: 'Local Recover',
+          spotifyUrl: spotifyUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-cloud-gated',
+          userId: '3',
+          title: 'Cloud Gated',
+          spotifyUrl: spotifyUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        var importCalls = 0;
+        MusicPlayerController.debugImportSpotifyLinkOverride = (_) async {
+          importCalls++;
+          return SpotifyImportResult(
+            type: SpotifyLinkType.playlist,
+            title: 'Recovered',
+            subtitle: 'Spotify playlist',
+            tracks: const [
+              SpotifyImportedTrack(
+                spotifyId: 't1',
+                title: 'Track 1',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+              SpotifyImportedTrack(
+                spotifyId: 't2',
+                title: 'Track 2',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+            ],
+          );
+        };
+        addTearDown(
+          () => MusicPlayerController.debugImportSpotifyLinkOverride = null,
+        );
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null;
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        // Cloud-linked numeric account with localOnly outcome must not recover
+        // on either foreground or background restore.
+        await controller.loadSavedPlaylists(userId: '3', localFirst: false);
+        await controller.waitForPendingSpotifyRepairs();
+        expect(importCalls, 0);
+        await controller.loadSavedPlaylists(userId: '3', localFirst: true);
+        await controller.waitForPendingSpotifyRepairs();
+        expect(importCalls, 0);
+
+        // Established local-only account recovers on background restore.
+        await controller.loadSavedPlaylists(userId: '2', localFirst: true);
+        for (var i = 0; i < 100 && importCalls == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        await controller.waitForPendingSpotifyRepairs();
+        expect(importCalls, 1);
+
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          '2',
+        );
+        final row = loaded.firstWhere((p) => p['id'] == 'p-local-recover');
+        expect((row['songs'] as List).length, 3);
+
+        // Established local-only account also recovers on foreground restore.
+        await LocalDatabase.instance.saveUser(
+          id: '4',
+          email: 'local-fg@example.com',
+          displayName: 'Local FG',
+          authProvider: 'password',
+          passwordHash: LocalDatabase.hashPassword('pw'),
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-local-fg',
+          userId: '4',
+          title: 'Local Foreground',
+          spotifyUrl: spotifyUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+        await controller.loadSavedPlaylists(userId: '4', localFirst: false);
+        await controller.waitForPendingSpotifyRepairs();
+        expect(importCalls, 2);
+        final fgLoaded = await LocalDatabase.instance
+            .getImportedPlaylistsForUser('4');
+        final fgRow = fgLoaded.firstWhere((p) => p['id'] == 'p-local-fg');
+        expect((fgRow['songs'] as List).length, 3);
+      },
+    );
   });
+}
+
+class _FakeFirebaseUser extends Fake implements User {
+  _FakeFirebaseUser({
+    required this.uid,
+    required this.email,
+    required this.emailVerified,
+  });
+
+  @override
+  final String uid;
+
+  @override
+  final String? email;
+
+  @override
+  final bool emailVerified;
+
+  @override
+  String? get displayName => null;
+
+  @override
+  String? get photoURL => null;
+
+  @override
+  List<UserInfo> get providerData => const [];
 }

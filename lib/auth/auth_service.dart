@@ -153,6 +153,7 @@ class AuthService {
   /// `'_dependents.isEmpty'` in framework.dart. The explicit sign-in method
   /// emits exactly one mirrored `LocalUser` when it finishes instead.
   bool _socialSignInInProgress = false;
+  bool _emailSignInInProgress = false;
   Future<void> _mirrorWriteChain = Future<void>.value();
 
   void _emitAuth(Object? user) {
@@ -307,17 +308,47 @@ class AuthService {
         s.contains('unreachable');
   }
 
-  /// True when [userRow] is a local-only account: no Firebase UID and
+  /// True when [userRow] is a local-only account: no linked Firebase UID and
   /// auth_provider is password. Local-only IDs are sequential integers
   /// ('2', '3', ...) from [LocalDatabase.getNextUserId]; Firebase UIDs are
   /// long alphanumeric strings and are never purely numeric.
   bool _isLocalOnlyAccount(Map<String, Object?> userRow) {
+    final linkedFirebaseUid = (userRow['firebase_uid'] as String? ?? '').trim();
+    if (linkedFirebaseUid.isNotEmpty) return false;
     final provider = (userRow['auth_provider'] as String? ?? '').toLowerCase();
     if (provider != 'password') return false;
     final id = (userRow['id'] as String? ?? '');
     if (id.isEmpty) return false;
     if (LocalDatabase.guestUserIds.contains(id)) return false;
     return int.tryParse(id) != null;
+  }
+
+  @visibleForTesting
+  bool isLocalOnlyAccountForTesting(Map<String, Object?> userRow) =>
+      _isLocalOnlyAccount(userRow);
+
+  @visibleForTesting
+  void setCurrentUserForTesting(Object? user) {
+    _currentUser = user;
+  }
+
+  /// True when [userId] belongs to an established local-only password account
+  /// (not linked to Firebase and not backed by a matching live Firebase session).
+  Future<bool> isEstablishedLocalOnlyAccount(String userId) async {
+    if (userId.isEmpty || LocalDatabase.guestUserIds.contains(userId)) {
+      return false;
+    }
+    final row = await LocalDatabase.instance.getUserById(userId);
+    if (row == null || !_isLocalOnlyAccount(row)) return false;
+    final fbUser = _auth?.currentUser;
+    if (fbUser != null &&
+        firebaseSessionMatchesLocalEmail(
+          fbUser.email,
+          row['email'] as String?,
+        )) {
+      return false;
+    }
+    return true;
   }
 
   bool _isGoogleAccount(Map<String, Object?> userRow) =>
@@ -508,20 +539,37 @@ class AuthService {
         // If no local session, listen to Firebase Auth if initialized
         final auth = _auth;
         if (auth != null) {
-          _currentUser = auth.currentUser;
           if (auth.currentUser != null) {
-            unawaited(_saveFirebaseUserPreservingLocalId(auth.currentUser!));
+            _currentUser = await _restoreFirebaseUser(auth.currentUser!);
           }
-          auth.authStateChanges().listen((user) {
-            // Never yank the UI out from under an in-flight social sign-in.
+          auth.authStateChanges().listen((user) async {
+            // Never yank the UI out from under an in-flight sign-in.
             // The sign-in method emits its single mirrored LocalUser itself.
-            if (_socialSignInInProgress) return;
-            if (user != null && user.email != null) {
-              unawaited(_saveFirebaseUserPreservingLocalId(user));
+            if (_socialSignInInProgress || _emailSignInInProgress) return;
+            if (_currentUser is LocalUser) return;
+            if (user == null) {
+              _emitAuth(null);
+              return;
             }
-            if (_currentUser is! LocalUser) {
-              _emitAuth(user);
+            final restored = await _restoreFirebaseUser(user);
+            if (_socialSignInInProgress ||
+                _emailSignInInProgress ||
+                _currentUser is LocalUser ||
+                auth.currentUser?.uid != user.uid) {
+              return;
             }
+            if (restored != null) {
+              await _checkBiometricLockAtStartup(
+                restored is LocalUser ? restored.id : user.uid,
+              );
+            }
+            if (_socialSignInInProgress ||
+                _emailSignInInProgress ||
+                _currentUser is LocalUser ||
+                auth.currentUser?.uid != user.uid) {
+              return;
+            }
+            _emitAuth(restored);
           });
         }
         if (_currentUser != null) {
@@ -536,7 +584,7 @@ class AuthService {
         if (auth != null) {
           _currentUser = auth.currentUser;
           auth.authStateChanges().listen((user) {
-            if (_socialSignInInProgress) return;
+            if (_socialSignInInProgress || _emailSignInInProgress) return;
             if (_currentUser is! LocalUser) {
               _emitAuth(user);
             }
@@ -798,19 +846,14 @@ class AuthService {
     try {
       _isAppLocked = false;
       if (!_lockController.isClosed) _lockController.add(false);
+      _emailSignInInProgress = true;
       final credential = await auth
           .signInWithEmailAndPassword(email: cleanEmail, password: password)
           .timeout(const Duration(seconds: 4));
-      _currentUser = credential.user;
-      _authController.add(credential.user);
-      _upsertUser(credential.user!, provider: 'password').catchError((e) {
-        debugPrint('[AuthService] Firestore sync skipped: $e');
-      });
-      // Mirror Firebase account into local SQLite so it appears in
-      // pulse_music.db (SQLite viewer) + keep session so the app shows
-      // the real user (e.g. John Laurence) instead of the default.
+      final fbUser = credential.user!;
+      // Mirror Firebase account into local SQLite before publishing any auth
+      // event so listeners never restore playlists under the raw Firebase UID.
       try {
-        final fbUser = credential.user!;
         final localUserId =
             await _saveFirebaseUserPreservingLocalId(
               fbUser,
@@ -818,6 +861,7 @@ class AuthService {
               displayNameOverride: fbUser.displayName,
               authProviderOverride: 'password',
               passwordHash: LocalDatabase.hashPassword(password),
+              localPasswordToVerify: password,
               throwOnError: true,
             ) ??
             fbUser.uid;
@@ -827,26 +871,38 @@ class AuthService {
         // Keep users.role in sync with employees.user_id == users.id.
         final resolvedRole = await LocalDatabase.instance
             .refreshUserRoleFromEmployees(localUserId);
-        if (localUserId != fbUser.uid) {
-          final row = await LocalDatabase.instance.getUserById(localUserId);
-          if (row != null) {
-            _emitAuth(
-              LocalUser(
-                id: localUserId,
-                email: row['email'] as String? ?? cleanEmail,
-                displayName:
-                    row['display_name'] as String? ??
-                    cleanEmail.split('@').first,
-                role: resolvedRole,
-                photoUrl: row['photo_url'] as String?,
-                backupEmail: row['backup_email'] as String?,
-                phoneNumber: row['phone_number'] as String?,
-              ),
-            );
-          }
+        final row = await LocalDatabase.instance.getUserById(localUserId);
+        if (row != null) {
+          _emitAuth(
+            LocalUser(
+              id: localUserId,
+              email: row['email'] as String? ?? cleanEmail,
+              displayName:
+                  row['display_name'] as String? ??
+                  cleanEmail.split('@').first,
+              role: resolvedRole,
+              photoUrl: row['photo_url'] as String?,
+              backupEmail: row['backup_email'] as String?,
+              phoneNumber: row['phone_number'] as String?,
+            ),
+          );
+        } else {
+          _emitAuth(fbUser);
         }
+        _upsertUser(fbUser, provider: 'password').catchError((e) {
+          debugPrint('[AuthService] Firestore sync skipped: $e');
+        });
+      } on FirebaseAuthException {
+        try {
+          await auth.signOut();
+        } catch (_) {}
+        rethrow;
       } catch (e) {
         debugPrint('[AuthService] Local mirror skipped: $e');
+        _emitAuth(fbUser);
+        _upsertUser(fbUser, provider: 'password').catchError((err) {
+          debugPrint('[AuthService] Firestore sync skipped: $err');
+        });
       }
     } on FirebaseAuthException catch (e) {
       // user-disabled is authoritative — never fall back to the local hash.
@@ -921,6 +977,8 @@ class AuthService {
         );
       }
       rethrow;
+    } finally {
+      _emailSignInInProgress = false;
     }
   }
 
@@ -1690,25 +1748,88 @@ class AuthService {
   static String _pendingEmailUpdateKey(String firebaseUid) =>
       'pending_email_update_$firebaseUid';
 
+  /// True when the active Firebase session belongs to the signed-in local
+  /// account — either emails match, or a pending email update marker binds
+  /// this exact Firebase UID, old email, new email, and local account ID.
+  Future<bool> matchesCurrentFirebaseSession(
+    String firebaseUid,
+    String? firebaseEmail,
+  ) async {
+    if (firebaseSessionMatchesLocalEmail(firebaseEmail, userEmail)) {
+      return true;
+    }
+    final rawMarker = await LocalDatabase.instance.getSetting(
+      _pendingEmailUpdateKey(firebaseUid),
+    );
+    return matchesPendingEmailUpdate(
+      rawMarker: rawMarker,
+      firebaseEmail: firebaseEmail,
+      localEmail: userEmail,
+      localUserId: currentUserId,
+    );
+  }
+
   Future<String?> _resolveFirestoreUid() async {
     final user = _auth?.currentUser;
     if (user == null) return null;
-    final markerKey = _pendingEmailUpdateKey(user.uid);
     if (firebaseSessionMatchesLocalEmail(user.email, userEmail)) {
-      await LocalDatabase.instance.removeSetting(markerKey);
+      await LocalDatabase.instance.removeSetting(
+        _pendingEmailUpdateKey(user.uid),
+      );
       return user.uid;
     }
-    final rawMarker = await LocalDatabase.instance.getSetting(markerKey);
-    if (matchesPendingEmailUpdate(
-      rawMarker: rawMarker,
-      firebaseEmail: user.email,
-      localEmail: userEmail,
-      localUserId: currentUserId,
-    )) {
-      return user.uid;
-    }
-    return null;
+    return await matchesCurrentFirebaseSession(user.uid, user.email)
+        ? user.uid
+        : null;
   }
+
+  Future<Object?> _restoreFirebaseUser(User user) async {
+    try {
+      final localUserId = await _saveFirebaseUserPreservingLocalId(user);
+      if (localUserId != null && localUserId.isNotEmpty) {
+        await LocalDatabase.instance.saveActiveSession(localUserId);
+        final resolvedRole = await LocalDatabase.instance
+            .refreshUserRoleFromEmployees(localUserId);
+        final row = await LocalDatabase.instance.getUserById(localUserId);
+        if (row != null) {
+          return LocalUser(
+            id: localUserId,
+            email: row['email'] as String? ?? (user.email ?? '').trim(),
+            displayName:
+                row['display_name'] as String? ??
+                (user.displayName ?? '').trim(),
+            role: resolvedRole,
+            photoUrl: row['photo_url'] as String?,
+            backupEmail: row['backup_email'] as String?,
+            phoneNumber: row['phone_number'] as String?,
+          );
+        }
+      }
+      return user;
+    } on FirebaseAuthException catch (e) {
+      debugPrint('[AuthService] Firebase startup mirror refused: ${e.code}');
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  Future<String?> mirrorFirebaseUserForTesting(
+    User user, {
+    String? emailOverride,
+    String? displayNameOverride,
+    String? authProviderOverride,
+    String? passwordHash,
+    String? localPasswordToVerify,
+    bool throwOnError = false,
+  }) => _saveFirebaseUserPreservingLocalId(
+    user,
+    emailOverride: emailOverride,
+    displayNameOverride: displayNameOverride,
+    authProviderOverride: authProviderOverride,
+    passwordHash: passwordHash,
+    localPasswordToVerify: localPasswordToVerify,
+    throwOnError: throwOnError,
+  );
 
   /// Serializes all Firebase-to-SQLite user mirror writes so the auth listener
   /// and explicit sign-in/register paths cannot race and replace each other's
@@ -1719,6 +1840,7 @@ class AuthService {
     String? displayNameOverride,
     String? authProviderOverride,
     String? passwordHash,
+    String? localPasswordToVerify,
     bool throwOnError = false,
   }) {
     final completer = Completer<String?>();
@@ -1730,6 +1852,7 @@ class AuthService {
           displayNameOverride: displayNameOverride,
           authProviderOverride: authProviderOverride,
           passwordHash: passwordHash,
+          localPasswordToVerify: localPasswordToVerify,
           throwOnError: throwOnError,
         );
         completer.complete(id);
@@ -1747,6 +1870,7 @@ class AuthService {
     String? displayNameOverride,
     String? authProviderOverride,
     String? passwordHash,
+    String? localPasswordToVerify,
     bool throwOnError = false,
   }) async {
     final email = (emailOverride ?? user.email ?? '').trim().toLowerCase();
@@ -1754,6 +1878,31 @@ class AuthService {
     try {
       final existing = await LocalDatabase.instance.getUserByEmail(email);
       final existingId = (existing?['id'] as String?)?.trim();
+      final existingFirebaseUid = (existing?['firebase_uid'] as String? ?? '')
+          .trim();
+      if (existing != null) {
+        final linkedToDifferentUid =
+            existingFirebaseUid.isNotEmpty && existingFirebaseUid != user.uid;
+        final alreadyLinkedToSameUid =
+            existingFirebaseUid == user.uid || existingId == user.uid;
+        final passwordMatches =
+            localPasswordToVerify != null &&
+            LocalDatabase.verifyPasswordHash(
+              localPasswordToVerify,
+              existing['password_hash'] as String?,
+            );
+        if (linkedToDifferentUid ||
+            (!alreadyLinkedToSameUid &&
+                !user.emailVerified &&
+                !passwordMatches)) {
+          throw FirebaseAuthException(
+            code: 'account-exists-with-different-credential',
+            message:
+                'An account with this email already exists on this device. '
+                'Verify your email or sign in with the existing password first.',
+          );
+        }
+      }
       final localUserId = existingId != null && existingId.isNotEmpty
           ? existingId
           : user.uid;
@@ -1772,8 +1921,11 @@ class AuthService {
         role: 'user',
         authProvider: authProviderOverride ?? _firebaseProvider(user),
         passwordHash: passwordHash,
+        firebaseUid: user.uid,
       );
       return localUserId;
+    } on FirebaseAuthException {
+      rethrow;
     } catch (_) {
       if (throwOnError) rethrow;
       return null;

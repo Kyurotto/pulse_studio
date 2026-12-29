@@ -15,7 +15,6 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
-import '../services/session_identity.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
 import '../auth/auth_service.dart';
@@ -64,7 +63,7 @@ class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const _databaseName = 'pulse_music.db';
-  static const _databaseVersion = 8;
+  static const _databaseVersion = 9;
 
   static WebOfflineAudioStore? _webAudioStore;
   static WebOfflineAudioStore? _webStreamingAudioStore;
@@ -300,6 +299,9 @@ class LocalDatabase {
     } catch (_) {}
     try {
       await db.execute('ALTER TABLE users ADD COLUMN phone_number TEXT');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
     } catch (_) {}
     // No more default admin seed. New accounts (e.g. John Laurence) become
     // the active user instead of "System Administrator".
@@ -1027,6 +1029,13 @@ class LocalDatabase {
     if (oldVersion < 8) {
       await _createListeningHistoryTable(database);
     }
+    if (oldVersion < 9) {
+      try {
+        await database.execute(
+          'ALTER TABLE users ADD COLUMN firebase_uid TEXT',
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> _createImportedPlaylistTables(Database database) async {
@@ -1127,6 +1136,7 @@ class LocalDatabase {
         password_hash TEXT,
         backup_email TEXT,
         phone_number TEXT,
+        firebase_uid TEXT,
         created_at INTEGER NOT NULL,
         last_login_at INTEGER NOT NULL
       )
@@ -1394,6 +1404,7 @@ class LocalDatabase {
     String? passwordHash,
     String? backupEmail,
     String? phoneNumber,
+    String? firebaseUid,
   }) async {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1421,6 +1432,10 @@ class LocalDatabase {
     String? resolvedHash = passwordHash;
     String? resolvedBackupEmail = backupEmail?.trim();
     String? resolvedPhone = phoneNumber?.trim();
+    String? resolvedFirebaseUid = firebaseUid?.trim();
+    if (resolvedFirebaseUid != null && resolvedFirebaseUid.isEmpty) {
+      resolvedFirebaseUid = null;
+    }
     try {
       final byId = await db.query(
         'users',
@@ -1438,6 +1453,7 @@ class LocalDatabase {
         resolvedHash ??= existing['password_hash'] as String?;
         resolvedBackupEmail ??= existing['backup_email'] as String?;
         resolvedPhone ??= existing['phone_number'] as String?;
+        resolvedFirebaseUid ??= existing['firebase_uid'] as String?;
       } else if (resolvedHash == null) {
         final byEmail = await _rowByEmail(db, cleanEmail);
         if (byEmail != null) {
@@ -1447,6 +1463,7 @@ class LocalDatabase {
           resolvedHash ??= byEmail['password_hash'] as String?;
           resolvedBackupEmail ??= byEmail['backup_email'] as String?;
           resolvedPhone ??= byEmail['phone_number'] as String?;
+          resolvedFirebaseUid ??= byEmail['firebase_uid'] as String?;
         }
       }
     } catch (_) {}
@@ -1460,6 +1477,7 @@ class LocalDatabase {
       'password_hash': resolvedHash,
       'backup_email': resolvedBackupEmail,
       'phone_number': resolvedPhone,
+      'firebase_uid': resolvedFirebaseUid,
       'created_at': createdAt,
       'last_login_at': now,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -4016,9 +4034,9 @@ class LocalDatabase {
     }
     final user = auth.currentUser;
     if (user == null) return const CloudSyncOutcome.localOnly();
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      user.uid,
       user.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[LocalDatabase] Firebase session email does not match the signed-in '
@@ -4152,9 +4170,9 @@ class LocalDatabase {
   Future<void> _markPlaylistTombstoneInCloud(String playlistId) async {
     final identity = _currentCloudIdentity();
     if (identity == null) return;
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      identity.uid,
       identity.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[LocalDatabase] Firebase session email does not match the signed-in '
@@ -4186,9 +4204,9 @@ class LocalDatabase {
   }) async {
     final identity = _currentCloudIdentity();
     if (identity == null) return;
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      identity.uid,
       identity.email,
-      AuthService.instance.userEmail,
     )) {
       return;
     }

@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import '../data/local_database.dart';
 import '../models/cloud_sync_outcome.dart';
 import '../auth/auth_service.dart';
-import 'session_identity.dart';
 
 /// Cross-device playlist sync for Firebase-backed accounts.
 ///
@@ -89,9 +88,9 @@ class CloudPlaylistSyncService {
     if (user == null) {
       return null;
     }
-    if (!firebaseSessionMatchesLocalEmail(
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      user.uid,
       user.email,
-      AuthService.instance.userEmail,
     )) {
       debugPrint(
         '[CloudPlaylistSync] Firebase session email does not match the '

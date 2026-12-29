@@ -2493,6 +2493,14 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   final Set<String> _repopulatingPlaylistIds = <String>{};
+  final Set<Future<void>> _activeSpotifyRepairs = <Future<void>>{};
+
+  @visibleForTesting
+  Future<void> waitForPendingSpotifyRepairs() async {
+    while (_activeSpotifyRepairs.isNotEmpty) {
+      await Future.wait(List<Future<void>>.from(_activeSpotifyRepairs));
+    }
+  }
 
   @visibleForTesting
   static Future<SpotifyImportResult> Function(String spotifyUrl)?
@@ -2603,8 +2611,12 @@ class MusicPlayerController extends ChangeNotifier {
           try {
             final outcome = await CloudPlaylistSyncService.instance
                 .restoreForUser(uid);
+            final allowLocalOnlyRecovery =
+                outcome.isLocalOnly &&
+                await AuthService.instance.isEstablishedLocalOnlyAccount(uid);
             allowSpotifyRecovery =
-                allowSpotifyRecoveryOverride ?? outcome.isSynced;
+                allowSpotifyRecoveryOverride ??
+                (outcome.isSynced || allowLocalOnlyRecovery);
             unawaited(
               CloudPlaylistSyncService.instance.watchForUser(
                 uid,
@@ -3123,15 +3135,15 @@ class MusicPlayerController extends ChangeNotifier {
             spotifyUrl.isNotEmpty &&
             !LocalDatabase.isExploreRadioPlaylistId(playlistId) &&
             !LocalDatabase.isDownloadSnapshotPlaylistId(playlistId)) {
-          unawaited(
-            _repopulateEmptySpotifyPlaylist(
-              playlistId: playlistId,
-              title: title,
-              spotifyUrl: spotifyUrl,
-              expectedUserId: uid,
-              expectedUpdatedAt: pData['updated_at'] as int? ?? 0,
-            ),
+          final repair = _repopulateEmptySpotifyPlaylist(
+            playlistId: playlistId,
+            title: title,
+            spotifyUrl: spotifyUrl,
+            expectedUserId: uid,
+            expectedUpdatedAt: pData['updated_at'] as int? ?? 0,
           );
+          _activeSpotifyRepairs.add(repair);
+          unawaited(repair.whenComplete(() => _activeSpotifyRepairs.remove(repair)));
         }
       }
 
@@ -3520,12 +3532,15 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   Future<void> _restoreCloudPlaylistsInBackground(String uid) async {
-    var cloudSynced = false;
+    var allowSpotifyRecovery = false;
     try {
       final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
         uid,
       );
-      cloudSynced = outcome.isSynced;
+      final allowLocalOnlyRecovery =
+          outcome.isLocalOnly &&
+          await AuthService.instance.isEstablishedLocalOnlyAccount(uid);
+      allowSpotifyRecovery = outcome.isSynced || allowLocalOnlyRecovery;
       unawaited(
         CloudPlaylistSyncService.instance.watchForUser(
           uid,
@@ -3547,7 +3562,7 @@ class MusicPlayerController extends ChangeNotifier {
     await _loadSavedPlaylists(
       userId: uid,
       syncCloud: false,
-      allowSpotifyRecoveryOverride: cloudSynced,
+      allowSpotifyRecoveryOverride: allowSpotifyRecovery,
     );
   }
 
