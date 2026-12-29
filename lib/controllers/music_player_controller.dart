@@ -1921,6 +1921,8 @@ class MusicPlayerController extends ChangeNotifier {
     String? targetPlaylistId,
     String? spotifyUrl,
     String? imageUrl,
+    String? userId,
+    bool persistToDb = true,
   }) {
     var playlist = targetPlaylistId == null
         ? null
@@ -2094,7 +2096,9 @@ class MusicPlayerController extends ChangeNotifier {
     }
 
     // Persist imported playlist & tracks to local database for current user
-    unawaited(_persistPlaylistToDb(playlist, spotifyUrl));
+    if (persistToDb) {
+      unawaited(_persistPlaylistToDb(playlist, spotifyUrl, userId: userId));
+    }
 
     // Automatically start downloading imported tracks with 3 concurrent workers
     // so the playlist is rapidly saved to SQLite and ready for offline playback.
@@ -2130,6 +2134,7 @@ class MusicPlayerController extends ChangeNotifier {
     String? targetPlaylistId,
     String? spotifyUrl,
     String? imageUrl,
+    String? userId,
   }) async {
     final result = importSpotifyTracks(
       playlistName: playlistName,
@@ -2137,11 +2142,17 @@ class MusicPlayerController extends ChangeNotifier {
       targetPlaylistId: targetPlaylistId,
       spotifyUrl: spotifyUrl,
       imageUrl: imageUrl,
+      userId: userId,
+      persistToDb: false,
     );
     final playlist = playlistById(result.playlistId);
     CloudSyncOutcome? cloudOutcome;
     if (playlist != null) {
-      cloudOutcome = await _persistPlaylistToDb(playlist, spotifyUrl);
+      cloudOutcome = await _persistPlaylistToDb(
+        playlist,
+        spotifyUrl,
+        userId: userId,
+      );
     }
     return SpotifyPlaylistImportResult(
       playlistId: result.playlistId,
@@ -2259,14 +2270,17 @@ class MusicPlayerController extends ChangeNotifier {
 
   Future<CloudSyncOutcome?> _persistPlaylistToDb(
     MusicPlaylist playlist,
-    String? spotifyUrl,
-  ) async {
+    String? spotifyUrl, {
+    String? userId,
+  }) async {
     try {
       final playlistSongs = _allSongs
           .where((s) => playlist.songIds.contains(s.id))
           .toList();
 
-      final rawUserId = AuthService.instance.currentUserId;
+      final rawUserId = (userId != null && userId.isNotEmpty)
+          ? userId
+          : AuthService.instance.currentUserId;
       final currentUserId = rawUserId.isEmpty ? 'default_user' : rawUserId;
       if (rawUserId.isNotEmpty) {
         // Desktop rebuilds its Firebase session at startup; wait for it so an
@@ -2480,17 +2494,51 @@ class MusicPlayerController extends ChangeNotifier {
 
   final Set<String> _repopulatingPlaylistIds = <String>{};
 
+  @visibleForTesting
+  static Future<SpotifyImportResult> Function(String spotifyUrl)?
+  debugImportSpotifyLinkOverride;
+
   Future<void> _repopulateEmptySpotifyPlaylist({
     required String playlistId,
     required String title,
     required String spotifyUrl,
+    required String expectedUserId,
+    required int expectedUpdatedAt,
   }) async {
-    if (_disposed || !_repopulatingPlaylistIds.add(playlistId)) return;
+    if (_disposed ||
+        _loadedUserId != expectedUserId ||
+        !_repopulatingPlaylistIds.add(playlistId)) {
+      return;
+    }
     try {
-      final imported = await SpotifyImportService().importFromLink(
-        spotifyUrl,
-      );
+      final normalizedUrl = spotifyUrl.trim();
+      final importOverride = debugImportSpotifyLinkOverride;
+      final imported = importOverride != null
+          ? await importOverride(normalizedUrl)
+          : await SpotifyImportService().importFromLink(normalizedUrl);
       if (_disposed || imported.tracks.isEmpty) return;
+      if (_loadedUserId != expectedUserId) return;
+      final currentAuthUid = AuthService.instance.currentUserId;
+      if (currentAuthUid.isNotEmpty && currentAuthUid != expectedUserId) {
+        return;
+      }
+      final guard = await LocalDatabase.instance.getImportedPlaylistRepairGuard(
+        playlistId,
+        userId: expectedUserId,
+      );
+      final expectedOwner = expectedUserId.isEmpty
+          ? 'default_user'
+          : expectedUserId;
+      if (guard == null ||
+          guard.isDeleted ||
+          guard.userId != expectedOwner ||
+          guard.spotifyUrl != normalizedUrl ||
+          guard.updatedAt != expectedUpdatedAt) {
+        return;
+      }
+      if (_disposed || _loadedUserId != expectedUserId) return;
+      final authUidAfter = AuthService.instance.currentUserId;
+      if (authUidAfter.isNotEmpty && authUidAfter != expectedUserId) return;
       final pl = playlistById(playlistId);
       if (pl == null || pl.songIds.length > 1) return;
       if (imported.tracks.length <= pl.songIds.length) return;
@@ -2498,8 +2546,9 @@ class MusicPlayerController extends ChangeNotifier {
         playlistName: pl.title.isNotEmpty ? pl.title : title,
         tracks: imported.tracks,
         targetPlaylistId: playlistId,
-        spotifyUrl: spotifyUrl,
+        spotifyUrl: normalizedUrl,
         imageUrl: pl.imageUrl.isNotEmpty ? pl.imageUrl : imported.imageUrl,
+        userId: expectedUserId,
       );
       debugPrint(
         '[MusicPlayerController] Auto-repopulated "$title" '
@@ -2522,6 +2571,17 @@ class MusicPlayerController extends ChangeNotifier {
     String? userId,
     bool localFirst = false,
     bool syncCloud = true,
+  }) => _loadSavedPlaylists(
+    userId: userId,
+    localFirst: localFirst,
+    syncCloud: syncCloud,
+  );
+
+  Future<void> _loadSavedPlaylists({
+    String? userId,
+    bool localFirst = false,
+    bool syncCloud = true,
+    bool? allowSpotifyRecoveryOverride,
   }) async {
     _isLoadingPlaylists = true;
     final uid = userId ?? AuthService.instance.currentUserId;
@@ -2531,20 +2591,31 @@ class MusicPlayerController extends ChangeNotifier {
         uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null);
     final deferCloudDependentWrites =
         localFirst && syncCloud && canSyncCloud;
+    var allowSpotifyRecovery =
+        allowSpotifyRecoveryOverride ?? !deferCloudDependentWrites;
     try {
       if (syncCloud) {
         if (!localFirst && canSyncCloud) {
+          allowSpotifyRecovery = false;
           // Pull this Firebase account's playlists from Firestore (and push any
           // offline-created ones) before reading SQLite, so a playlist imported on
           // another device is visible here. Local-only accounts are a cheap no-op.
           try {
-            await CloudPlaylistSyncService.instance.restoreForUser(uid);
+            final outcome = await CloudPlaylistSyncService.instance
+                .restoreForUser(uid);
+            allowSpotifyRecovery =
+                allowSpotifyRecoveryOverride ?? outcome.isSynced;
             unawaited(
               CloudPlaylistSyncService.instance.watchForUser(
                 uid,
                 onRemoteChanged: () async {
-                  await CloudPlaylistSyncService.instance.restoreForUser(uid);
-                  await loadSavedPlaylists();
+                  final watchOutcome = await CloudPlaylistSyncService.instance
+                      .restoreForUser(uid);
+                  await _loadSavedPlaylists(
+                    userId: uid,
+                    syncCloud: false,
+                    allowSpotifyRecoveryOverride: watchOutcome.isSynced,
+                  );
                 },
               ),
             );
@@ -2608,19 +2679,16 @@ class MusicPlayerController extends ChangeNotifier {
         );
       }
 
-      final retainedPlaylists = <MusicPlaylist>[];
-      for (final p in _playlists) {
-        if (await LocalDatabase.instance.isPlaylistDeleted(
-          p.id,
-          userId: uid,
-        )) {
-          continue;
+      final snapshotIds = _playlists.map((p) => p.id).toList(growable: false);
+      final deletedIds = <String>{};
+      for (final id in snapshotIds) {
+        if (await LocalDatabase.instance.isPlaylistDeleted(id, userId: uid)) {
+          deletedIds.add(id);
         }
-        retainedPlaylists.add(p);
       }
-      _playlists
-        ..clear()
-        ..addAll(retainedPlaylists);
+      if (deletedIds.isNotEmpty) {
+        _playlists.removeWhere((p) => deletedIds.contains(p.id));
+      }
 
       _allSongs.removeWhere(
         (s) => allSettings['deleted_song_${s.id}'] == 'true',
@@ -3045,7 +3113,10 @@ class MusicPlayerController extends ChangeNotifier {
             spotifyUrl.contains('/playlist/') ||
             spotifyUrl.contains('/album/') ||
             spotifyUrl.contains('/artist/');
-        if (!deferCloudDependentWrites &&
+        final rowOwner = (pData['user_id'] as String? ?? '').trim();
+        final expectedOwner = uid.isEmpty ? 'default_user' : uid;
+        if (allowSpotifyRecovery &&
+            rowOwner == expectedOwner &&
             targetPl != null &&
             (targetPl.songIds.isEmpty ||
                 (targetPl.songIds.length == 1 && isCollectionUrl)) &&
@@ -3057,6 +3128,8 @@ class MusicPlayerController extends ChangeNotifier {
               playlistId: playlistId,
               title: title,
               spotifyUrl: spotifyUrl,
+              expectedUserId: uid,
+              expectedUpdatedAt: pData['updated_at'] as int? ?? 0,
             ),
           );
         }
@@ -3447,14 +3520,23 @@ class MusicPlayerController extends ChangeNotifier {
   }
 
   Future<void> _restoreCloudPlaylistsInBackground(String uid) async {
+    var cloudSynced = false;
     try {
-      await CloudPlaylistSyncService.instance.restoreForUser(uid);
+      final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+        uid,
+      );
+      cloudSynced = outcome.isSynced;
       unawaited(
         CloudPlaylistSyncService.instance.watchForUser(
           uid,
           onRemoteChanged: () async {
-            await CloudPlaylistSyncService.instance.restoreForUser(uid);
-            await loadSavedPlaylists(userId: uid, syncCloud: false);
+            final watchOutcome = await CloudPlaylistSyncService.instance
+                .restoreForUser(uid);
+            await _loadSavedPlaylists(
+              userId: uid,
+              syncCloud: false,
+              allowSpotifyRecoveryOverride: watchOutcome.isSynced,
+            );
           },
         ),
       );
@@ -3462,7 +3544,11 @@ class MusicPlayerController extends ChangeNotifier {
       debugPrint('[MusicPlayerController] cloud restore skipped: $e');
     }
     if (_disposed || _loadedUserId != uid) return;
-    await loadSavedPlaylists(userId: uid, syncCloud: false);
+    await _loadSavedPlaylists(
+      userId: uid,
+      syncCloud: false,
+      allowSpotifyRecoveryOverride: cloudSynced,
+    );
   }
 
   Future<bool> deletePlaylist(String playlistId, {String? userId}) async {

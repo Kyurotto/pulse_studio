@@ -127,14 +127,6 @@ class CloudPlaylistSyncService {
       }
       final (firestore, user) = session;
 
-      // Retry tombstones queued while offline before reading, so a deleted
-      // playlist can't be pushed back by the reconcile step below.
-      try {
-        await LocalDatabase.instance.retryPendingTombstones();
-      } catch (e) {
-        debugPrint('[CloudPlaylistSync] tombstone retry failed: $e');
-      }
-
       final collection = firestore
           .collection('users')
           .doc(user.uid)
@@ -177,6 +169,24 @@ class CloudPlaylistSyncService {
         if (isNewer || sameTimeTombstone) {
           latestByLogicalId[logicalId] = doc;
         }
+      }
+
+      // Replay queued offline tombstones AFTER reading remote state so a stale
+      // deletion never overwrites a strictly newer live re-import from another
+      // device.
+      final remoteVersions = <String, ({int updatedAt, bool isDeleted})>{
+        for (final entry in latestByLogicalId.entries)
+          entry.key: (
+            updatedAt: _millis(entry.value.data['updated_at']),
+            isDeleted: entry.value.data['is_deleted'] == true,
+          ),
+      };
+      try {
+        await LocalDatabase.instance.retryPendingTombstones(
+          remoteDocs: remoteVersions,
+        );
+      } catch (e) {
+        debugPrint('[CloudPlaylistSync] tombstone retry failed: $e');
       }
 
       for (final entry in latestByLogicalId.entries) {

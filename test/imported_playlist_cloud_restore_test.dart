@@ -6,6 +6,7 @@ import 'package:music/data/local_database.dart';
 import 'package:music/models/cloud_sync_outcome.dart';
 import 'package:music/services/cloud_playlist_sync_service.dart';
 import 'package:music/services/session_identity.dart';
+import 'package:music/services/spotify_import_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -1038,5 +1039,413 @@ void main() {
         expect(controller.playlistById(logicalId), isNull);
       },
     );
+
+    test(
+      'offline tombstone does not overwrite a strictly newer remote re-import',
+      () async {
+        const uid = 'uid-tombstone';
+        const localUserId = 'user-tombstone';
+        const playlistId = 'p-reimport';
+        final key = LocalDatabase.pendingTombstoneKey(uid, playlistId);
+
+        LocalDatabase.debugCloudSessionOverride = (uid: uid, email: null);
+        addTearDown(() => LocalDatabase.debugCloudSessionOverride = null);
+        await LocalDatabase.instance.setSetting(
+          'deleted_playlist_$playlistId',
+          'true',
+        );
+        await LocalDatabase.instance.setSetting(
+          LocalDatabase.playlistDeletedAtKey(playlistId),
+          '2000',
+        );
+        await LocalDatabase.instance.setSetting(key, '2000');
+
+        final tombstoneWrites = <(String, String, int)>[];
+        LocalDatabase.debugWriteTombstoneOverride = (u, docId, at) async {
+          tombstoneWrites.add((u, docId, at));
+          return true;
+        };
+        addTearDown(() => LocalDatabase.debugWriteTombstoneOverride = null);
+
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+          (
+            id: playlistId,
+            data: {
+              'title': 'Re-imported Elsewhere',
+              'subtitle': 'Imported from Spotify',
+              'is_deleted': false,
+              'updated_at': 3000,
+              'created_at': 3000,
+              'tracks': songsFor(2),
+            },
+          ),
+        ];
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+          localUserId,
+          pushLocal: false,
+        );
+        expect(outcome.isSynced, isTrue);
+        expect(tombstoneWrites, isEmpty);
+        expect(await LocalDatabase.instance.getSetting(key), isNull);
+
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          localUserId,
+        );
+        expect(loaded.map((p) => p['id']), contains(playlistId));
+      },
+    );
+
+    test(
+      'offline tombstone replays when remote copy is older and stays deleted',
+      () async {
+        const uid = 'uid-tombstone-old';
+        const localUserId = 'user-tombstone-old';
+        const playlistId = 'p-deleted';
+        final key = LocalDatabase.pendingTombstoneKey(uid, playlistId);
+
+        LocalDatabase.debugCloudSessionOverride = (uid: uid, email: null);
+        addTearDown(() => LocalDatabase.debugCloudSessionOverride = null);
+        await LocalDatabase.instance.setSetting(
+          'deleted_playlist_$playlistId',
+          'true',
+        );
+        await LocalDatabase.instance.setSetting(
+          LocalDatabase.playlistDeletedAtKey(playlistId),
+          '2000',
+        );
+        await LocalDatabase.instance.setSetting(key, '2000');
+
+        final tombstoneWrites = <(String, String, int)>[];
+        LocalDatabase.debugWriteTombstoneOverride = (u, docId, at) async {
+          tombstoneWrites.add((u, docId, at));
+          return true;
+        };
+        addTearDown(() => LocalDatabase.debugWriteTombstoneOverride = null);
+
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+          (
+            id: playlistId,
+            data: {
+              'title': 'Old Live Copy',
+              'subtitle': 'Imported from Spotify',
+              'is_deleted': false,
+              'updated_at': 1000,
+              'created_at': 1000,
+              'tracks': songsFor(1),
+            },
+          ),
+        ];
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+          localUserId,
+          pushLocal: false,
+        );
+        expect(outcome.isSynced, isTrue);
+        expect(tombstoneWrites, [(uid, playlistId, 2000)]);
+        expect(await LocalDatabase.instance.getSetting(key), isNull);
+
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          localUserId,
+        );
+        expect(loaded.map((p) => p['id']), isNot(contains(playlistId)));
+      },
+    );
+
+    test(
+      'deleting a playlist song resyncs remaining tracks to cloud',
+      () async {
+        const uid = 'song-resync-user';
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-song-resync',
+          userId: uid,
+          title: 'Resync Playlist',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(2),
+        );
+
+        final synced = <(String, List<String>)>[];
+        LocalDatabase.debugWritePlaylistOverride = (playlistId, songs) async {
+          synced.add((
+            playlistId,
+            songs.map((s) => s['id'] as String).toList(),
+          ));
+          return const CloudSyncOutcome.synced();
+        };
+        addTearDown(() => LocalDatabase.debugWritePlaylistOverride = null);
+
+        await LocalDatabase.instance.deleteImportedSongFromPlaylist(
+          playlistId: 'p-song-resync',
+          songId: 'song-1',
+          userId: uid,
+        );
+
+        expect(synced, hasLength(1));
+        expect(synced.single.$1, 'p-song-resync');
+        expect(synced.single.$2, ['song-0']);
+      },
+    );
+
+    test(
+      'localFirst skips Spotify recovery when cloud restore fails',
+      () async {
+        const uid = 'spotify-defer-user';
+        const spotifyUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-defer',
+          userId: uid,
+          title: 'Partial Spotify',
+          spotifyUrl: spotifyUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        var importCalls = 0;
+        MusicPlayerController.debugImportSpotifyLinkOverride = (url) async {
+          importCalls++;
+          return SpotifyImportResult(
+            type: SpotifyLinkType.playlist,
+            title: 'Partial Spotify',
+            subtitle: 'Spotify playlist',
+            tracks: [
+              const SpotifyImportedTrack(
+                spotifyId: 'sp1',
+                title: 'Track A',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+              const SpotifyImportedTrack(
+                spotifyId: 'sp2',
+                title: 'Track B',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+            ],
+          );
+        };
+        addTearDown(
+          () => MusicPlayerController.debugImportSpotifyLinkOverride = null,
+        );
+
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async =>
+            throw StateError('offline');
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(importCalls, 0);
+
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [];
+        await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+        for (var i = 0; i < 100 && importCalls == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(importCalls, 1);
+        for (var i = 0; i < 100; i++) {
+          final loaded = await LocalDatabase.instance
+              .getImportedPlaylistsForUser(uid);
+          final row = loaded.firstWhere((p) => p['id'] == 'p-spotify-defer');
+          if ((row['songs'] as List).length >= 3) break;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          uid,
+        );
+        final row = loaded.firstWhere((p) => p['id'] == 'p-spotify-defer');
+        expect((row['songs'] as List).length, 3);
+      },
+    );
+
+    test(
+      'deferred Spotify repair ignores replacement playlist under same ID',
+      () async {
+        const uid = 'spotify-guard-user';
+        const oldUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+        const newUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DX0XUs05TOQdW';
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-guard',
+          userId: uid,
+          title: 'Original Playlist',
+          spotifyUrl: oldUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        final fetchGate = Completer<SpotifyImportResult>();
+        var oldFetchStarted = false;
+        var newFetchCalls = 0;
+        MusicPlayerController.debugImportSpotifyLinkOverride = (url) async {
+          if (url == oldUrl) {
+            oldFetchStarted = true;
+            return fetchGate.future;
+          }
+          newFetchCalls++;
+          return SpotifyImportResult(
+            type: SpotifyLinkType.playlist,
+            title: 'Replacement Playlist',
+            subtitle: 'Spotify playlist',
+            tracks: const [],
+          );
+        };
+        addTearDown(
+          () => MusicPlayerController.debugImportSpotifyLinkOverride = null,
+        );
+
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [];
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+        for (var i = 0; i < 100 && !oldFetchStarted; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(oldFetchStarted, isTrue);
+
+        // Replace row under the exact same ID with a newer version and link.
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-guard',
+          userId: uid,
+          title: 'Replacement Playlist',
+          spotifyUrl: newUrl,
+          updatedAtMillis: 2000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        fetchGate.complete(
+          SpotifyImportResult(
+            type: SpotifyLinkType.playlist,
+            title: 'Original Playlist',
+            subtitle: 'Spotify playlist',
+            tracks: [
+              const SpotifyImportedTrack(
+                spotifyId: 'old1',
+                title: 'Old Track 1',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+              const SpotifyImportedTrack(
+                spotifyId: 'old2',
+                title: 'Old Track 2',
+                artist: 'Artist',
+                album: 'Album',
+                duration: Duration(minutes: 3),
+              ),
+            ],
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          uid,
+        );
+        final row = loaded.firstWhere((p) => p['id'] == 'p-spotify-guard');
+        expect(row['title'], 'Replacement Playlist');
+        expect(row['spotify_url'], newUrl);
+        expect((row['songs'] as List).map((s) => s['id']), ['song-0']);
+        expect(newFetchCalls, 0);
+      },
+    );
+
+    test('pending email update marker matches only the initiating account', () {
+      final marker = encodePendingEmailUpdate(
+        fromEmail: 'Old@Example.com',
+        toEmail: 'New@Example.com',
+        localUserId: '2',
+      );
+      expect(
+        matchesPendingEmailUpdate(
+          rawMarker: marker,
+          firebaseEmail: 'old@example.com',
+          localEmail: 'new@example.com',
+          localUserId: '2',
+        ),
+        isTrue,
+      );
+      expect(
+        matchesPendingEmailUpdate(
+          rawMarker: marker,
+          firebaseEmail: 'old@example.com',
+          localEmail: 'new@example.com',
+          localUserId: '3',
+        ),
+        isFalse,
+      );
+      expect(
+        matchesPendingEmailUpdate(
+          rawMarker: marker,
+          firebaseEmail: 'other@example.com',
+          localEmail: 'new@example.com',
+          localUserId: '2',
+        ),
+        isFalse,
+      );
+      expect(
+        matchesPendingEmailUpdate(
+          rawMarker: marker,
+          firebaseEmail: 'old@example.com',
+          localEmail: 'other@example.com',
+          localUserId: '2',
+        ),
+        isFalse,
+      );
+      expect(
+        matchesPendingEmailUpdate(
+          rawMarker: 'malformed',
+          firebaseEmail: 'old@example.com',
+          localEmail: 'new@example.com',
+          localUserId: '2',
+        ),
+        isFalse,
+      );
+    });
   });
 }
