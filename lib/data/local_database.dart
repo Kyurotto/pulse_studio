@@ -348,9 +348,6 @@ class LocalDatabase {
     final db = await database;
     await seedEmployeeIfNeeded();
     await _cleanImportedPlaylistsAndPreviews(db);
-    if (kIsWeb) {
-      await restoreWebDatabase(db);
-    }
     await _purgeRemovedNewReleaseData(db);
     await _migrateRadioPlaylistIds(db);
     _syncToWorkspace();
@@ -588,6 +585,11 @@ class LocalDatabase {
     await _migrateRadioPlaylistIds(await database);
   }
 
+  @visibleForTesting
+  Future<void> cleanImportedPlaylistsAndPreviewsForTesting() async {
+    await _cleanImportedPlaylistsAndPreviews(await database);
+  }
+
   Future<void> _cleanImportedPlaylistsAndPreviews(Database db) async {
     if (kIsWeb) return;
     try {
@@ -682,6 +684,20 @@ class LocalDatabase {
         }
       }
 
+      // 3–5. One-time link repairs for 2000's, Maroon 5 Radio, and Bruno Mars Mix.
+      // Guarded by an app_settings flag so deferred maintenance never reverts
+      // a track removal made by the user later in the same session or across restarts.
+      const linkRepairFlagKey = 'migration_playlist_link_repairs_v1';
+      final flagRows = await db.query(
+        'app_settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: [linkRepairFlagKey],
+        limit: 1,
+      );
+      final linkRepairsDone =
+          flagRows.isNotEmpty && flagRows.first['value'] == '1';
+      if (!linkRepairsDone) {
       // 3. Fix 2000's playlist (remove Ed Sheeran 'perfect' hijack, insert Simple Plan 'Perfect')
       const simplePlanId = 'spotify-4j3X4KX8rURekAVIFUhI23';
       await db.rawInsert(
@@ -789,6 +805,12 @@ class LocalDatabase {
           'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
           [pid, lockedId],
         );
+      }
+
+      await db.insert('app_settings', {
+        'key': linkRepairFlagKey,
+        'value': '1',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
       // 6. Ensure john1@example.com (user 6), novi@example.com (user 5), and john@example.com (user 3) have all imported playlists

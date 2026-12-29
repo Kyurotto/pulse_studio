@@ -2829,7 +2829,6 @@ class MusicPlayerController extends ChangeNotifier {
             if (await _isCompleteOfflineFile(
               songId,
               cachedFile,
-              songRow: s,
             )) {
               resolvedAudio = cachedFile.path;
               isPreview = false;
