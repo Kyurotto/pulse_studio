@@ -154,9 +154,11 @@ class AuthService {
   /// emits exactly one mirrored `LocalUser` when it finishes instead.
   bool _socialSignInInProgress = false;
   bool _emailSignInInProgress = false;
+  int _sessionEpoch = 0;
   Future<void> _mirrorWriteChain = Future<void>.value();
 
   void _emitAuth(Object? user) {
+    _sessionEpoch++;
     _currentUser = user;
     if (!_authController.isClosed) _authController.add(user);
   }
@@ -329,8 +331,24 @@ class AuthService {
 
   @visibleForTesting
   void setCurrentUserForTesting(Object? user) {
+    _sessionEpoch++;
     _currentUser = user;
   }
+
+  @visibleForTesting
+  Future<String?> Function(User user)? debugMirrorFirebaseUserOverride;
+
+  @visibleForTesting
+  Future<void> Function()? debugEnsureDesktopSessionOverride;
+
+  @visibleForTesting
+  Future<void> restoreAuthStateUserForTesting(
+    User user, {
+    String? Function()? currentFirebaseUid,
+  }) => _handleRestoredAuthUser(
+    user,
+    currentFirebaseUid: currentFirebaseUid ?? () => _auth?.currentUser?.uid,
+  );
 
   /// True when [userId] belongs to an established local-only password account
   /// (not linked to Firebase and not backed by a matching live Firebase session).
@@ -540,7 +558,23 @@ class AuthService {
         final auth = _auth;
         if (auth != null) {
           if (auth.currentUser != null) {
-            _currentUser = await _restoreFirebaseUser(auth.currentUser!);
+            final startupUser = auth.currentUser!;
+            final epoch = _sessionEpoch;
+            bool isStartupStale() =>
+                _socialSignInInProgress ||
+                _emailSignInInProgress ||
+                _currentUser != null ||
+                _sessionEpoch != epoch ||
+                auth.currentUser?.uid != startupUser.uid;
+            final restored = await _restoreFirebaseUser(startupUser);
+            if (!isStartupStale()) {
+              if (restored is LocalUser) {
+                await LocalDatabase.instance.saveActiveSession(restored.id);
+              }
+              if (!isStartupStale()) {
+                _currentUser = restored;
+              }
+            }
           }
           auth.authStateChanges().listen((user) async {
             // Never yank the UI out from under an in-flight sign-in.
@@ -551,25 +585,10 @@ class AuthService {
               _emitAuth(null);
               return;
             }
-            final restored = await _restoreFirebaseUser(user);
-            if (_socialSignInInProgress ||
-                _emailSignInInProgress ||
-                _currentUser is LocalUser ||
-                auth.currentUser?.uid != user.uid) {
-              return;
-            }
-            if (restored != null) {
-              await _checkBiometricLockAtStartup(
-                restored is LocalUser ? restored.id : user.uid,
-              );
-            }
-            if (_socialSignInInProgress ||
-                _emailSignInInProgress ||
-                _currentUser is LocalUser ||
-                auth.currentUser?.uid != user.uid) {
-              return;
-            }
-            _emitAuth(restored);
+            await _handleRestoredAuthUser(
+              user,
+              currentFirebaseUid: () => auth.currentUser?.uid,
+            );
           });
         }
         if (_currentUser != null) {
@@ -623,6 +642,7 @@ class AuthService {
       backupEmail: userData['backup_email'] as String?,
       phoneNumber: userData['phone_number'] as String?,
     );
+    _sessionEpoch++;
     await LocalDatabase.instance.saveActiveSession(localUser.id);
     await LocalDatabase.instance.setPersistSession(persistSession);
     await LocalDatabase.instance.claimAnonymousPlaylists(localUser.id);
@@ -1286,6 +1306,11 @@ class AuthService {
   /// Awaited by playlist sync so a cold start still sees the cloud copy
   /// instead of silently treating a signed-in desktop account as local-only.
   Future<void> ensureDesktopSession() async {
+    final override = debugEnsureDesktopSessionOverride;
+    if (override != null) {
+      await override();
+      return;
+    }
     if (defaultTargetPlatform != TargetPlatform.windows) return;
     if (_desktopSessionRestore == null) {
       // AuthService init runs async; give it a moment to publish its attempt
@@ -1557,6 +1582,7 @@ class AuthService {
     // Capture the account before clearing it so its stored Google refresh
     // token (desktop auto re-auth) is removed too.
     final signingOutEmail = userEmail;
+    _sessionEpoch++;
     var localSessionCleared = true;
     try {
       await LocalDatabase.instance.clearActiveSession();
@@ -1783,11 +1809,40 @@ class AuthService {
         : null;
   }
 
+  Future<void> _handleRestoredAuthUser(
+    User user, {
+    required String? Function() currentFirebaseUid,
+  }) async {
+    final epoch = _sessionEpoch;
+    bool isStale() =>
+        _socialSignInInProgress ||
+        _emailSignInInProgress ||
+        _currentUser is LocalUser ||
+        _sessionEpoch != epoch ||
+        currentFirebaseUid() != user.uid;
+
+    final restored = await _restoreFirebaseUser(user);
+    if (isStale()) return;
+    if (restored != null) {
+      await _checkBiometricLockAtStartup(
+        restored is LocalUser ? restored.id : user.uid,
+      );
+    }
+    if (isStale()) return;
+    if (restored is LocalUser) {
+      await LocalDatabase.instance.saveActiveSession(restored.id);
+    }
+    if (isStale()) return;
+    _emitAuth(restored);
+  }
+
   Future<Object?> _restoreFirebaseUser(User user) async {
     try {
-      final localUserId = await _saveFirebaseUserPreservingLocalId(user);
+      final mirrorOverride = debugMirrorFirebaseUserOverride;
+      final localUserId = mirrorOverride != null
+          ? await mirrorOverride(user)
+          : await _saveFirebaseUserPreservingLocalId(user);
       if (localUserId != null && localUserId.isNotEmpty) {
-        await LocalDatabase.instance.saveActiveSession(localUserId);
         final resolvedRole = await LocalDatabase.instance
             .refreshUserRoleFromEmployees(localUserId);
         final row = await LocalDatabase.instance.getUserById(localUserId);

@@ -2135,6 +2135,7 @@ class MusicPlayerController extends ChangeNotifier {
     String? spotifyUrl,
     String? imageUrl,
     String? userId,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
     final result = importSpotifyTracks(
       playlistName: playlistName,
@@ -2152,6 +2153,7 @@ class MusicPlayerController extends ChangeNotifier {
         playlist,
         spotifyUrl,
         userId: userId,
+        repairGuard: repairGuard,
       );
     }
     return SpotifyPlaylistImportResult(
@@ -2272,6 +2274,7 @@ class MusicPlayerController extends ChangeNotifier {
     MusicPlaylist playlist,
     String? spotifyUrl, {
     String? userId,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
     try {
       final playlistSongs = _allSongs
@@ -2295,6 +2298,7 @@ class MusicPlayerController extends ChangeNotifier {
         songs: playlistSongs,
         spotifyUrl: spotifyUrl,
         userId: currentUserId,
+        repairGuard: repairGuard,
       );
     } catch (e) {
       debugPrint('[MusicPlayerController] _persistPlaylistToDb skipped: $e');
@@ -2494,11 +2498,24 @@ class MusicPlayerController extends ChangeNotifier {
 
   final Set<String> _repopulatingPlaylistIds = <String>{};
   final Set<Future<void>> _activeSpotifyRepairs = <Future<void>>{};
+  final Map<String, Set<Future<void>>> _activeCloudRestores =
+      <String, Set<Future<void>>>{};
 
   @visibleForTesting
   Future<void> waitForPendingSpotifyRepairs() async {
     while (_activeSpotifyRepairs.isNotEmpty) {
       await Future.wait(List<Future<void>>.from(_activeSpotifyRepairs));
+    }
+  }
+
+  @visibleForTesting
+  Future<void> waitForPendingCloudRestores({String? userId}) async {
+    while (true) {
+      final pending = userId == null
+          ? _activeCloudRestores.values.expand((s) => s).toList()
+          : List<Future<void>>.from(_activeCloudRestores[userId] ?? const []);
+      if (pending.isEmpty) return;
+      await Future.wait(pending);
     }
   }
 
@@ -2557,6 +2574,11 @@ class MusicPlayerController extends ChangeNotifier {
         spotifyUrl: normalizedUrl,
         imageUrl: pl.imageUrl.isNotEmpty ? pl.imageUrl : imported.imageUrl,
         userId: expectedUserId,
+        repairGuard: (
+          userId: expectedOwner,
+          spotifyUrl: normalizedUrl,
+          updatedAt: expectedUpdatedAt,
+        ),
       );
       debugPrint(
         '[MusicPlayerController] Auto-repopulated "$title" '
@@ -3526,7 +3548,15 @@ class MusicPlayerController extends ChangeNotifier {
       _isLoadingPlaylists = false;
       notifyListeners();
       if (deferCloudDependentWrites) {
-        unawaited(_restoreCloudPlaylistsInBackground(uid));
+        final restore = _restoreCloudPlaylistsInBackground(uid);
+        (_activeCloudRestores[uid] ??= <Future<void>>{}).add(restore);
+        unawaited(
+          restore.whenComplete(() {
+            final set = _activeCloudRestores[uid];
+            set?.remove(restore);
+            if (set != null && set.isEmpty) _activeCloudRestores.remove(uid);
+          }),
+        );
       }
     }
   }

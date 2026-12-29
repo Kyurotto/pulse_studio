@@ -19,6 +19,13 @@ import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
 import '../auth/auth_service.dart';
 
+/// Expected row state required for a background Spotify repair write to commit.
+typedef ImportedPlaylistRepairGuard = ({
+  String userId,
+  String spotifyUrl,
+  int updatedAt,
+});
+
 /// Bytes of audio the app keeps on this device, split by ownership.
 ///
 /// [downloadBytes] holds the permanent offline downloads the user asked for;
@@ -2463,8 +2470,9 @@ class LocalDatabase {
     String? imageUrl,
     List<int>? gradientColors,
     required List<Map<String, dynamic>> songs,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
-    await _writeImportedPlaylist(
+    final wrote = await _writeImportedPlaylist(
       id: id,
       userId: userId,
       title: title,
@@ -2473,7 +2481,9 @@ class LocalDatabase {
       imageUrl: imageUrl,
       gradientColors: gradientColors,
       songs: songs,
+      repairGuard: repairGuard,
     );
+    if (!wrote) return const CloudSyncOutcome.localOnly();
     final outcome = await _writeImportedPlaylistToFirestore(
       playlistId: id,
       title: title,
@@ -2541,7 +2551,7 @@ class LocalDatabase {
   ///
   /// [createdAtOverride]/[updatedAtOverride] are used by cloud restore so a
   /// pull keeps the original cloud timestamps instead of "now".
-  Future<void> _writeImportedPlaylist({
+  Future<bool> _writeImportedPlaylist({
     required String id,
     required String userId,
     required String title,
@@ -2552,11 +2562,87 @@ class LocalDatabase {
     required List<Map<String, dynamic>> songs,
     int? createdAtOverride,
     int? updatedAtOverride,
+    ImportedPlaylistRepairGuard? repairGuard,
   }) async {
     final db = await database;
     final storedId = storedPlaylistId(id, userId);
     final now = updatedAtOverride ?? DateTime.now().millisecondsSinceEpoch;
     final createdAt = createdAtOverride ?? now;
+
+    if (repairGuard != null) {
+      // Repair path: compare version, check deletion markers, and write
+      // atomically in one transaction so a newer replace/delete always wins.
+      return db.transaction<bool>((txn) async {
+        final rows = await txn.query(
+          'imported_playlists',
+          columns: [
+            'id',
+            'user_id',
+            'spotify_url',
+            'image_url',
+            'updated_at',
+            'is_deleted',
+          ],
+          where: 'id = ?',
+          whereArgs: [storedId],
+          limit: 1,
+        );
+        if (rows.isEmpty) return false;
+        final row = rows.first;
+        final existingOwner = (row['user_id'] as String? ?? '').trim();
+        final existingSpotifyUrl = (row['spotify_url'] as String? ?? '').trim();
+        final existingImageUrl = row['image_url'] as String?;
+        final existingUpdatedAt = row['updated_at'] as int? ?? 0;
+        final existingIsDeleted = (row['is_deleted'] as int? ?? 0) == 1;
+        if (existingIsDeleted ||
+            existingOwner != repairGuard.userId.trim() ||
+            existingSpotifyUrl != repairGuard.spotifyUrl.trim() ||
+            existingUpdatedAt != repairGuard.updatedAt) {
+          return false;
+        }
+
+        final logicalId = logicalPlaylistId(id);
+        final cleanLogicalId = logicalId.replaceAll(RegExp(r'-[356]$'), '');
+        final deletionKeys = <String>{
+          'deleted_playlist_$storedId',
+          'deleted_playlist_$logicalId',
+          if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
+        };
+        final placeholders = List.filled(deletionKeys.length, '?').join(',');
+        final deletedRows = await txn.query(
+          'app_settings',
+          columns: ['key'],
+          where: "key IN ($placeholders) AND value = 'true'",
+          whereArgs: deletionKeys.toList(),
+          limit: 1,
+        );
+        if (deletedRows.isNotEmpty) return false;
+
+        final effectiveSpotifyUrl =
+            (spotifyUrl != null && spotifyUrl.isNotEmpty)
+            ? spotifyUrl
+            : existingSpotifyUrl;
+        final effectiveImageUrl =
+            (imageUrl != null && imageUrl.trim().isNotEmpty)
+            ? imageUrl.trim()
+            : (existingImageUrl ?? '');
+
+        await _writeImportedPlaylistRows(
+          txn,
+          storedId: storedId,
+          userId: userId,
+          title: title,
+          subtitle: subtitle,
+          spotifyUrl: effectiveSpotifyUrl,
+          imageUrl: effectiveImageUrl,
+          gradientColors: gradientColors,
+          songs: songs,
+          createdAt: createdAt,
+          now: now,
+        );
+        return true;
+      });
+    }
 
     // Verify existing playlist ownership before modifying
     final existingPlaylists = await db.query(
@@ -2589,77 +2675,103 @@ class LocalDatabase {
     await unmarkPlaylistDeleted(id, title: title, userId: userId);
 
     await db.transaction((txn) async {
-      await txn.insert('imported_playlists', {
-        'id': storedId,
-        'user_id': userId,
-        'title': title,
-        'subtitle': subtitle ?? 'Imported from Spotify',
-        'spotify_url': effectiveSpotifyUrl,
-        'image_url': effectiveImageUrl,
-        'gradient_colors': gradientColors != null
-            ? jsonEncode(gradientColors)
-            : null,
-        'is_deleted': 0,
-        'created_at': createdAt,
+      await _writeImportedPlaylistRows(
+        txn,
+        storedId: storedId,
+        userId: userId,
+        title: title,
+        subtitle: subtitle,
+        spotifyUrl: effectiveSpotifyUrl,
+        imageUrl: effectiveImageUrl,
+        gradientColors: gradientColors,
+        songs: songs,
+        createdAt: createdAt,
+        now: now,
+      );
+    });
+    return true;
+  }
+
+  Future<void> _writeImportedPlaylistRows(
+    DatabaseExecutor txn, {
+    required String storedId,
+    required String userId,
+    required String title,
+    String? subtitle,
+    String? spotifyUrl,
+    required String imageUrl,
+    List<int>? gradientColors,
+    required List<Map<String, dynamic>> songs,
+    required int createdAt,
+    required int now,
+  }) async {
+    await txn.insert('imported_playlists', {
+      'id': storedId,
+      'user_id': userId,
+      'title': title,
+      'subtitle': subtitle ?? 'Imported from Spotify',
+      'spotify_url': spotifyUrl,
+      'image_url': imageUrl,
+      'gradient_colors': gradientColors != null
+          ? jsonEncode(gradientColors)
+          : null,
+      'is_deleted': 0,
+      'created_at': createdAt,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    // Replace old links so songs removed from the playlist (or dropped by a
+    // newer cloud copy) do not linger.
+    await txn.delete(
+      'imported_playlist_songs',
+      where: 'playlist_id = ?',
+      whereArgs: [storedId],
+    );
+
+    for (var i = 0; i < songs.length; i++) {
+      final song = songs[i];
+      final songId = song['id'] as String;
+      final lyrics = song['lyrics'];
+      final String lyricsJson;
+      if (lyrics is List) {
+        lyricsJson = jsonEncode(lyrics);
+      } else if (lyrics is String) {
+        lyricsJson = lyrics;
+      } else {
+        lyricsJson = jsonEncode(<String>[]);
+      }
+
+      await txn.insert('imported_songs', {
+        'id': songId,
+        'title': song['title'] as String? ?? 'Unknown Title',
+        'artist': song['artist'] as String? ?? 'Unknown Artist',
+        'album': song['album'] as String? ?? '',
+        'duration_ms': song['duration_ms'] as int? ?? 180000,
+        'image_url': song['image_url'] as String? ?? '',
+        'audio_url': song['audio_url'] as String? ?? '',
+        'lyrics': lyricsJson,
+        'genre': song['genre'] as String? ?? 'Spotify',
+        'is_preview': (song['is_preview'] == true || song['is_preview'] == 1)
+            ? 1
+            : 0,
+        'is_youtube_audio':
+            (song['is_youtube_audio'] == true ||
+                song['is_youtube_audio'] == 1)
+            ? 1
+            : 0,
+        if (song['youtube_video_id'] != null)
+          'youtube_video_id': song['youtube_video_id'] as String,
+        'is_explicit':
+            (song['is_explicit'] == true || song['is_explicit'] == 1) ? 1 : 0,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-      // Replace old links so songs removed from the playlist (or dropped by a
-      // newer cloud copy) do not linger.
-      await txn.delete(
-        'imported_playlist_songs',
-        where: 'playlist_id = ?',
-        whereArgs: [storedId],
-      );
-
-      for (var i = 0; i < songs.length; i++) {
-        final song = songs[i];
-        final songId = song['id'] as String;
-        final lyrics = song['lyrics'];
-        final String lyricsJson;
-        if (lyrics is List) {
-          lyricsJson = jsonEncode(lyrics);
-        } else if (lyrics is String) {
-          lyricsJson = lyrics;
-        } else {
-          lyricsJson = jsonEncode(<String>[]);
-        }
-
-        await txn.insert('imported_songs', {
-          'id': songId,
-          'title': song['title'] as String? ?? 'Unknown Title',
-          'artist': song['artist'] as String? ?? 'Unknown Artist',
-          'album': song['album'] as String? ?? '',
-          'duration_ms': song['duration_ms'] as int? ?? 180000,
-          'image_url': song['image_url'] as String? ?? '',
-          'audio_url': song['audio_url'] as String? ?? '',
-          'lyrics': lyricsJson,
-          'genre': song['genre'] as String? ?? 'Spotify',
-          'is_preview': (song['is_preview'] == true || song['is_preview'] == 1)
-              ? 1
-              : 0,
-          'is_youtube_audio':
-              (song['is_youtube_audio'] == true ||
-                  song['is_youtube_audio'] == 1)
-              ? 1
-              : 0,
-          if (song['youtube_video_id'] != null)
-            'youtube_video_id': song['youtube_video_id'] as String,
-          'is_explicit':
-              (song['is_explicit'] == true || song['is_explicit'] == 1) ? 1 : 0,
-          'updated_at': now,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-
-        await txn.insert('imported_playlist_songs', {
-          'playlist_id': storedId,
-          'song_id': songId,
-          'position': i,
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-    });
-
-    // End of the shared local write. Firestore sync (online only) is done
-    // by saveImportedPlaylist; the offline variant stops here.
+      await txn.insert('imported_playlist_songs', {
+        'playlist_id': storedId,
+        'song_id': songId,
+        'position': i,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   /// Inserts a song row if [id] does not exist yet, without overwriting any

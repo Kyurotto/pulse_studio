@@ -1394,6 +1394,266 @@ void main() {
       },
     );
 
+    test(
+      'deferred Spotify repair skips stale persistence after guard passes',
+      () async {
+        const uid = 'spotify-guard-post-check-user';
+        const oldUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
+        const newUrl =
+            'https://open.spotify.com/playlist/37i9dQZF1DX0XUs05TOQdW';
+        await LocalDatabase.instance.saveSetting(
+          'songs_table_cleared_v1',
+          'done',
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-replace-late',
+          userId: uid,
+          title: 'Original Replace',
+          spotifyUrl: oldUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        final persistStarted = Completer<void>();
+        final persistGate = Completer<void>();
+        var pausedOnce = false;
+        AuthService.instance.debugEnsureDesktopSessionOverride = () async {
+          if (!pausedOnce) {
+            pausedOnce = true;
+            if (!persistStarted.isCompleted) persistStarted.complete();
+            await persistGate.future;
+          }
+        };
+        addTearDown(
+          () => AuthService.instance.debugEnsureDesktopSessionOverride = null,
+        );
+
+        MusicPlayerController.debugImportSpotifyLinkOverride = (url) async =>
+            SpotifyImportResult(
+              type: SpotifyLinkType.playlist,
+              title: 'Stale Repair',
+              subtitle: 'Spotify playlist',
+              tracks: const [
+                SpotifyImportedTrack(
+                  spotifyId: 'old1',
+                  title: 'Old Track 1',
+                  artist: 'Artist',
+                  album: 'Album',
+                  duration: Duration(minutes: 3),
+                ),
+                SpotifyImportedTrack(
+                  spotifyId: 'old2',
+                  title: 'Old Track 2',
+                  artist: 'Artist',
+                  album: 'Album',
+                  duration: Duration(minutes: 3),
+                ),
+              ],
+            );
+        addTearDown(
+          () => MusicPlayerController.debugImportSpotifyLinkOverride = null,
+        );
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [];
+        addTearDown(
+          () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
+        );
+
+        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        addTearDown(controller.dispose);
+        for (
+          var i = 0;
+          i < 200 &&
+              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+
+        // Case 1: replacement commits after guard check, before persistence.
+        await controller.loadSavedPlaylists(userId: uid, localFirst: true);
+        await persistStarted.future.timeout(const Duration(seconds: 5));
+
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-replace-late',
+          userId: uid,
+          title: 'Replacement Late',
+          spotifyUrl: newUrl,
+          updatedAtMillis: 2000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+        persistGate.complete();
+        await controller.waitForPendingCloudRestores(
+          userId: uid,
+        ).timeout(const Duration(seconds: 5));
+        await controller.waitForPendingSpotifyRepairs();
+
+        final afterReplace = await LocalDatabase.instance
+            .getImportedPlaylistsForUser(uid);
+        final replaced = afterReplace.firstWhere(
+          (p) => p['id'] == 'p-spotify-replace-late',
+        );
+        expect(replaced['title'], 'Replacement Late');
+        expect(replaced['spotify_url'], newUrl);
+        expect((replaced['songs'] as List).map((s) => s['id']), ['song-0']);
+
+        // Case 2: deletion commits after guard check, before persistence.
+        await LocalDatabase.instance.saveUser(
+          id: 'del-late-user',
+          email: 'del-late@example.com',
+          displayName: 'Del Late',
+          authProvider: 'password',
+          passwordHash: LocalDatabase.hashPassword('pw'),
+        );
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-spotify-del-race',
+          userId: 'del-late-user',
+          title: 'Delete Race',
+          spotifyUrl: oldUrl,
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+        final deletePersistStarted = Completer<void>();
+        final deletePersistGate = Completer<void>();
+        var pausedDelete = false;
+        AuthService.instance.debugEnsureDesktopSessionOverride = () async {
+          if (!pausedDelete) {
+            pausedDelete = true;
+            if (!deletePersistStarted.isCompleted) {
+              deletePersistStarted.complete();
+            }
+            await deletePersistGate.future;
+          }
+        };
+
+        await controller.loadSavedPlaylists(
+          userId: 'del-late-user',
+          localFirst: true,
+        );
+        await deletePersistStarted.future.timeout(const Duration(seconds: 5));
+
+        await LocalDatabase.instance.deleteImportedPlaylist(
+          'p-spotify-del-race',
+          userId: 'del-late-user',
+        );
+        deletePersistGate.complete();
+        await controller.waitForPendingCloudRestores(
+          userId: 'del-late-user',
+        ).timeout(const Duration(seconds: 5));
+        await controller.waitForPendingSpotifyRepairs();
+
+        final afterDelete = await LocalDatabase.instance
+            .getImportedPlaylistsForUser('del-late-user');
+        expect(
+          afterDelete.where((p) => p['id'] == 'p-spotify-del-race'),
+          isEmpty,
+        );
+        final deletedGuard = await LocalDatabase.instance
+            .getImportedPlaylistRepairGuard(
+              'p-spotify-del-race',
+              userId: 'del-late-user',
+            );
+        expect(deletedGuard, isNull);
+        expect(
+          await LocalDatabase.instance.getSetting(
+            'deleted_playlist_${LocalDatabase.storedPlaylistId('p-spotify-del-race', 'del-late-user')}',
+          ),
+          'true',
+        );
+      },
+    );
+
+    test(
+      'pending Firebase restore does not persist session over newer sign-in or sign-out',
+      () async {
+        await LocalDatabase.instance.saveUser(
+          id: '2',
+          email: 'a@example.com',
+          displayName: 'Account A',
+          authProvider: 'password',
+          firebaseUid: 'fb-a',
+        );
+        await LocalDatabase.instance.saveUser(
+          id: '3',
+          email: 'b@example.com',
+          displayName: 'Account B',
+          authProvider: 'password',
+        );
+        addTearDown(() {
+          AuthService.instance.debugMirrorFirebaseUserOverride = null;
+          AuthService.instance.setCurrentUserForTesting(null);
+        });
+
+        // Pause A's mirror, sign in B, then release A.
+        final mirrorStarted = Completer<void>();
+        final mirrorGate = Completer<String?>();
+        AuthService.instance.debugMirrorFirebaseUserOverride = (_) {
+          if (!mirrorStarted.isCompleted) mirrorStarted.complete();
+          return mirrorGate.future;
+        };
+        AuthService.instance.setCurrentUserForTesting(null);
+
+        final restoreA = AuthService.instance.restoreAuthStateUserForTesting(
+          _FakeFirebaseUser(
+            uid: 'fb-a',
+            email: 'a@example.com',
+            emailVerified: true,
+          ),
+          currentFirebaseUid: () => 'fb-a',
+        );
+        await mirrorStarted.future.timeout(const Duration(seconds: 5));
+
+        await LocalDatabase.instance.saveActiveSession('3');
+        AuthService.instance.setCurrentUserForTesting(
+          const LocalUser(
+            id: '3',
+            email: 'b@example.com',
+            displayName: 'Account B',
+            role: 'user',
+          ),
+        );
+
+        mirrorGate.complete('2');
+        await restoreA;
+
+        expect(AuthService.instance.currentUserId, '3');
+        expect(await LocalDatabase.instance.getActiveSessionUserId(), '3');
+
+        // Pause A's mirror, sign out, then release A.
+        final signOutMirrorStarted = Completer<void>();
+        final signOutMirrorGate = Completer<String?>();
+        AuthService.instance.debugMirrorFirebaseUserOverride = (_) {
+          if (!signOutMirrorStarted.isCompleted) {
+            signOutMirrorStarted.complete();
+          }
+          return signOutMirrorGate.future;
+        };
+        AuthService.instance.setCurrentUserForTesting(null);
+        await LocalDatabase.instance.saveActiveSession('3');
+
+        final restoreAfterSignOut = AuthService.instance
+            .restoreAuthStateUserForTesting(
+              _FakeFirebaseUser(
+                uid: 'fb-a',
+                email: 'a@example.com',
+                emailVerified: true,
+              ),
+              currentFirebaseUid: () => 'fb-a',
+            );
+        await signOutMirrorStarted.future.timeout(const Duration(seconds: 5));
+
+        await AuthService.instance.signOut();
+        signOutMirrorGate.complete('2');
+        await restoreAfterSignOut;
+
+        expect(AuthService.instance.currentUserId, isEmpty);
+        expect(await LocalDatabase.instance.getActiveSessionUserId(), isNull);
+      },
+    );
+
     test('pending email update marker matches only the initiating account', () {
       final marker = encodePendingEmailUpdate(
         fromEmail: 'Old@Example.com',
@@ -1693,6 +1953,9 @@ void main() {
         await controller.waitForPendingSpotifyRepairs();
         expect(importCalls, 0);
         await controller.loadSavedPlaylists(userId: '3', localFirst: true);
+        await controller
+            .waitForPendingCloudRestores(userId: '3')
+            .timeout(const Duration(seconds: 5));
         await controller.waitForPendingSpotifyRepairs();
         expect(importCalls, 0);
 
