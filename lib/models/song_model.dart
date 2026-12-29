@@ -243,6 +243,22 @@ class Song {
     return rawLyrics.where((line) => !isInstrumentalOrCueLine(line)).toList();
   }
 
+  /// Phrases only ever produced by the old fake offline/placeholder lyric
+  /// generator. Real lyrics never contain them, so any hit marks the whole
+  /// list as fabricated instead of synced.
+  static const List<String> _placeholderLyricMarkers = [
+    'Playing in Offline Mode',
+    'High-fidelity audio playback active',
+    'Lyrics tracker moving in real-time',
+    'Seamless offline listening experience',
+    'Seamless listening experience',
+    'Enjoying music without internet connection',
+    'Pulse Studio',
+  ];
+
+  static bool hasPlaceholderLyrics(List<String> lyrics) =>
+      lyrics.any((l) => _placeholderLyricMarkers.any(l.contains));
+
   /// True when at least one line carries an LRC timestamp, i.e. the lyrics can
   /// actually be synced. Plain (untimed) lyrics cannot be aligned reliably, so
   /// the UI shows them without a fake moving highlight.

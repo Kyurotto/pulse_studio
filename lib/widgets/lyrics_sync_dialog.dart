@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/music_player_controller.dart';
 import '../models/song_model.dart';
 
-/// Per-song lyrics calibration.
+/// Lyrics calibration.
 ///
 /// LRC timestamps are authored against the studio master; the audio actually
 /// reaching the speakers is delayed by the output buffer, which differs per
-/// device (Windows, Android, browser). This dialog lets the listener nudge the
-/// highlight in 50 ms steps and persists the value per track.
+/// device (Windows, Android, browser). The device-wide control fixes output
+/// latency for every track at once; the per-song control handles an edition
+/// whose LRC timestamps are off. Both persist across launches.
 class LyricsSyncDialog extends StatefulWidget {
   final Song song;
   final MusicPlayerController controller;
@@ -44,16 +45,21 @@ class _LyricsSyncDialogState extends State<LyricsSyncDialog> {
   static const double _stepMs = 50;
 
   late double _offsetMs;
+  late double _globalOffsetMs;
 
   @override
   void initState() {
     super.initState();
-    _offsetMs =
-        widget.controller.lyricsOffsetMsFor(widget.song).toDouble();
+    _offsetMs = widget.controller.lyricsOffsetMsFor(widget.song).toDouble();
+    _globalOffsetMs = widget.controller.lyricsGlobalOffsetMs.toDouble();
   }
 
-  void _apply(double valueMs) {
-    final clamped = valueMs.clamp(-_maxMs, _maxMs).toDouble();
+  double _clamp(double valueMs) => valueMs.clamp(-_maxMs, _maxMs).toDouble();
+
+  double _snapped(double totalMs) => (totalMs / _stepMs).round() * _stepMs;
+
+  void _applySong(double valueMs) {
+    final clamped = _clamp(valueMs);
     setState(() => _offsetMs = clamped);
     unawaited(
       widget.controller.setLyricsOffset(
@@ -63,16 +69,14 @@ class _LyricsSyncDialogState extends State<LyricsSyncDialog> {
     );
   }
 
-  void _nudge(double deltaMs) {
-    final next = ((_offsetMs + deltaMs) / _stepMs).round() * _stepMs;
-    _apply(next);
-  }
-
-  String get _label {
-    if (_offsetMs == 0) return 'Automatic';
-    final sign = _offsetMs > 0 ? '+' : '−';
-    final seconds = (_offsetMs.abs() / 1000).toStringAsFixed(2);
-    return '$sign${seconds}s';
+  void _applyGlobal(double valueMs) {
+    final clamped = _clamp(valueMs);
+    setState(() => _globalOffsetMs = clamped);
+    unawaited(
+      widget.controller.setGlobalLyricsOffset(
+        Duration(milliseconds: clamped.round()),
+      ),
+    );
   }
 
   @override
@@ -98,122 +102,202 @@ class _LyricsSyncDialogState extends State<LyricsSyncDialog> {
             ),
           ],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.tune_rounded, size: 18, color: Colors.white),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Lyrics sync',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -0.2,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.tune_rounded, size: 18, color: Colors.white),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Lyrics sync',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        letterSpacing: -0.2,
+                      ),
                     ),
-                  ),
-                ),
-                Text(
-                  _label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _offsetMs == 0
-                        ? muted
-                        : const Color(0xFF6EE7B7),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.song.title} · ${widget.song.artist}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: muted),
-            ),
-            const SizedBox(height: 18),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white24,
-                thumbColor: Colors.white,
-                overlayShape: const RoundSliderOverlayShape(
-                  overlayRadius: 14,
-                ),
-              ),
-              child: Slider(
-                value: _offsetMs,
-                min: -_maxMs,
-                max: _maxMs,
-                divisions: (_maxMs * 2 / _stepMs).round(),
-                onChanged: _apply,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text(
-                    'Lyrics later',
-                    style: TextStyle(fontSize: 11, color: muted),
-                  ),
-                  Text(
-                    'Lyrics earlier',
-                    style: TextStyle(fontSize: 11, color: muted),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _NudgeButton(
-                  label: '−0.5s',
-                  onTap: () => _nudge(-500),
-                ),
-                const SizedBox(width: 8),
-                _NudgeButton(label: '−50ms', onTap: () => _nudge(-_stepMs)),
-                const Spacer(),
-                _NudgeButton(
-                  label: 'Reset',
-                  onTap: () => _apply(0),
-                  emphasized: _offsetMs != 0,
-                ),
-                const Spacer(),
-                _NudgeButton(label: '+50ms', onTap: () => _nudge(_stepMs)),
-                const SizedBox(width: 8),
-                _NudgeButton(label: '+0.5s', onTap: () => _nudge(500)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: 4),
+              const Text(
+                'Line the highlight up with the vocal. If lyrics feel behind '
+                'the singer, move the highlight earlier.',
+                style: TextStyle(fontSize: 12, color: muted),
+              ),
+              const SizedBox(height: 18),
+              _OffsetSection(
+                title: 'All songs on this device',
+                subtitle:
+                    'Fixes speaker or Bluetooth audio delay for every track.',
+                offsetMs: _globalOffsetMs,
+                maxMs: _maxMs,
+                onChanged: _applyGlobal,
+                onNudge: (delta) => _applyGlobal(_snapped(
+                  _globalOffsetMs + delta,
+                )),
+                onReset: () => _applyGlobal(0),
+              ),
+              const SizedBox(height: 20),
+              Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+              const SizedBox(height: 16),
+              _OffsetSection(
+                title: 'This song',
+                subtitle: '${widget.song.title} · ${widget.song.artist}',
+                offsetMs: _offsetMs,
+                maxMs: _maxMs,
+                onChanged: _applySong,
+                onNudge: (delta) => _applySong(_snapped(_offsetMs + delta)),
+                onReset: () => _applySong(0),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text(
-                  'Done',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OffsetSection extends StatelessWidget {
+  const _OffsetSection({
+    required this.title,
+    required this.subtitle,
+    required this.offsetMs,
+    required this.maxMs,
+    required this.onChanged,
+    required this.onNudge,
+    required this.onReset,
+  });
+
+  static const double _stepMs = 50;
+
+  final String title;
+  final String subtitle;
+  final double offsetMs;
+  final double maxMs;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onNudge;
+  final VoidCallback onReset;
+
+  String get _label {
+    if (offsetMs == 0) return 'Automatic';
+    final sign = offsetMs > 0 ? '+' : '−';
+    final seconds = (offsetMs.abs() / 1000).toStringAsFixed(2);
+    return '$sign${seconds}s';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const muted = Color(0xFF9CA3AF);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
                 ),
+              ),
+            ),
+            Text(
+              _label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: offsetMs == 0 ? muted : const Color(0xFF6EE7B7),
               ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12, color: muted),
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 3,
+            activeTrackColor: Colors.white,
+            inactiveTrackColor: Colors.white24,
+            thumbColor: Colors.white,
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+          ),
+          child: Slider(
+            value: offsetMs,
+            min: -maxMs,
+            max: maxMs,
+            divisions: (maxMs * 2 / _stepMs).round(),
+            onChanged: onChanged,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            runSpacing: 2,
+            children: const [
+              Text(
+                'Highlight later',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+              Text(
+                'Highlight earlier',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _NudgeButton(label: '−0.5s', onTap: () => onNudge(-500)),
+            _NudgeButton(label: '−50ms', onTap: () => onNudge(-_stepMs)),
+            _NudgeButton(
+              label: 'Reset',
+              onTap: onReset,
+              emphasized: offsetMs != 0,
+            ),
+            _NudgeButton(label: '+50ms', onTap: () => onNudge(_stepMs)),
+            _NudgeButton(label: '+0.5s', onTap: () => onNudge(500)),
+          ],
+        ),
+      ],
     );
   }
 }

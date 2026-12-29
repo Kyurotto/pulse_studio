@@ -254,6 +254,89 @@ void main() {
       expect(enrichment.lyrics, ['search hit line']);
       service.dispose();
     });
+
+    test('rejects LRCLIB search results by a different artist', () async {
+      final service = serviceFor((request) async {
+        if (request.url.host == 'api.lyrics.ovh') {
+          return http.Response('not found', 404);
+        }
+        if (request.url.host == 'lrclib.net' &&
+            request.url.path == '/api/get') {
+          return http.Response('not found', 404);
+        }
+        if (request.url.host == 'lrclib.net' &&
+            request.url.path == '/api/search') {
+          return jsonOk([
+            {
+              'trackName': 'Uptown Funk',
+              'artistName': 'Wrong Artist',
+              'plainLyrics': 'wrong lyrics line',
+              'syncedLyrics': null,
+              'instrumental': false,
+            },
+          ]);
+        }
+        if (request.url.host == 'itunes.apple.com') {
+          return jsonOk({'results': []});
+        }
+        if (request.url.host == 'api.deezer.com') {
+          return jsonOk({'data': []});
+        }
+        return http.Response('not found', 404);
+      });
+
+      final enrichment = await service.enrichTrack(
+        title: 'Uptown Funk',
+        artist: 'Mark Ronson',
+      );
+      expect(enrichment.lyrics, isEmpty);
+      service.dispose();
+    });
+
+    test('prefers a synced LRCLIB result over a plain one', () async {
+      final service = serviceFor((request) async {
+        if (request.url.host == 'api.lyrics.ovh') {
+          return http.Response('not found', 404);
+        }
+        if (request.url.host == 'lrclib.net' &&
+            request.url.path == '/api/get') {
+          return http.Response('not found', 404);
+        }
+        if (request.url.host == 'lrclib.net' &&
+            request.url.path == '/api/search') {
+          return jsonOk([
+            {
+              'trackName': 'Uptown Funk',
+              'artistName': 'Mark Ronson',
+              'plainLyrics': 'plain line',
+              'syncedLyrics': null,
+              'instrumental': false,
+            },
+            {
+              'trackName': 'Uptown Funk',
+              'artistName': 'Mark Ronson',
+              'plainLyrics': null,
+              'syncedLyrics': '[00:01.00] synced line',
+              'instrumental': false,
+            },
+          ]);
+        }
+        if (request.url.host == 'itunes.apple.com') {
+          return jsonOk({'results': []});
+        }
+        if (request.url.host == 'api.deezer.com') {
+          return jsonOk({'data': []});
+        }
+        return http.Response('not found', 404);
+      });
+
+      final enrichment = await service.enrichTrack(
+        title: 'Uptown Funk',
+        artist: 'Mark Ronson',
+      );
+      expect(enrichment.lyrics, ['[00:01.00] synced line']);
+      service.dispose();
+    });
   });
 
   group('TrackEnrichmentService full-length audio', () {

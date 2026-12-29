@@ -232,14 +232,48 @@ void main() {
           isEmpty,
         );
 
-        // Imported tracks never get invented placeholder lyrics.
-        final offlineLyrics = controller.ensureOfflineLyricsForTesting(
+        // Bundled tracks still get their genuine local lyrics.
+        final bundledLyrics = controller.ensureOfflineLyricsForTesting(
           importedSong,
         );
-        expect(
-          offlineLyrics.any((l) => l.contains('Playing in Offline Mode')),
-          isFalse,
+        expect(bundledLyrics, isNotEmpty);
+        expect(Song.hasPlaceholderLyrics(bundledLyrics), isFalse);
+
+        // Unbundled imported and radio tracks never get invented placeholder lyrics.
+        final unbundledSong = Song(
+          id: 'spotify-test-unbundled',
+          title: 'Grenade',
+          artist: 'Bruno Mars',
+          album: 'Doo-Wops',
+          duration: const Duration(minutes: 3),
+          genre: 'Pop',
+          imageUrl: '',
+          gradientColors: const [],
+          plays: '',
+          lyrics: const [],
         );
+        expect(
+          controller.ensureOfflineLyricsForTesting(unbundledSong),
+          isEmpty,
+        );
+        final radioSong = Song(
+          id: 'radio-test-placeholder',
+          title: 'Some Radio Track',
+          artist: 'Some Artist',
+          album: '',
+          duration: const Duration(minutes: 3),
+          genre: 'Pop',
+          imageUrl: '',
+          gradientColors: const [],
+          plays: '',
+          lyrics: const [
+            '[00:16.00] ♫ Playing in Offline Mode ♫',
+            '[00:26.00] ♫ High-fidelity audio playback active ♫',
+          ],
+        );
+        expect(Song.hasPlaceholderLyrics(radioSong.lyrics), isTrue);
+        expect(controller.ensureOfflineLyricsForTesting(radioSong), isEmpty);
+        expect(radioSong.lyrics, isEmpty);
       },
     );
 

@@ -3177,15 +3177,6 @@ class TrackEnrichmentService {
         // try next variant / source
       }
     }
-    final cleanTitle = _cleanQuery(title).trim();
-    if (cleanTitle.isNotEmpty) {
-      try {
-        final byTitle = await _fetchLrclibSearchByQuery(cleanTitle);
-        if (byTitle.isNotEmpty) return byTitle;
-      } catch (_) {
-        // no match
-      }
-    }
     return const [];
   }
 
@@ -3327,23 +3318,15 @@ class TrackEnrichmentService {
     return const [];
   }
 
-  Future<List<String>> _fetchLrclibSearchByQuery(String query) async {
-    final q = query.trim();
-    if (q.isEmpty) return const [];
-    final lines = await _fetchLrclibSearchParams(
-      {'q': q},
-      title: q,
-      artist: '',
-    );
-    if (lines.isNotEmpty) return lines;
-    return _fetchLrclibSearchParams({'track_name': q}, title: q, artist: '');
-  }
-
   Future<List<String>> _fetchLrclibSearchParams(
     Map<String, String> params, {
     required String title,
     required String artist,
   }) async {
+    final coolDown = _archiveCoolDownUntil;
+    if (coolDown != null && DateTime.now().isBefore(coolDown)) {
+      return const [];
+    }
     final uri = Uri.https('lrclib.net', '/api/search', params);
     final http.Response response;
     try {
@@ -3370,8 +3353,15 @@ class TrackEnrichmentService {
       return const [];
     }
     if (decoded is! List || decoded.isEmpty) return const [];
-    for (final item in decoded) {
-      if (item is! Map<String, dynamic>) continue;
+    final matches = decoded
+        .whereType<Map<String, dynamic>>()
+        .where(
+          (item) => _lyricsResultMatches(item, title: title, artist: artist),
+        )
+        .toList();
+    if (matches.isEmpty) return const [];
+    // Prefer synced results over plain regardless of provider ordering.
+    for (final item in matches) {
       if (item['instrumental'] == true) continue;
       final synced = item['syncedLyrics'];
       if (synced is String && synced.trim().isNotEmpty) {
@@ -3379,12 +3369,46 @@ class TrackEnrichmentService {
         if (lines.isNotEmpty) return lines;
       }
     }
-    for (final item in decoded) {
-      if (item is! Map<String, dynamic>) continue;
+    for (final item in matches) {
       final lines = _lyricsFromLrclibDoc(item, title: title, artist: artist);
       if (lines.isNotEmpty) return lines;
     }
     return const [];
+  }
+
+  /// Rejects LRCLIB results that belong to another song or artist. Missing
+  /// metadata is tolerated so lightweight `/api/get` responses still work.
+  static bool _lyricsResultMatches(
+    Map<String, dynamic> item, {
+    required String title,
+    required String artist,
+  }) {
+    final hitTitle = (item['trackName'] as String? ?? '').trim();
+    final hitArtist = (item['artistName'] as String? ?? '').trim();
+    final wantArtist = artist.trim();
+    final hasArtist =
+        wantArtist.isNotEmpty &&
+        wantArtist.toLowerCase() != 'unknown artist' &&
+        wantArtist.toLowerCase() != 'spotify';
+    if (hitTitle.isNotEmpty) {
+      final titleMatch = _youtubeTitleMatch(
+        wantTitle: title,
+        wantArtist: wantArtist,
+        hitTitle: hitTitle,
+        hitChannel: hitArtist,
+      );
+      if (!titleMatch.matches) return false;
+    }
+    if (hitArtist.isNotEmpty && hasArtist) {
+      final artistMatch = _artistMatches(
+        wantArtist: wantArtist,
+        artistTokens: _artistTokens(title, wantArtist),
+        hitTitle: hitTitle.isNotEmpty ? hitTitle : title,
+        hitChannel: hitArtist,
+      );
+      if (!artistMatch) return false;
+    }
+    return true;
   }
 
   List<String> _lyricsFromLrclibDoc(
@@ -3393,6 +3417,13 @@ class TrackEnrichmentService {
     required String artist,
   }) {
     if (decoded['instrumental'] == true) return const [];
+    final hasMetadata =
+        (decoded['trackName'] as String? ?? '').trim().isNotEmpty ||
+        (decoded['artistName'] as String? ?? '').trim().isNotEmpty;
+    if (hasMetadata &&
+        !_lyricsResultMatches(decoded, title: title, artist: artist)) {
+      return const [];
+    }
 
     final synced = decoded['syncedLyrics'];
     if (synced is String && synced.trim().isNotEmpty) {
