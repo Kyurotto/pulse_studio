@@ -219,6 +219,7 @@ class RadioDiscoveryService {
   List<RadioStation> _recentStations = [];
   String _lastPlayedArtist = '';
   final Map<int, RadioStation> _tiktokSnapshots = {};
+  List<Song>? _curatedSongPoolCache;
 
   /// Most recently played or selected artist. Empty until the dashboard has
   /// loaded the persisted value; callers fall back to `Hev Abi`.
@@ -584,9 +585,20 @@ class RadioDiscoveryService {
     ];
   }
 
+  /// Resolves a curated daily/top mix from its `dailymix-<id>` playlist id.
+  DailyMix? findMixById(String playlistId) {
+    if (!playlistId.startsWith('dailymix-')) return null;
+    for (final mix in [...getDailyMixes(), ...getTopMixes()]) {
+      if ('dailymix-${mix.id}' == playlistId) return mix;
+    }
+    return null;
+  }
+
   /// Stations similar to [artistName] for the "More like" row.
   ///
   /// Empty input falls back to `Hev Abi`, matching the dashboard default.
+  /// Extra cards are restricted to the same genre as the seed preset so
+  /// unrelated genres (e.g. Hip-Hop under a J-Pop artist) never leak in.
   List<RadioStation> getMoreLikeStations(String artistName) {
     final trimmed = artistName.trim();
     final seed = findArtistPreset(trimmed.isEmpty ? 'Hev Abi' : trimmed);
@@ -594,9 +606,12 @@ class RadioDiscoveryService {
     final stations = <RadioStation>[_stationForArtist(seedName)];
     final seen = <String>{stations.first.id};
 
+    final seedGenre = seed?.genre.toLowerCase().trim();
     final candidates = <String>[
       ...?seed?.collaborators,
-      for (final preset in radioArtistPresets) preset.name,
+      if (seedGenre != null && seedGenre.isNotEmpty)
+        for (final preset in radioArtistPresets)
+          if (preset.genre.toLowerCase().trim() == seedGenre) preset.name,
     ];
     for (final name in candidates) {
       if (stations.length >= 8) break;
@@ -610,6 +625,20 @@ class RadioDiscoveryService {
   /// Resolves any radio station (popular, OPM, global, dynamic searches or
   /// curated) from its station id or `radio-<id>` playlist id.
   RadioStation? findStationById(String playlistId) {
+    final slug = playlistId.startsWith('radio-')
+        ? playlistId.substring('radio-'.length)
+        : playlistId;
+    final hydrated = _radioCache['hydrated:$slug'];
+    if (hydrated != null && hydrated.songs.isNotEmpty) return hydrated;
+    if (slug.startsWith('artist-')) {
+      final artistSlug = slug.substring('artist-'.length);
+      for (final preset in radioArtistPresets) {
+        if (preset.slug == artistSlug) return _stationFromPreset(preset);
+      }
+    }
+    for (final preset in [blackCloverRadioPreset, twoThousandsRadioPreset]) {
+      if (slug == preset.id) return _stationFromStationPreset(preset);
+    }
     bool matches(RadioStation r) =>
         r.id == playlistId || 'radio-${r.id}' == playlistId;
     final candidates = <RadioStation>[
@@ -696,11 +725,59 @@ class RadioDiscoveryService {
     );
   }
 
+  /// Returns the allowed artist names (main artist + declared collaborators)
+  /// used to keep curated and live station tracks strictly on-topic.
+  List<String> allowedArtistsForStation(RadioStation station) {
+    final seedArtist = station.artistName.trim();
+    final preset = findArtistPreset(seedArtist);
+    final raw = <String>[
+      if (seedArtist.isNotEmpty) seedArtist,
+      ...?preset?.collaborators,
+      ..._collaboratorsFromSubtitle(station.subtitle),
+    ];
+    final seen = <String>{};
+    final result = <String>[];
+    for (final name in raw) {
+      final cleaned = name.trim();
+      if (cleaned.isEmpty) continue;
+      if (seen.add(slugify(cleaned))) result.add(cleaned);
+    }
+    return result;
+  }
+
+  /// Returns true when [song] matches at least one artist in [allowedArtists].
+  static bool songMatchesAnyArtist(Song song, List<String> allowedArtists) {
+    if (allowedArtists.isEmpty) return true;
+    return allowedArtists.any(
+      (artist) => artistNamesMatch(artist, song.artist),
+    );
+  }
+
+  List<String> _collaboratorsFromSubtitle(String subtitle) {
+    final match = RegExp(
+      r'^with\s+(.+?)(?:\s+and\s+more)?$',
+      caseSensitive: false,
+    ).firstMatch(subtitle.trim());
+    if (match == null) return const [];
+    return match
+        .group(1)!
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) =>
+            part.isNotEmpty &&
+            part.toLowerCase() != 'similar artists' &&
+            part.toLowerCase() != 'trending hits')
+        .toList();
+  }
+
   RadioStation _stationFromPreset(RadioArtistPreset preset) {
-    final songs = _songsFromSeeds(
-      preset.tracks,
-      idPrefix: 'preset-${preset.slug}',
-      accent: preset.accent,
+    final songs = _expandWithCuratedSongs(
+      _songsFromSeeds(
+        preset.tracks,
+        idPrefix: 'preset-${preset.slug}',
+        accent: preset.accent,
+      ),
+      preferredArtists: [preset.name, ...preset.collaborators],
     );
     return RadioStation(
       id: 'artist-${preset.slug}',
@@ -741,12 +818,38 @@ class RadioDiscoveryService {
       accentColor: preset.accent,
       gradientColors: [preset.accent, preset.accent.withValues(alpha: 0.75)],
       subtitle: preset.subtitle,
-      songs: _songsFromSeeds(
-        preset.tracks,
-        idPrefix: 'seed-${preset.id}',
-        accent: preset.accent,
+      songs: _expandWithCuratedSongs(
+        _songsFromSeeds(
+          preset.tracks,
+          idPrefix: 'seed-${preset.id}',
+          accent: preset.accent,
+        ),
+        preferredArtists: [for (final seed in preset.tracks) seed.artist],
       ),
     );
+  }
+
+  /// Target track count for live hydrated stations (and max cap for offline
+  /// curated fallbacks, which may carry fewer songs when no matching tracks exist).
+  static const int expandedStationTrackLimit = 30;
+
+  /// Keeps [primarySongs] first, then appends curated catalog tracks that match
+  /// [preferredArtists]. Never pads with unrelated artists.
+  List<Song> _expandWithCuratedSongs(
+    List<Song> primarySongs, {
+    List<String> preferredArtists = const [],
+  }) {
+    final preferredSongs = <Song>[];
+    for (final song in _curatedSongPool()) {
+      final matchesPreferred = preferredArtists.any(
+        (artist) => artistNamesMatch(artist, song.artist),
+      );
+      if (matchesPreferred) preferredSongs.add(song);
+    }
+    return dedupeSongs([
+      ...primarySongs,
+      ...preferredSongs,
+    ]).take(expandedStationTrackLimit).toList();
   }
 
   List<Song> _songsFromSeeds(
@@ -777,8 +880,11 @@ class RadioDiscoveryService {
   }
 
   /// Curated metadata pool used when a provider is unavailable.
+  ///
+  /// Built once and reused so repeated dashboard refreshes do not rebuild the
+  /// same pool.
   List<Song> _curatedSongPool() {
-    return dedupeSongs([
+    return _curatedSongPoolCache ??= dedupeSongs([
       for (final preset in radioArtistPresets)
         ..._songsFromSeeds(
           preset.tracks,
@@ -1544,18 +1650,18 @@ class RadioDiscoveryService {
           ];
 
     final artistSongs = pool
-        .where((s) => s.artist.toLowerCase().contains(artistName.toLowerCase()))
+        .where((s) => artistNamesMatch(artistName, s.artist))
         .toList();
 
     final pastel = getPastelColor(artistName);
     return RadioStation(
-      id: 'artist-${artistName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}',
+      id: 'artist-${slugify(artistName)}',
       title: '$artistName Radio',
       artistName: artistName,
       subtitle: 'Popular tracks and recommendations for $artistName',
       backgroundColor: pastel,
       gradientColors: [pastel, pastel.withValues(alpha: 0.85)],
-      songs: dedupeSongs(artistSongs.isNotEmpty ? artistSongs : pool.take(10)),
+      songs: dedupeSongs(artistSongs),
       updatedAt: DateTime.now(),
     );
   }
@@ -1686,6 +1792,281 @@ class RadioDiscoveryService {
     return names.take(3).toList();
   }
 
+  bool _isKaraokeOrCover(String title, String artist) {
+    final lowerTitle = title.toLowerCase();
+    final lowerArtist = artist.toLowerCase();
+    return lowerTitle.contains('karaoke') ||
+        lowerTitle.contains('originally performed by') ||
+        lowerArtist.contains('karaoke');
+  }
+
+  /// Fetches live tracks from iTunes strictly matching [artist].
+  Future<({List<Song> songs, List<String> artworkUrls, List<dynamic> raw})>
+      _fetchArtistTracks(
+    String artist, {
+    http.Client? client,
+    int limit = 30,
+    String? country,
+    required Color accent,
+  }) async {
+    final httpClient = client ?? _client;
+    final params = <String, String>{
+      'term': artist,
+      'media': 'music',
+      'entity': 'song',
+      'limit': '$limit',
+      if (country != null && country.isNotEmpty) 'country': country,
+    };
+    final uri = Uri.https('itunes.apple.com', '/search', params);
+    final response = await httpClient
+        .get(
+          uri,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+          },
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw Exception(
+        'Failed to load radio data from music catalog (HTTP ${response.statusCode})',
+      );
+    }
+
+    final Map<String, dynamic> decoded = jsonDecode(
+      utf8.decode(response.bodyBytes, allowMalformed: true),
+    );
+    final rawList = decoded['results'] as List<dynamic>? ?? [];
+    final songs = <Song>[];
+    final artworkUrls = <String>[];
+    final seenArtworks = <String>{};
+
+    for (var i = 0; i < rawList.length; i++) {
+      final t = rawList[i];
+      if (t is! Map) continue;
+      final title = (t['trackName']?.toString() ?? '').trim();
+      if (title.isEmpty) continue;
+      final trackArtist = (t['artistName']?.toString() ?? '').trim();
+      if (trackArtist.isEmpty ||
+          !artistNamesMatch(artist, trackArtist) ||
+          _isKaraokeOrCover(title, trackArtist)) {
+        continue;
+      }
+
+      final trackId = t['trackId']?.toString() ?? '$i';
+      final album = (t['collectionName']?.toString() ?? title).trim();
+      final durationMs = (t['trackTimeMillis'] as num?)?.toInt() ?? 180000;
+      final artwork = (t['artworkUrl100']?.toString() ?? '').replaceAll(
+        '100x100bb',
+        '600x600bb',
+      );
+      final preview = (t['previewUrl']?.toString() ?? '').trim();
+      final genre = (t['primaryGenreName']?.toString() ?? 'Pop').trim();
+
+      if (artwork.isNotEmpty && seenArtworks.add(artwork)) {
+        artworkUrls.add(artwork);
+      }
+
+      songs.add(
+        Song(
+          id: 'radio-dyn-$trackId',
+          title: title,
+          artist: trackArtist,
+          album: album,
+          duration: Duration(milliseconds: durationMs),
+          genre: genre,
+          imageUrl: artwork,
+          gradientColors: [accent, accent.withValues(alpha: 0.85)],
+          plays:
+              '${(10 + (title.hashCode.abs() % 900) / 10).toStringAsFixed(1)}M',
+          lyrics: const [],
+          isPreview: preview.isNotEmpty,
+        ),
+      );
+    }
+
+    return (songs: dedupeSongs(songs), artworkUrls: artworkUrls, raw: rawList);
+  }
+
+  /// Interleaves [primary] songs ahead of round-robined [groups], keeping
+  /// unique songs without truncating accurate tracks.
+  List<Song> _mergeArtistSongGroups(
+    List<Song> primary,
+    List<List<Song>> groups,
+  ) {
+    final merged = <Song>[...primary];
+    final maxGroupLen = groups.fold<int>(
+      0,
+      (maxLen, group) => group.length > maxLen ? group.length : maxLen,
+    );
+    for (var i = 0; i < maxGroupLen; i++) {
+      for (final group in groups) {
+        if (i < group.length) merged.add(group[i]);
+      }
+    }
+    return dedupeSongs(merged);
+  }
+
+  String? _countryForArtist(String artistName) {
+    final preset = findArtistPreset(artistName);
+    if (preset?.genre.toLowerCase().trim() == 'opm') return 'PH';
+    return null;
+  }
+
+  /// Hydrates a preset or dynamic [station] with live catalog tracks for the
+  /// station's main artist and declared collaborators so online stations hold
+  /// accurate songs (30+ when available) and offline fallback keeps only
+  /// matching curated tracks.
+  Future<RadioStation> hydrateStation(
+    RadioStation station, {
+    http.Client? client,
+  }) async {
+    final cacheKey = 'hydrated:${station.id}';
+    final cached = _readRadioCache(cacheKey);
+    if (cached != null && cached.songs.length >= expandedStationTrackLimit) {
+      return cached;
+    }
+
+    final allowedArtists = allowedArtistsForStation(station);
+    final seedArtist = allowedArtists.isNotEmpty
+        ? allowedArtists.first
+        : station.artistName.trim();
+    if (seedArtist.isEmpty) return station;
+
+    final collaborators = allowedArtists.length > 1
+        ? allowedArtists.sublist(1).take(3).toList()
+        : const <String>[];
+    final country = _countryForArtist(seedArtist);
+
+    final primaryFallback = station.songs
+        .where((s) => songMatchesAnyArtist(s, allowedArtists))
+        .toList();
+
+    try {
+      final mainResult = await _fetchArtistTracks(
+        seedArtist,
+        client: client,
+        limit: collaborators.isEmpty ? 60 : 35,
+        country: country,
+        accent: station.backgroundColor,
+      );
+      final collabGroups = await Future.wait(
+        collaborators.map((collab) async {
+          try {
+            final res = await _fetchArtistTracks(
+              collab,
+              client: client,
+              limit: 20,
+              country: _countryForArtist(collab) ?? country,
+              accent: station.backgroundColor,
+            );
+            return res.songs;
+          } catch (_) {
+            return const <Song>[];
+          }
+        }),
+      );
+
+      final liveSongs = _mergeArtistSongGroups(mainResult.songs, collabGroups);
+      if (liveSongs.isEmpty) {
+        return RadioStation(
+          id: station.id,
+          title: station.title,
+          artistName: station.artistName,
+          subtitle: station.subtitle,
+          backgroundColor: station.backgroundColor,
+          gradientColors: station.gradientColors,
+          avatarUrls: station.avatarUrls,
+          heroImageUrl: station.heroImageUrl,
+          songs: dedupeSongs(primaryFallback),
+          updatedAt: station.updatedAt,
+        );
+      }
+
+      final combined = dedupeSongs([
+        ...liveSongs,
+        if (liveSongs.length < expandedStationTrackLimit) ...primaryFallback,
+      ]);
+      final avatars = mainResult.artworkUrls.isNotEmpty
+          ? mainResult.artworkUrls.take(3).toList()
+          : station.avatarUrls;
+      final hydrated = RadioStation(
+        id: station.id,
+        title: station.title,
+        artistName: station.artistName,
+        subtitle: station.subtitle,
+        backgroundColor: station.backgroundColor,
+        gradientColors: station.gradientColors,
+        avatarUrls: avatars,
+        heroImageUrl: station.heroImageUrl.isNotEmpty
+            ? station.heroImageUrl
+            : (avatars.isNotEmpty ? avatars.first : ''),
+        songs: combined,
+        updatedAt: DateTime.now(),
+      );
+      if (combined.length >= expandedStationTrackLimit) {
+        _writeRadioCache(cacheKey, hydrated);
+      }
+      return hydrated;
+    } catch (_) {
+      return RadioStation(
+        id: station.id,
+        title: station.title,
+        artistName: station.artistName,
+        subtitle: station.subtitle,
+        backgroundColor: station.backgroundColor,
+        gradientColors: station.gradientColors,
+        avatarUrls: station.avatarUrls,
+        heroImageUrl: station.heroImageUrl,
+        songs: dedupeSongs(primaryFallback),
+        updatedAt: station.updatedAt,
+      );
+    }
+  }
+
+  /// Hydrates a curated [DailyMix] with live catalog tracks for its seed
+  /// artists. Offline failures keep only the mix's accurate seed tracks.
+  Future<DailyMix> hydrateMix(DailyMix mix, {http.Client? client}) async {
+    final artists = <String>[];
+    final seen = <String>{};
+    for (final song in mix.songs) {
+      for (final part in song.artist.split(',')) {
+        final cleaned = part.trim();
+        if (cleaned.isNotEmpty && seen.add(slugify(cleaned))) {
+          artists.add(cleaned);
+        }
+      }
+    }
+    if (artists.isEmpty) return mix;
+
+    final groups = await Future.wait(
+      artists.take(4).map((artist) async {
+        try {
+          final res = await _fetchArtistTracks(
+            artist,
+            client: client,
+            limit: 20,
+            country: _countryForArtist(artist),
+            accent: mix.accentColor,
+          );
+          return res.songs;
+        } catch (_) {
+          return const <Song>[];
+        }
+      }),
+    );
+    final liveSongs = _mergeArtistSongGroups(const [], groups);
+    if (liveSongs.isEmpty) return mix;
+    return DailyMix(
+      id: mix.id,
+      title: mix.title,
+      number: mix.number,
+      accentColor: mix.accentColor,
+      gradientColors: mix.gradientColors,
+      subtitle: mix.subtitle,
+      songs: dedupeSongs([...liveSongs, ...mix.songs]),
+    );
+  }
+
   /// Searches and builds a real-time, dynamic Spotify Radio Station
   /// for [query] using the public music catalog.
   Future<RadioStation> searchSpotifyRadio(
@@ -1704,142 +2085,136 @@ class RadioDiscoveryService {
       return cachedStation;
     }
 
-    final httpClient = client ?? _client;
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': trimmed,
-      'media': 'music',
-      'entity': 'song',
-      'limit': '$limit',
-    });
+    final pastelColor = getPastelColor(trimmed);
+    final preset = findArtistPreset(trimmed);
+    final country = _countryForArtist(trimmed);
 
-    http.Response response;
+    ({List<Song> songs, List<String> artworkUrls, List<dynamic> raw}) mainResult;
     try {
-      response = await httpClient
-          .get(
-            uri,
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      mainResult = await _fetchArtistTracks(
+        trimmed,
+        client: client,
+        limit: limit,
+        country: country,
+        accent: pastelColor,
+      );
     } catch (e) {
-      // If offline or network error, check if we have a fallback station across all categories
+      if (preset != null) return _stationFromPreset(preset);
       final allFallbacks = [
         ..._fallbackPopularRadios(),
         ..._fallbackOpmRadios(),
         ..._fallbackGlobalRadios(),
       ];
-      final fallback = allFallbacks.firstWhere(
-        (s) => s.artistName.toLowerCase().contains(trimmed.toLowerCase()),
+      return allFallbacks.firstWhere(
+        (s) => artistNamesMatch(trimmed, s.artistName),
         orElse: () => buildArtistRadio(
           artistName: trimmed,
-          existingSongs: allFallbacks.expand((s) => s.songs).toList(),
+          existingSongs: _curatedSongPool(),
         ),
       );
-      return fallback;
     }
 
-    if (response.statusCode != 200) {
-      throw Exception(
-        'Failed to load radio data from music catalog (HTTP ${response.statusCode})',
-      );
-    }
-
-    final Map<String, dynamic> decoded = jsonDecode(
-      utf8.decode(response.bodyBytes, allowMalformed: true),
-    );
-    final rawList = decoded['results'] as List<dynamic>? ?? [];
-
-    if (rawList.isEmpty) {
+    if (mainResult.raw.isEmpty) {
       throw Exception('No songs found for radio search: "$trimmed"');
     }
 
     // Determine primary artist display name
-    String resolvedArtistName = trimmed;
-    for (final item in rawList) {
-      if (item is Map && item['artistName'] != null) {
-        final a = item['artistName'].toString().trim();
-        if (a.toLowerCase().contains(trimmed.toLowerCase()) ||
-            trimmed.toLowerCase().contains(a.toLowerCase())) {
-          resolvedArtistName = a;
-          break;
+    String resolvedArtistName = preset?.name ?? trimmed;
+    if (preset == null) {
+      for (final item in mainResult.raw) {
+        if (item is Map && item['artistName'] != null) {
+          final a = item['artistName'].toString().trim();
+          if (artistNamesMatch(trimmed, a)) {
+            resolvedArtistName = a;
+            break;
+          }
         }
       }
     }
 
-    final collaborators = extractCollaborators(resolvedArtistName, rawList);
+    final collaborators = extractCollaborators(
+      resolvedArtistName,
+      mainResult.raw,
+    );
     final subtitle = 'With ${collaborators.join(', ')} and more';
+    final avatarUrls = mainResult.artworkUrls.take(3).toList();
 
-    // Collect 3 real artwork URLs for the 3 avatar circles
-    final avatarUrls = <String>[];
-    final seenArtworks = <String>{};
-    for (final item in rawList) {
-      if (item is! Map) continue;
-      final art = (item['artworkUrl100']?.toString() ?? '').replaceAll(
-        '100x100bb',
-        '600x600bb',
-      );
-      if (art.isNotEmpty && !seenArtworks.contains(art)) {
-        seenArtworks.add(art);
-        avatarUrls.add(art);
-      }
-      if (avatarUrls.length >= 3) break;
-    }
-
-    final pastelColor = getPastelColor(resolvedArtistName);
-    final songs = <Song>[];
-
-    for (var i = 0; i < rawList.length; i++) {
-      final t = rawList[i];
-      if (t is! Map) continue;
-      final title = (t['trackName']?.toString() ?? '').trim();
-      if (title.isEmpty) continue;
-
-      final trackId = t['trackId']?.toString() ?? '$i';
-      final trackArtist = (t['artistName']?.toString() ?? resolvedArtistName)
-          .trim();
-      final album = (t['collectionName']?.toString() ?? title).trim();
-      final durationMs = (t['trackTimeMillis'] as num?)?.toInt() ?? 180000;
-      final artwork = (t['artworkUrl100']?.toString() ?? '').replaceAll(
-        '100x100bb',
-        '600x600bb',
-      );
-      final preview = (t['previewUrl']?.toString() ?? '').trim();
-      final genre = (t['primaryGenreName']?.toString() ?? 'Pop').trim();
-
-      songs.add(
-        Song(
-          id: 'radio-dyn-$trackId',
-          title: title,
-          artist: trackArtist,
-          album: album,
-          duration: Duration(milliseconds: durationMs),
-          genre: genre,
-          imageUrl: artwork,
-          gradientColors: [pastelColor, pastelColor.withValues(alpha: 0.85)],
-          plays:
-              '${(10 + (title.hashCode.abs() % 900) / 10).toStringAsFixed(1)}M',
-          lyrics: const [],
-          isPreview: preview.isNotEmpty,
-        ),
-      );
-    }
-
-    final station = RadioStation(
-      id: 'dyn-${resolvedArtistName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-')}',
+    final baseStation = RadioStation(
+      id: 'dyn-${slugify(resolvedArtistName)}',
       title: '$resolvedArtistName Radio',
       artistName: resolvedArtistName,
       subtitle: subtitle,
-      backgroundColor: pastelColor,
-      gradientColors: [pastelColor, pastelColor.withValues(alpha: 0.85)],
+      backgroundColor: getPastelColor(resolvedArtistName),
+      gradientColors: [
+        getPastelColor(resolvedArtistName),
+        getPastelColor(resolvedArtistName).withValues(alpha: 0.85),
+      ],
       avatarUrls: avatarUrls,
-      songs: dedupeSongs(songs),
+      songs: mainResult.songs,
       heroImageUrl: avatarUrls.isNotEmpty ? avatarUrls.first : '',
       updatedAt: DateTime.now(),
     );
 
+    final station = await _augmentWithCollaborators(
+      baseStation,
+      collaborators,
+      mainResult.songs,
+      client: client,
+      country: country,
+    );
+
     _writeRadioCache(cacheKey, station);
     return station;
+  }
+
+  /// Appends live tracks from [collaborators] ahead of any remaining primary
+  /// gaps so a station accurately reflects its "With ..., ... and more" list.
+  Future<RadioStation> _augmentWithCollaborators(
+    RadioStation station,
+    List<String> collaborators,
+    List<Song> primarySongs, {
+    http.Client? client,
+    String? country,
+  }) async {
+    final validCollabs = collaborators
+        .where((c) =>
+            c.trim().isNotEmpty &&
+            c.toLowerCase() != 'similar artists' &&
+            c.toLowerCase() != 'trending hits')
+        .take(3)
+        .toList();
+    if (validCollabs.isEmpty) return station;
+
+    final collabGroups = await Future.wait(
+      validCollabs.map((collab) async {
+        try {
+          final res = await _fetchArtistTracks(
+            collab,
+            client: client,
+            limit: 20,
+            country: _countryForArtist(collab) ?? country,
+            accent: station.backgroundColor,
+          );
+          return res.songs;
+        } catch (_) {
+          return const <Song>[];
+        }
+      }),
+    );
+    final merged = _mergeArtistSongGroups(primarySongs, collabGroups);
+    if (merged.isEmpty) return station;
+    return RadioStation(
+      id: station.id,
+      title: station.title,
+      artistName: station.artistName,
+      subtitle: station.subtitle,
+      backgroundColor: station.backgroundColor,
+      gradientColors: station.gradientColors,
+      avatarUrls: station.avatarUrls,
+      heroImageUrl: station.heroImageUrl,
+      songs: merged,
+      updatedAt: station.updatedAt,
+    );
   }
 
   /// Asynchronously fetches trending Spotify radio stations (Flow G, Air Supply, LANY, Ben&Ben, etc.)
