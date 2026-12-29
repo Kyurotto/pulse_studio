@@ -1542,5 +1542,77 @@ void main() {
 
     restartedController.dispose();
   });
+
+  test(
+    'deferred playlist link repairs run once and do not revert user removals',
+    () async {
+      const playlistId = 'playlist-2000s-repair-test';
+      const simplePlanId = 'spotify-4j3X4KX8rURekAVIFUhI23';
+
+      // Clear the migration flag so the one-time repair runs on our seeded playlist.
+      await db.delete(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['migration_playlist_link_repairs_v1'],
+      );
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: playlistId,
+        userId: 'user-repair',
+        title: "2000's Throwback",
+        subtitle: 'Test',
+        gradientColors: [0xFF112233],
+        songs: [
+          {
+            'id': 'perfect',
+            'title': 'Perfect',
+            'artist': 'Ed Sheeran',
+            'album': '',
+            'duration_ms': 263000,
+            'image_url': '',
+            'audio_url': '',
+            'lyrics': <String>[],
+            'genre': 'Pop',
+            'is_preview': 0,
+            'is_youtube_audio': 1,
+          },
+        ],
+      );
+
+      // First run applies the repair and sets the one-time migration flag.
+      await LocalDatabase.instance.cleanImportedPlaylistsAndPreviewsForTesting();
+      final afterFirstRun = await db.query(
+        'imported_playlist_songs',
+        where: 'playlist_id = ?',
+        whereArgs: [playlistId],
+      );
+      expect(afterFirstRun.map((r) => r['song_id']), contains(simplePlanId));
+      expect(afterFirstRun.map((r) => r['song_id']), isNot(contains('perfect')));
+
+      final flagRows = await db.query(
+        'app_settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: ['migration_playlist_link_repairs_v1'],
+        limit: 1,
+      );
+      expect(flagRows.single['value'], '1');
+
+      // Simulate the user removing the repaired track link in the same session.
+      await db.delete(
+        'imported_playlist_songs',
+        where: 'playlist_id = ? AND song_id = ?',
+        whereArgs: [playlistId, simplePlanId],
+      );
+
+      // Running maintenance again must NOT reinsert the removed track.
+      await LocalDatabase.instance.cleanImportedPlaylistsAndPreviewsForTesting();
+      final afterSecondRun = await db.query(
+        'imported_playlist_songs',
+        where: 'playlist_id = ? AND song_id = ?',
+        whereArgs: [playlistId, simplePlanId],
+      );
+      expect(afterSecondRun, isEmpty);
+    },
+  );
 }
 

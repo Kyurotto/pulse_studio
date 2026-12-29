@@ -306,31 +306,48 @@ class LocalDatabase {
       )
     ''');
     await _createImportedPlaylistTables(db);
-    try {
-      await db.execute('ALTER TABLE users ADD COLUMN backup_email TEXT');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE users ADD COLUMN phone_number TEXT');
-    } catch (_) {}
-    try {
-      await db.execute('ALTER TABLE users ADD COLUMN firebase_uid TEXT');
-    } catch (_) {}
+    await _ensureColumnsExist(db, 'users', const {
+      'backup_email': 'TEXT',
+      'phone_number': 'TEXT',
+      'firebase_uid': 'TEXT',
+    });
+    // Remove legacy seeded admin and generic placeholder accounts before auth
+    // restores so they are never published as the current user.
+    await removeDefaultAdminIfSeeded();
+    await removeGenericPlaceholderUsers();
     if (deferMaintenance) return;
     await runMaintenance();
+  }
+
+  /// Adds any missing columns from [columns] (`name -> SQL definition`) to
+  /// [table], checking `PRAGMA table_info` once per table so cold starts do not
+  /// trigger failing `ALTER TABLE ... duplicate column name` errors.
+  Future<void> _ensureColumnsExist(
+    Database db,
+    String table,
+    Map<String, String> columns,
+  ) async {
+    try {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      final existing = {
+        for (final row in info)
+          if (row['name'] is String) (row['name'] as String).toLowerCase(),
+      };
+      for (final entry in columns.entries) {
+        if (!existing.contains(entry.key.toLowerCase())) {
+          await db.execute(
+            'ALTER TABLE $table ADD COLUMN ${entry.key} ${entry.value}',
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   /// Slow cleanup and migration steps. Safe to run after the first frame.
   Future<void> runMaintenance() async {
     final db = await database;
-    // No more default admin seed. New accounts (e.g. John Laurence) become
-    // the active user instead of "System Administrator".
-    await removeDefaultAdminIfSeeded();
-    await removeGenericPlaceholderUsers();
     await seedEmployeeIfNeeded();
     await _cleanImportedPlaylistsAndPreviews(db);
-    if (kIsWeb) {
-      await restoreWebDatabase(db);
-    }
     await _purgeRemovedNewReleaseData(db);
     await _migrateRadioPlaylistIds(db);
     _syncToWorkspace();
@@ -568,6 +585,11 @@ class LocalDatabase {
     await _migrateRadioPlaylistIds(await database);
   }
 
+  @visibleForTesting
+  Future<void> cleanImportedPlaylistsAndPreviewsForTesting() async {
+    await _cleanImportedPlaylistsAndPreviews(await database);
+  }
+
   Future<void> _cleanImportedPlaylistsAndPreviews(Database db) async {
     if (kIsWeb) return;
     try {
@@ -599,12 +621,13 @@ class LocalDatabase {
 
         for (final offlineDir in dirs) {
           if (await offlineDir.exists()) {
-            final files = offlineDir.listSync().whereType<File>();
+            final files = (await offlineDir.list().toList()).whereType<File>();
             for (final f in files) {
               final name = path.basenameWithoutExtension(f.path);
-              if (previewSongIds.contains(name) || f.lengthSync() <= 1024) {
+              final length = await f.length();
+              if (previewSongIds.contains(name) || length <= 1024) {
                 try {
-                  f.deleteSync();
+                  await f.delete();
                 } catch (_) {}
               }
             }
@@ -643,8 +666,8 @@ class LocalDatabase {
         final aurl = row['audio_url'] as String;
         final isPreview = (row['is_preview'] as int? ?? 0) == 1;
         final f = File(aurl);
-        final exists = f.existsSync();
-        final length = exists ? f.lengthSync() : 0;
+        final exists = await f.exists();
+        final length = exists ? await f.length() : 0;
         // Only purge preview clips. A full download may legitimately be
         // smaller than the old 1.6MB preview cutoff (short or low-bitrate
         // tracks), and deleting it here made those downloads vanish offline.
@@ -652,7 +675,7 @@ class LocalDatabase {
             !exists || length <= 1024 || (isPreview && length < 1600000);
         if (shouldPurge) {
           try {
-            if (exists) f.deleteSync();
+            if (exists) await f.delete();
           } catch (_) {}
           await db.rawUpdate(
             "UPDATE imported_songs SET audio_url = '', is_preview = 0, is_youtube_audio = 1 WHERE id = ?",
@@ -661,6 +684,20 @@ class LocalDatabase {
         }
       }
 
+      // 3–5. One-time link repairs for 2000's, Maroon 5 Radio, and Bruno Mars Mix.
+      // Guarded by an app_settings flag so deferred maintenance never reverts
+      // a track removal made by the user later in the same session or across restarts.
+      const linkRepairFlagKey = 'migration_playlist_link_repairs_v1';
+      final flagRows = await db.query(
+        'app_settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: [linkRepairFlagKey],
+        limit: 1,
+      );
+      final linkRepairsDone =
+          flagRows.isNotEmpty && flagRows.first['value'] == '1';
+      if (!linkRepairsDone) {
       // 3. Fix 2000's playlist (remove Ed Sheeran 'perfect' hijack, insert Simple Plan 'Perfect')
       const simplePlanId = 'spotify-4j3X4KX8rURekAVIFUhI23';
       await db.rawInsert(
@@ -768,6 +805,12 @@ class LocalDatabase {
           'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
           [pid, lockedId],
         );
+      }
+
+      await db.insert('app_settings', {
+        'key': linkRepairFlagKey,
+        'value': '1',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
       // 6. Ensure john1@example.com (user 6), novi@example.com (user 5), and john@example.com (user 3) have all imported playlists
@@ -1072,31 +1115,10 @@ class LocalDatabase {
         updated_at INTEGER NOT NULL
       )
     ''');
-    try {
-      await database.execute(
-        'ALTER TABLE imported_playlists ADD COLUMN image_url TEXT',
-      );
-    } catch (_) {}
-    try {
-      await database.execute(
-        'ALTER TABLE imported_playlists ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0',
-      );
-    } catch (_) {}
-    try {
-      await database.execute(
-        'ALTER TABLE imported_songs ADD COLUMN youtube_video_id TEXT',
-      );
-    } catch (_) {}
-    try {
-      await database.execute(
-        'ALTER TABLE imported_songs ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0',
-      );
-    } catch (_) {}
-    try {
-      await database.execute(
-        'ALTER TABLE imported_songs ADD COLUMN is_explicit INTEGER NOT NULL DEFAULT 0',
-      );
-    } catch (_) {}
+    await _ensureColumnsExist(database, 'imported_playlists', const {
+      'image_url': 'TEXT',
+      'is_deleted': 'INTEGER NOT NULL DEFAULT 0',
+    });
     await database.execute('''
       CREATE TABLE IF NOT EXISTS imported_songs (
         id TEXT PRIMARY KEY,
@@ -1116,6 +1138,11 @@ class LocalDatabase {
         updated_at INTEGER NOT NULL
       )
     ''');
+    await _ensureColumnsExist(database, 'imported_songs', const {
+      'youtube_video_id': 'TEXT',
+      'is_deleted': 'INTEGER NOT NULL DEFAULT 0',
+      'is_explicit': 'INTEGER NOT NULL DEFAULT 0',
+    });
     await database.execute('''
       CREATE TABLE IF NOT EXISTS imported_playlist_songs (
         playlist_id TEXT NOT NULL,
@@ -2990,8 +3017,9 @@ class LocalDatabase {
 
   /// Retrieves all imported playlists and their tracks belonging to [userId].
   Future<List<Map<String, dynamic>>> getImportedPlaylistsForUser(
-    String userId,
-  ) async {
+    String userId, {
+    Map<String, String>? allSettings,
+  }) async {
     final db = await database;
     final effectiveId = userId.isEmpty ? 'default_user' : userId;
     final isGuest = guestUserIds.contains(effectiveId);
@@ -3041,7 +3069,7 @@ class LocalDatabase {
       );
     }
 
-    final allSettings = await getAllSettings();
+    final settings = allSettings ?? await getAllSettings();
     final results = <Map<String, dynamic>>[];
     final titleIndexMap = <String, int>{};
 
@@ -3052,7 +3080,7 @@ class LocalDatabase {
       final isDel = (playlist['is_deleted'] as int? ?? 0) == 1;
       if (isDel) continue;
 
-      if (_isPlaylistDeletedFast(storedId, allSettings)) {
+      if (_isPlaylistDeletedFast(storedId, settings)) {
         continue;
       }
       activePlaylists.add(playlist);
@@ -3085,19 +3113,23 @@ class LocalDatabase {
       final songArtist = row['artist'] as String? ?? '';
       final playlistId = row['playlist_id'] as String;
 
-      if (_isSongDeletedFast(songId, songTitle, songArtist, allSettings)) {
+      if (_isSongDeletedFast(songId, songTitle, songArtist, settings)) {
         continue;
       }
 
       List<String> lyricsList = [];
       final rawLyrics = row['lyrics'] as String?;
       if (rawLyrics != null && rawLyrics.isNotEmpty) {
-        try {
-          final decoded = jsonDecode(rawLyrics);
-          if (decoded is List) {
-            lyricsList = decoded.map((e) => e.toString()).toList();
+        if (rawLyrics.trimLeft().startsWith('[')) {
+          try {
+            final decoded = jsonDecode(rawLyrics);
+            if (decoded is List) {
+              lyricsList = decoded.map((e) => e.toString()).toList();
+            }
+          } catch (_) {
+            lyricsList = rawLyrics.split('\n');
           }
-        } catch (_) {
+        } else {
           lyricsList = rawLyrics.split('\n');
         }
       }

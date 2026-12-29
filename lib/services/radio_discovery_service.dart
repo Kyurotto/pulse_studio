@@ -265,6 +265,7 @@ class RadioDiscoveryService {
   }
 
   Future<void> _doLoadCachedRadios() async {
+    var cacheHydrated = true;
     try {
       final db = LocalDatabase.instance;
       final trendingJson = await db.getSetting('cached_trending_radios');
@@ -310,6 +311,8 @@ class RadioDiscoveryService {
         }
       }
     } catch (e) {
+      cacheHydrated = false;
+      _loadCachedRadiosFuture = null;
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
     }
     try {
@@ -317,7 +320,10 @@ class RadioDiscoveryService {
     } catch (e) {
       debugPrint('[RadioDiscoveryService] syncTikTok failed: $e');
     }
-    _cachedRadiosLoaded = true;
+    if (cacheHydrated) {
+      _cachedRadiosLoaded = true;
+      _loadCachedRadiosFuture = null;
+    }
   }
 
   /// Stable station id for a TikTok trending year, e.g. `tiktok-trending-2026`.

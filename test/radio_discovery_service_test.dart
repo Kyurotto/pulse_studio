@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:music/data/local_database.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/radio_discovery_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Song _song({
   required String id,
@@ -234,5 +236,71 @@ void main() {
     expect(ids, contains('dm-1-1'));
     expect(ids.any((id) => id.startsWith('preset-')), isTrue);
     expect(ids.any((id) => id.startsWith('seed-')), isTrue);
+  });
+
+  group('loadCachedRadios deduplication and retry', () {
+    setUpAll(() {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    });
+
+    test('overlapping calls share the same in-flight future', () async {
+      final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
+      LocalDatabase.setDatabaseForTesting(db);
+      addTearDown(() async {
+        LocalDatabase.setDatabaseForTesting(null);
+        await db.close();
+      });
+
+      final service = RadioDiscoveryService(client: _offlineClient());
+      final first = service.loadCachedRadios();
+      final second = service.loadCachedRadios();
+      expect(identical(first, second), isTrue);
+      await Future.wait([first, second]);
+    });
+
+    test('cache read failure leaves loadCachedRadios retryable', () async {
+      final badDb = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      await badDb.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
+      await badDb.insert('app_settings', {
+        'key': 'cached_trending_radios',
+        'value': '{not-valid-json',
+      });
+      LocalDatabase.setDatabaseForTesting(badDb);
+      addTearDown(() async {
+        LocalDatabase.setDatabaseForTesting(null);
+        await badDb.close();
+      });
+
+      final service = RadioDiscoveryService(client: _offlineClient());
+      await service.loadCachedRadios();
+
+      // Fix the cached payload and verify retry re-reads and hydrates.
+      final station = service.getPopularRadios().first;
+      await badDb.update(
+        'app_settings',
+        {'value': jsonEncode([station.toMap()])},
+        where: 'key = ?',
+        whereArgs: ['cached_trending_radios'],
+      );
+      await badDb.insert('app_settings', {
+        'key': 'last_played_artist',
+        'value': 'Maki',
+      });
+
+      await service.loadCachedRadios();
+      expect(service.lastPlayedArtist, 'Maki');
+    });
   });
 }

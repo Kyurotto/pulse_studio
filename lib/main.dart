@@ -19,6 +19,7 @@ import 'services/app_volume_service.dart';
 import 'services/custom_background_service.dart';
 import 'widgets/click_feedback_overlay.dart';
 import 'services/display_rate_service.dart';
+import 'services/radio_discovery_service.dart';
 import 'services/system_media_session_service.dart';
 import 'services/system_tray_service.dart';
 import 'theme/app_theme.dart';
@@ -40,29 +41,6 @@ Future<void> main() async {
     }
   }
 
-  // Configure the shared AudioSession BEFORE any AudioPlayer is constructed.
-  // MusicPlayerController creates its AudioPlayer as a field initializer, which
-  // runs ahead of the constructor body — so configuring the session inside the
-  // controller left ExoPlayer without an activated session, and imported
-  // Spotify tracks started muted on Android. Doing it here guarantees the
-  // session is configured (and focus-requestable) before playback begins.
-  try {
-    final session = await AudioSession.instance;
-    await session.configure(const AudioSessionConfiguration.music());
-  } catch (e) {
-    debugPrint('[MusicApp] AudioSession pre-configure failed: $e');
-  }
-
-  try {
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.music.app.channel.audio',
-      androidNotificationChannelName: 'Audio Playback',
-      androidNotificationOngoing: true,
-    );
-  } catch (e) {
-    debugPrint('[MusicApp] JustAudioBackground init failed: $e');
-  }
-
   // On desktop platforms, initialise the FFI-based SQLite implementation
   // before any database access so the native library is loaded in time.
   // On web, use sqflite_common_ffi_web with WebAssembly SQLite.
@@ -73,17 +51,60 @@ Future<void> main() async {
     databaseFactory = databaseFactoryFfiWeb;
   }
 
+  // Database/theme, audio, and Firebase setup are independent. Run them
+  // together so the first frame is not held behind a long sequential chain.
+  final dbAndThemeInit = () async {
+    try {
+      // Only open the database and create the schema before the first frame.
+      // Cleanup and migrations run after launch (see _postLaunchInit).
+      await LocalDatabase.instance.initialize(deferMaintenance: true);
+    } catch (e) {
+      debugPrint('[MusicApp] LocalDatabase initialization error: $e');
+    }
+    try {
+      await RadioDiscoveryService.instance.loadCachedRadios();
+    } catch (e) {
+      debugPrint('[MusicApp] RadioDiscoveryService cache hydration error: $e');
+    }
+    await AppTheme.init();
+  }();
+  final audioInit = _initAudio();
+  final firebaseInit = _initFirebase();
+  await Future.wait([dbAndThemeInit, audioInit, firebaseInit]);
+
+  runApp(const MusicApp(firebaseEnabled: true));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_postLaunchInit());
+  });
+}
+
+/// Configures the shared AudioSession BEFORE any AudioPlayer is constructed.
+/// MusicPlayerController creates its AudioPlayer as a field initializer, which
+/// runs ahead of the constructor body — so configuring the session inside the
+/// controller left ExoPlayer without an activated session, and imported
+/// Spotify tracks started muted on Android. Doing it here guarantees the
+/// session is configured (and focus-requestable) before playback begins.
+Future<void> _initAudio() async {
   try {
-    // Only open the database and create the schema before the first frame.
-    // Cleanup and migrations run after launch (see _postLaunchInit).
-    await LocalDatabase.instance.initialize(deferMaintenance: true);
+    final session = await AudioSession.instance;
+    await session.configure(const AudioSessionConfiguration.music());
   } catch (e) {
-    debugPrint('[MusicApp] LocalDatabase initialization error: $e');
+    debugPrint('[MusicApp] AudioSession pre-configure failed: $e');
   }
-  await AppTheme.init();
-  DisplayRateService.instance.initialize();
-  // Initialize Firebase on every platform so Google OAuth can return the
-  // authenticated profile. Web requires its Firebase app options at build time.
+  try {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.music.app.channel.audio',
+      androidNotificationChannelName: 'Audio Playback',
+      androidNotificationOngoing: true,
+    );
+  } catch (e) {
+    debugPrint('[MusicApp] JustAudioBackground init failed: $e');
+  }
+}
+
+/// Initializes Firebase on every platform so Google OAuth can return the
+/// authenticated profile. Web requires its Firebase app options at build time.
+Future<void> _initFirebase() async {
   try {
     if (kIsWeb) {
       final options = firebaseWebOptionsFromEnvironment();
@@ -130,20 +151,22 @@ Future<void> main() async {
       emulatorFirestorePort,
     );
   }
-  runApp(const MusicApp(firebaseEnabled: true));
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(_postLaunchInit());
-  });
 }
 
-/// Work that is not needed to show the first screen. It runs after the first
-/// frame so startup is not blocked.
+/// Work that is not needed to show the first screen. It runs after a short
+/// delay so it does not compete with the launch spinner / first dashboard
+/// frame for the UI thread.
 Future<void> _postLaunchInit() async {
+  // Let the first screen settle before background I/O starts. Heavy work
+  // here used to stutter the launch spinner animation.
+  await Future<void>.delayed(const Duration(milliseconds: 1200));
   try {
     await CustomBackgroundService.instance.init();
   } catch (e) {
     debugPrint('[MusicApp] Custom background init failed: $e');
   }
+  // Android: switch to the best display refresh rate only after launch.
+  unawaited(DisplayRateService.instance.initialize());
   if (!kIsWeb && Platform.isWindows) {
     // Register the SMTC identity so the Windows media flyout shows
     // "Pulse Studio" (and its icon) instead of "Unknown Application".

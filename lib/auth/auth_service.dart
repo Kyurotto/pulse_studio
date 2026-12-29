@@ -483,6 +483,33 @@ class AuthService {
     );
   }
 
+  /// Loads the local user row and resolves its role from `employees` in
+  /// parallel. Editing the employee row in the database is the only way to
+  /// grant admin.
+  Future<LocalUser?> _loadLocalUserWithResolvedRole(String savedUserId) async {
+    final userAndRole = await Future.wait<Object?>([
+      LocalDatabase.instance.getUserById(savedUserId),
+      LocalDatabase.instance.refreshUserRoleFromEmployees(savedUserId),
+    ]);
+    final localData = userAndRole[0] as Map<String, Object?>?;
+    final resolvedRole = userAndRole[1] as String;
+    if (localData == null) return null;
+    return LocalUser(
+      id: localData['id'] as String,
+      email: (localData['email'] as String? ?? '').trim(),
+      displayName: (localData['display_name'] as String? ?? '').trim(),
+      role: resolvedRole,
+      photoUrl: localData['photo_url'] as String?,
+      backupEmail: (localData['backup_email'] as String? ?? '').trim(),
+      phoneNumber: (localData['phone_number'] as String? ?? '').trim(),
+    );
+  }
+
+  @visibleForTesting
+  Future<LocalUser?> loadLocalUserWithResolvedRoleForTesting(
+    String savedUserId,
+  ) => _loadLocalUserWithResolvedRole(savedUserId);
+
   void _initAuthListener() {
     if (_listenerStarted) return;
     _listenerStarted = true;
@@ -498,53 +525,48 @@ class AuthService {
         // independently of SQLite, so Firebase accounts must also be
         // signed out here — otherwise auth.currentUser would restore the
         // user even with no local session row.
+        // Fetch both independent settings in parallel to shorten startup.
+        final persistFuture = LocalDatabase.instance.getPersistSession();
+        final savedUserIdFuture = LocalDatabase.instance
+            .getActiveSessionUserId()
+            .catchError((_) => null);
+        var persist = true;
         try {
-          final persist = await LocalDatabase.instance.getPersistSession();
-          if (!persist) {
-            try {
-              await _auth?.signOut();
-            } catch (_) {}
-            try {
-              await LocalDatabase.instance.clearActiveSession();
-            } catch (_) {}
-            try {
-              await LocalDatabase.instance.setPersistSession(true);
-            } catch (_) {}
-            _currentUser = null;
-            _isInitialized = true;
-            if (!_authController.isClosed) _authController.add(null);
-            return;
-          }
+          persist = await persistFuture;
         } catch (_) {
           // Flag unreadable — fall through to normal restore.
         }
+        if (!persist) {
+          try {
+            await _auth?.signOut();
+          } catch (_) {}
+          try {
+            await LocalDatabase.instance.clearActiveSession();
+          } catch (_) {}
+          try {
+            await LocalDatabase.instance.setPersistSession(true);
+          } catch (_) {}
+          _currentUser = null;
+          _isInitialized = true;
+          if (!_authController.isClosed) _authController.add(null);
+          return;
+        }
 
-        final savedUserId = await LocalDatabase.instance
-            .getActiveSessionUserId();
+        String? savedUserId;
+        try {
+          savedUserId = await savedUserIdFuture;
+        } catch (_) {}
         if (savedUserId != null) {
-          final localData = await LocalDatabase.instance.getUserById(
+          final restoredLocalUser = await _loadLocalUserWithResolvedRole(
             savedUserId,
           );
-          if (localData != null) {
-            // Restore the saved session, but resolve the role from the
-            // employees table (employees.user_id == users.id). Editing the
-            // employee row in the database is the only way to grant admin.
-            final resolvedRole = await LocalDatabase.instance
-                .refreshUserRoleFromEmployees(savedUserId);
-            _currentUser = LocalUser(
-              id: localData['id'] as String,
-              email: (localData['email'] as String? ?? '').trim(),
-              displayName: (localData['display_name'] as String? ?? '').trim(),
-              role: resolvedRole,
-              photoUrl: localData['photo_url'] as String?,
-              backupEmail: (localData['backup_email'] as String? ?? '').trim(),
-              phoneNumber: (localData['phone_number'] as String? ?? '').trim(),
-            );
+          if (restoredLocalUser != null) {
+            _currentUser = restoredLocalUser;
             if (defaultTargetPlatform == TargetPlatform.windows) {
               // Desktop keeps no Firebase session on disk, so re-attach it in
               // the background while the local session is being published.
               _desktopSessionRestore = _restoreDesktopFirebaseSession(
-                (localData['email'] as String? ?? '').trim(),
+                restoredLocalUser.email,
               );
             }
             await _checkBiometricLockAtStartup(savedUserId);
