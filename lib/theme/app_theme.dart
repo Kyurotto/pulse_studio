@@ -273,6 +273,11 @@ class AppTheme {
           side: const BorderSide(color: border, width: 1),
         ),
       ),
+      snackBarTheme: const SnackBarThemeData(
+        backgroundColor: cardSurfaceHover,
+        contentTextStyle: TextStyle(color: textPrimary, fontSize: 13),
+        actionTextColor: primary,
+      ),
       dividerColor: border,
     );
   }
