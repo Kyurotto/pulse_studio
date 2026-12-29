@@ -29,8 +29,18 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         if (!AuthService.instance.isInitialized &&
             AuthService.instance.currentUser == null) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+          return Scaffold(
+            backgroundColor: AppTheme.background,
+            body: const Center(
+              child: SizedBox(
+                width: 30,
+                height: 30,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: AppTheme.primary,
+                ),
+              ),
+            ),
           );
         }
         final user = snapshot.data ?? AuthService.instance.currentUser;

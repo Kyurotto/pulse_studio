@@ -74,6 +74,8 @@ class _DownloadTask {
   });
 }
 
+Object? _decodePlaybackStateJson(String raw) => jsonDecode(raw);
+
 class MusicPlayerController extends ChangeNotifier {
   /// Files below this are treated as truncated/incomplete audio.
   static const int _minimumAudioFileBytes = 50000;
@@ -885,17 +887,25 @@ class MusicPlayerController extends ChangeNotifier {
     _applyDesktopDsp();
   }
 
+  bool _monoAudioPluginUnsupported = false;
+
   /// Sends the mono flag to the patched just_audio player without reloading.
   ///
   /// Returns false when the native player has not been initialized yet; the
   /// flag is retried from [_markSourceLoaded] once a source is attached.
   Future<bool> _pushMonoSettingToJustAudio() async {
-    if (!AudioCapabilities.isAndroid) return false;
+    if (!AudioCapabilities.isAndroid || _monoAudioPluginUnsupported) return false;
     final player = _justAudioPlayer;
     if (player == null) return false;
     try {
       await player.setMonoAudio(_monoAudio);
       return true;
+    } on MissingPluginException {
+      _monoAudioPluginUnsupported = true;
+      debugPrint(
+        '[MusicPlayerController] setMonoAudio unsupported on this Android build; skipping further calls',
+      );
+      return false;
     } catch (e) {
       debugPrint('[MusicPlayerController] setMonoAudio failed: $e');
       return false;
@@ -1312,14 +1322,29 @@ class MusicPlayerController extends ChangeNotifier {
       }
     }());
     _initPlaybackLifecycleListener();
-    // Pre-extract offline audio assets so they are ready on disk immediately
-    unawaited(
-      _preExtractBundledAssets().catchError((e) {
+    // Pre-extract offline audio assets after the first dashboard frames so
+    // startup stays smooth.
+    Future<void> preExtract() async {
+      if (_disposed) return;
+      try {
+        await _preExtractBundledAssets();
+      } catch (e) {
         debugPrint(
           '[MusicPlayerController] _preExtractBundledAssets skipped: $e',
         );
-      }),
-    );
+      }
+    }
+
+    final isTestEnv =
+        !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+    if (isTestEnv) {
+      unawaited(preExtract());
+    } else {
+      _preExtractTimer = Timer(
+        const Duration(milliseconds: 1500),
+        () => unawaited(preExtract()),
+      );
+    }
     unawaited(_loadEqualizerPreset());
     unawaited(_abandonedRemoteLoaded);
   }
@@ -1331,6 +1356,8 @@ class MusicPlayerController extends ChangeNotifier {
   static const String _windowsVolumeSetting = 'windows_app_volume';
   static const String _windowsMutedSetting = 'windows_app_muted';
   Timer? _windowsVolumePersistTimer;
+  Timer? _preExtractTimer;
+  Timer? _postStartupTasksTimer;
 
   /// Set when the user moves the slider before the async restore finishes, so
   /// a late restore cannot overwrite their choice.
@@ -2739,12 +2766,15 @@ class MusicPlayerController extends ChangeNotifier {
       }
 
       final savedPlaylists = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(uid);
+          .getImportedPlaylistsForUser(uid, allSettings: allSettings);
       if (savedPlaylists.isEmpty) {
         notifyListeners();
         return;
       }
 
+      // Index offline audio dirs once so loading hundreds of songs does O(1)
+      // map lookups instead of thousands of sequential File.exists() calls.
+      final offlineAudioIndex = await _buildOfflineAudioIndex();
       var hasChanges = false;
       for (final pData in savedPlaylists) {
         final playlistId = pData['id'] as String;
@@ -2797,9 +2827,13 @@ class MusicPlayerController extends ChangeNotifier {
             isYouTubeAudio = true;
           }
 
-          final cachedFile = await _findCachedAudioFile(songId);
+          final cachedFile = offlineAudioIndex[songId];
           if (cachedFile != null) {
-            if (await _isCompleteOfflineFile(songId, cachedFile)) {
+            if (await _isCompleteOfflineFile(
+              songId,
+              cachedFile,
+              songRow: s,
+            )) {
               resolvedAudio = cachedFile.path;
               isPreview = false;
               isYouTubeAudio = false;
@@ -2810,7 +2844,7 @@ class MusicPlayerController extends ChangeNotifier {
               // Delete incomplete or 30s preview clips so the full track can
               // resolve on the live network.
               try {
-                cachedFile.deleteSync();
+                await cachedFile.delete();
               } catch (_) {}
               _invalidateOfflineLookup(songId);
               resolvedAudio = '';
@@ -2831,14 +2865,15 @@ class MusicPlayerController extends ChangeNotifier {
               isYouTubeAudio = true;
             } else {
               final f = File(resolvedAudio);
-              final length = f.existsSync() ? f.lengthSync() : 0;
+              final exists = await f.exists();
+              final length = exists ? await f.length() : 0;
               final isPreviewFile =
                   isPreview && length < _previewFileSizeThreshold;
-              if (!f.existsSync() ||
+              if (!exists ||
                   length < _minimumAudioFileBytes ||
                   isPreviewFile) {
                 try {
-                  if (f.existsSync()) f.deleteSync();
+                  if (exists) await f.delete();
                 } catch (_) {}
                 resolvedAudio = '';
                 isPreview = false;
@@ -3503,44 +3538,61 @@ class MusicPlayerController extends ChangeNotifier {
                     _offlineFallbackIds.contains(s.id)),
           )
           .toList();
-      if (toEnrich.isNotEmpty) {
-        _enrichImportedSongs(toEnrich);
-      }
-
-      // Resolve every still-silent track across all accounts, one by one,
-      // in the background (results are saved permanently).
-      // ignore: discarded_futures
-      _backfillSilentTracks();
-
-      // Backfill missing song artworks across the entire library from iTunes
-      _backfillMissingSongArtworks();
-
       // Ensure internal Explore radio stations are never in the user's Library
       _playlists.removeWhere((p) => isExploreRadioPlaylist(p.id));
 
-      // Automatically download saved playlists with undownloaded tracks using 3 workers.
-      // Defer until cloud reconciliation finishes so download-only saves cannot
-      // advance a stale cached playlist's updated_at before cloud restore runs.
+      // Network-heavy work starts after the first dashboard frames so it does
+      // not compete with the startup animation for the UI thread.
       final isTestEnv =
           !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-      if (_autoDownloadOnImport && !isTestEnv && !deferCloudDependentWrites) {
-        for (final pl in _playlists) {
-          final plSongs = _allSongs
-              .where((s) => pl.songIds.contains(s.id))
-              .toList();
-          final hasUndownloaded = plSongs.any((s) => !isSongDownloaded(s.id));
-          if (hasUndownloaded) {
-            unawaited(
-              downloadPlaylistSongs(
-                plSongs,
-                playlist: pl,
-                title: pl.title,
-                subtitle: pl.subtitle,
-                maxConcurrentWorkers: 3,
-              ),
-            );
+      final autoDownload = _autoDownloadOnImport &&
+          !isTestEnv &&
+          !deferCloudDependentWrites;
+      void runPostStartupTasks() {
+        if (_disposed) return;
+        if (toEnrich.isNotEmpty) {
+          _enrichImportedSongs(toEnrich);
+        }
+
+        // Resolve every still-silent track across all accounts, one by one,
+        // in the background (results are saved permanently).
+        // ignore: discarded_futures
+        _backfillSilentTracks();
+
+        // Backfill missing song artworks across the entire library from iTunes
+        _backfillMissingSongArtworks();
+
+        // Automatically download saved playlists with undownloaded tracks
+        // using 3 workers.
+        if (autoDownload) {
+          for (final pl in _playlists) {
+            final plSongs = _allSongs
+                .where((s) => pl.songIds.contains(s.id))
+                .toList();
+            final hasUndownloaded = plSongs.any((s) => !isSongDownloaded(s.id));
+            if (hasUndownloaded) {
+              unawaited(
+                downloadPlaylistSongs(
+                  plSongs,
+                  playlist: pl,
+                  title: pl.title,
+                  subtitle: pl.subtitle,
+                  maxConcurrentWorkers: 3,
+                ),
+              );
+            }
           }
         }
+      }
+
+      if (isTestEnv) {
+        runPostStartupTasks();
+      } else {
+        _postStartupTasksTimer?.cancel();
+        _postStartupTasksTimer = Timer(
+          const Duration(milliseconds: 1500),
+          runPostStartupTasks,
+        );
       }
     } catch (e) {
       debugPrint('[MusicPlayerController] loadSavedPlaylists skipped: $e');
@@ -4714,13 +4766,13 @@ class MusicPlayerController extends ChangeNotifier {
         final dirs = await _offlineCandidateDirs();
         for (final dir in dirs) {
           if (!await dir.exists()) continue;
-          final list = dir.listSync();
+          final list = await dir.list().toList();
           for (final f in list) {
             if (f is File) {
               final name = p.basename(f.path);
               final ext = p.extension(name).toLowerCase();
               if (!_audioExtensions.contains(ext)) continue;
-              final length = f.lengthSync();
+              final length = await f.length();
               if (length < _minimumAudioFileBytes) continue;
               final songId = p.basenameWithoutExtension(name);
               // Large files are trustworthy by size alone; smaller ones must
@@ -4748,7 +4800,7 @@ class MusicPlayerController extends ChangeNotifier {
           final cached = await _findCachedAudioFile(s.id);
           if (cached != null &&
               _isPersistentDownloadPath(cached.path) &&
-              cached.existsSync() &&
+              await cached.exists() &&
               await _isCompleteOfflineFile(s.id, cached)) {
             _downloadedSongIds.add(s.id);
             final wasPreview = s.isPreview;
@@ -6296,12 +6348,16 @@ class MusicPlayerController extends ChangeNotifier {
   /// preview or a truncated stream. Files at/above the legacy preview cutoff
   /// are always trusted; smaller files are trusted only when the database
   /// records this exact path as a non-preview download.
-  Future<bool> _isCompleteOfflineFile(String songId, File file) async {
+  Future<bool> _isCompleteOfflineFile(
+    String songId,
+    File file, {
+    Map<String, Object?>? songRow,
+  }) async {
     try {
       final length = await file.length();
       if (length < _minimumAudioFileBytes) return false;
       if (length >= _previewFileSizeThreshold) return true;
-      final row = await LocalDatabase.instance.getImportedSong(songId);
+      final row = songRow ?? await LocalDatabase.instance.getImportedSong(songId);
       if (row == null) return false;
       final isPreview = (row['is_preview'] as int? ?? 0) == 1;
       if (isPreview) return false;
@@ -6613,6 +6669,34 @@ class MusicPlayerController extends ChangeNotifier {
   @visibleForTesting
   Future<void> runOriginalRefilterV8ForTesting() =>
       _runOriginalRefilterV8(force: true);
+
+  /// Lists every offline candidate directory once and returns `songId -> File`
+  /// for files larger than 1024 bytes, avoiding thousands of per-song probes.
+  Future<Map<String, File>> _buildOfflineAudioIndex() async {
+    final index = <String, File>{};
+    if (kIsWeb) return index;
+    final dirs = await _offlineCandidateDirs();
+    for (final dir in dirs) {
+      try {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          final ext = p.extension(entity.path).toLowerCase();
+          if (!_audioExtensions.contains(ext)) continue;
+          final id = p.basenameWithoutExtension(entity.path);
+          if (index.containsKey(id)) continue;
+          try {
+            if (await entity.length() > 1024) {
+              index[id] = entity;
+              _audioLookupMemo[id] = entity;
+              _staticAudioLookupMemo[id] = entity;
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    return index;
+  }
 
   Future<File?> _findCachedAudioFile(String songId) async {
     final memo = _audioLookupMemo[songId];
@@ -11643,7 +11727,9 @@ class MusicPlayerController extends ChangeNotifier {
         );
         return;
       }
-      final decoded = jsonDecode(raw);
+      final decoded = raw.length > 8192
+          ? await compute(_decodePlaybackStateJson, raw)
+          : jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
       final rawQueue = decoded['queue'];
       if (rawQueue is! List || rawQueue.isEmpty) return;
@@ -11712,6 +11798,8 @@ class MusicPlayerController extends ChangeNotifier {
     _importRetryTimer?.cancel();
     _connectivityTimer?.cancel();
     _windowsVolumePersistTimer?.cancel();
+    _preExtractTimer?.cancel();
+    _postStartupTasksTimer?.cancel();
     if (AudioCapabilities.isWindows) {
       // Flush the debounced slider value so a quick close keeps the last level.
       unawaited(

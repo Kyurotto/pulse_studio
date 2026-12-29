@@ -20,7 +20,6 @@ import '../widgets/bottom_player_bar.dart';
 import '../widgets/spotify_lyrics_sheet.dart';
 import '../widgets/spotify_import_dialog.dart';
 import '../widgets/song_artwork_widget.dart';
-import '../services/display_rate_service.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
 import '../services/device_connect_models.dart';
@@ -209,7 +208,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     );
     WidgetsBinding.instance.addObserver(this);
     _pageScrollController.addListener(_onPageScroll);
-    DisplayRateService.instance.initialize();
+    // Refresh-rate selection runs after launch (see _postLaunchInit) so the
+    // display mode does not change while the startup spinner is visible.
     _authSub = AuthService.instance.authChanges.listen((_) {
       if (mounted) {
         setState(() {
