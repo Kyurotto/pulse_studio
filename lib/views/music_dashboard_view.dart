@@ -28,6 +28,8 @@ import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
 import '../services/system_tray_service.dart';
+import '../data/trending_radio_curation.dart';
+import 'trending_radio_view.dart';
 
 class MusicDashboardView extends StatefulWidget {
   final MusicPlayerController? controller;
@@ -201,6 +203,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     _lastIsMuted = _controller.isMuted;
     _lastExplicitNoticeVersion = _controller.explicitBlockNoticeVersion;
     _controller.addListener(_onStateChange);
+    _radioService.collectionsRevision.addListener(_onCollectionsChanged);
     SystemTrayService.instance.attachController(_controller);
     SystemTrayService.instance.windowVisible.addListener(
       _onWindowVisibilityChanged,
@@ -325,6 +328,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     } catch (_) {}
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
+    await _radioService.syncTrendingCollections();
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -679,6 +683,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     }
     SystemTrayService.instance.detachController(_controller);
     _controller.removeListener(_onStateChange);
+    _radioService.collectionsRevision.removeListener(_onCollectionsChanged);
     _pageScrollController
       ..removeListener(_onPageScroll)
       ..dispose();
@@ -687,6 +692,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     }
     _searchTextController.dispose();
     super.dispose();
+  }
+
+  void _onCollectionsChanged() {
+    if (mounted) setState(() {});
   }
 
   void _openPlaylist(String playlistId) {
@@ -858,6 +867,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   Future<void> _refreshRadioDashboard() async {
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
+    await _radioService.syncTrendingCollections(force: true);
     // Refresh the dynamic Popular Radio and New Releases rows too, but never
     // block the RefreshIndicator on slow network searches.
     unawaited(_loadDynamicRadios());
@@ -1794,13 +1804,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
         _buildNewReleaseSection(isMobile),
         const SizedBox(height: 28),
       ],
-      if (_radioService.getTikTokTrendingStations().isNotEmpty) ...[
-        _buildTikTokTrendingSection(
-          _radioService.getTikTokTrendingStations(),
-          isMobile,
-        ),
-        const SizedBox(height: 28),
-      ],
+      _buildTrendingRadioSection(isMobile),
+      const SizedBox(height: 28),
       if (_recommendedStations.isNotEmpty) ...[
         _buildRecommendedStationsSection(isMobile),
         const SizedBox(height: 28),
@@ -2136,16 +2141,41 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     );
   }
 
-  Widget _buildTikTokTrendingSection(
-    List<RadioStation> stations,
-    bool isMobile,
-  ) {
-    return _buildStationRail(
-      title: 'TikTok Trending Radio',
-      subtitle: 'Global TikTok trending sounds, one station per year.',
-      stations: stations,
-      isMobile: isMobile,
-      emptyLabel: '',
+  Widget _buildTrendingRadioSection(bool isMobile) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader(
+          'Trending Radio',
+          'TikTok dance hits, movie soundtracks, and throwback viral songs.',
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: trendingRadioCategories.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 16),
+            itemBuilder: (context, index) {
+              final category = trendingRadioCategories[index];
+              return _TrendingCategoryCard(
+                category: category,
+                onTap: () => _openTrendingCategory(category),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openTrendingCategory(TrendingRadioCategory category) {
+    Navigator.of(context).push(
+      TrendingRadioScreen.route(
+        category: category,
+        radioService: _radioService,
+        controller: _controller,
+      ),
     );
   }
 
@@ -2512,7 +2542,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
         : _radioService.getPopularRadios();
     final opmRadios = _radioService.getOpmRadios();
     final globalRadios = _radioService.getGlobalRadios();
-    final tiktokStations = _radioService.getTikTokTrendingStations();
 
     if (_isLoadingDynamicRadios && _dynamicPopularRadios.isEmpty) {
       return ExploreSkeleton(reduceAnimations: _controller.reduceAnimations);
@@ -2597,10 +2626,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
         const SizedBox(height: 36),
 
-        if (tiktokStations.isNotEmpty) ...[
-          _buildTikTokTrendingSection(tiktokStations, false),
-          const SizedBox(height: 36),
-        ],
+        _buildTrendingRadioSection(false),
+        const SizedBox(height: 36),
 
         // Section 2: "More like Sugarfree" (OPM Radio) matching Screenshot 3
         Row(
@@ -3570,6 +3597,92 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendingCategoryCard extends StatelessWidget {
+  final TrendingRadioCategory category;
+  final VoidCallback onTap;
+
+  const _TrendingCategoryCard({required this.category, required this.onTap});
+
+  IconData get _icon {
+    switch (category.id) {
+      case 'movie':
+        return Icons.movie_rounded;
+      case 'throwback':
+        return Icons.replay_rounded;
+      default:
+        return Icons.music_note_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: category.name,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: 240,
+          child: Material(
+            color: AppTheme.cardSurfaceOf(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: AppTheme.borderOf(context)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: category.gradientColors,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: Icon(_icon, size: 20, color: Colors.black87),
+                    ),
+                    const Spacer(),
+                    Text(
+                      category.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimaryOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      category.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
