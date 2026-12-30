@@ -901,7 +901,7 @@ void main() {
     );
 
     test(
-      'fastImportRadioStation immediately initiates YouTube locating for radio songs',
+      'fastImportRadioStation adds radio metadata without initiating YouTube locating',
       () {
         final controller = MusicPlayerController();
 
