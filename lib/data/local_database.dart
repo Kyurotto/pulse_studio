@@ -15,6 +15,7 @@ import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import '../models/cloud_sync_outcome.dart';
 import '../models/listening_history.dart';
+import '../services/cloud_radio_collection_service.dart';
 import '../services/web_offline_audio.dart';
 import 'web_database_sync.dart';
 import '../auth/auth_service.dart';
@@ -70,7 +71,7 @@ class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const _databaseName = 'pulse_music.db';
-  static const _databaseVersion = 9;
+  static const _databaseVersion = 10;
 
   static WebOfflineAudioStore? _webAudioStore;
   static WebOfflineAudioStore? _webStreamingAudioStore;
@@ -241,35 +242,9 @@ class LocalDatabase {
       if (db != null) {
         await syncWebDatabase(db);
       }
-      return;
     }
-    if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) return;
-    try {
-      final src = _databaseFilePath;
-      final db = _database;
-      if (src == null || db == null) return;
-      if (!File(src).existsSync()) return;
-      try {
-        await db.execute('PRAGMA wal_checkpoint(TRUNCATE)');
-      } catch (_) {}
-      final targetDirs = {
-        Directory.current.path,
-        r'c:\Users\johnl\All Codes\music',
-      };
-      for (final targetDir in targetDirs) {
-        try {
-          final dest = path.join(targetDir, _databaseName);
-          if (src == dest) continue;
-          await File(src).copy(dest);
-          for (final suffix in ['-wal', '-shm']) {
-            final sidecar = File('$src$suffix');
-            if (await sidecar.exists()) {
-              await sidecar.copy('$dest$suffix');
-            }
-          }
-        } catch (_) {}
-      }
-    } catch (_) {}
+    // Desktop SQLite lives in the app support directory only. Do not copy it
+    // into the working directory or a developer-specific folder.
   }
 
   Future<void> syncToWorkspace() => _syncToWorkspace();
@@ -698,119 +673,119 @@ class LocalDatabase {
       final linkRepairsDone =
           flagRows.isNotEmpty && flagRows.first['value'] == '1';
       if (!linkRepairsDone) {
-      // 3. Fix 2000's playlist (remove Ed Sheeran 'perfect' hijack, insert Simple Plan 'Perfect')
-      const simplePlanId = 'spotify-4j3X4KX8rURekAVIFUhI23';
-      await db.rawInsert(
-        '''
+        // 3. Fix 2000's playlist (remove Ed Sheeran 'perfect' hijack, insert Simple Plan 'Perfect')
+        const simplePlanId = 'spotify-4j3X4KX8rURekAVIFUhI23';
+        await db.rawInsert(
+          '''
         INSERT OR REPLACE INTO imported_songs (id, title, artist, album, duration_ms, image_url, audio_url, lyrics, genre, is_preview, is_youtube_audio, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, '', '[]', 'Rock', 0, 1, ?)
       ''',
-        [
-          simplePlanId,
-          'Perfect',
-          'Simple Plan',
-          'No Pads, No Helmets...Just Balls',
-          277560,
-          'https://i.scdn.co/image/ab67616d0000b2732a3fcce8877bc9eb8903cb64',
-          DateTime.now().millisecondsSinceEpoch,
-        ],
-      );
+          [
+            simplePlanId,
+            'Perfect',
+            'Simple Plan',
+            'No Pads, No Helmets...Just Balls',
+            277560,
+            'https://i.scdn.co/image/ab67616d0000b2732a3fcce8877bc9eb8903cb64',
+            DateTime.now().millisecondsSinceEpoch,
+          ],
+        );
 
-      const hinderId = 'spotify-40LQiUUUKXVGyNs09lHVjW';
-      final year2000Playlists = await db.rawQuery(
-        "SELECT id FROM imported_playlists WHERE title LIKE '%2000%'",
-      );
-      for (final row in year2000Playlists) {
-        final pid = row['id'] as String;
-        await db.delete(
-          'imported_playlist_songs',
-          where: 'playlist_id = ? AND song_id = ?',
-          whereArgs: [pid, 'perfect'],
+        const hinderId = 'spotify-40LQiUUUKXVGyNs09lHVjW';
+        final year2000Playlists = await db.rawQuery(
+          "SELECT id FROM imported_playlists WHERE title LIKE '%2000%'",
         );
-        await db.update(
-          'imported_playlist_songs',
-          {'position': 0},
-          where: 'playlist_id = ? AND song_id = ?',
-          whereArgs: [pid, hinderId],
-        );
+        for (final row in year2000Playlists) {
+          final pid = row['id'] as String;
+          await db.delete(
+            'imported_playlist_songs',
+            where: 'playlist_id = ? AND song_id = ?',
+            whereArgs: [pid, 'perfect'],
+          );
+          await db.update(
+            'imported_playlist_songs',
+            {'position': 0},
+            where: 'playlist_id = ? AND song_id = ?',
+            whereArgs: [pid, hinderId],
+          );
+          await db.rawInsert(
+            'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 1)',
+            [pid, simplePlanId],
+          );
+        }
+
+        // 4. Fix Maroon 5 Radio (remove 'just-the-way-you-are' at pos 0, set 'Maps' at pos 0)
+        const mapsId = 'spotify-4gbVRS8gloEluzf0GzDOFc';
         await db.rawInsert(
-          'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 1)',
-          [pid, simplePlanId],
-        );
-      }
-
-      // 4. Fix Maroon 5 Radio (remove 'just-the-way-you-are' at pos 0, set 'Maps' at pos 0)
-      const mapsId = 'spotify-4gbVRS8gloEluzf0GzDOFc';
-      await db.rawInsert(
-        '''
+          '''
         INSERT OR REPLACE INTO imported_songs (id, title, artist, album, duration_ms, image_url, audio_url, lyrics, genre, is_preview, is_youtube_audio, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, '', '[]', 'Pop', 0, 1, ?)
       ''',
-        [
-          mapsId,
-          'Maps',
-          'Maroon 5',
-          'V',
-          189960,
-          'https://i.scdn.co/image/ab67616d0000b27393437d7a74ee21e05d045d47',
-          DateTime.now().millisecondsSinceEpoch,
-        ],
-      );
-
-      final maroonPlaylists = await db.rawQuery(
-        "SELECT id FROM imported_playlists WHERE title LIKE '%Maroon%'",
-      );
-      for (final row in maroonPlaylists) {
-        final pid = row['id'] as String;
-        await db.delete(
-          'imported_playlist_songs',
-          where: 'playlist_id = ? AND song_id = ? AND position = 0',
-          whereArgs: [pid, 'just-the-way-you-are'],
+          [
+            mapsId,
+            'Maps',
+            'Maroon 5',
+            'V',
+            189960,
+            'https://i.scdn.co/image/ab67616d0000b27393437d7a74ee21e05d045d47',
+            DateTime.now().millisecondsSinceEpoch,
+          ],
         );
+
+        final maroonPlaylists = await db.rawQuery(
+          "SELECT id FROM imported_playlists WHERE title LIKE '%Maroon%'",
+        );
+        for (final row in maroonPlaylists) {
+          final pid = row['id'] as String;
+          await db.delete(
+            'imported_playlist_songs',
+            where: 'playlist_id = ? AND song_id = ? AND position = 0',
+            whereArgs: [pid, 'just-the-way-you-are'],
+          );
+          await db.rawInsert(
+            'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
+            [pid, mapsId],
+          );
+        }
+
+        // 5. Fix Bruno Mars Mix (remove 'just-the-way-you-are' at pos 0, set 'Locked out of Heaven' at pos 0)
+        const lockedId = 'spotify-5g7sDjBhZ4I3gcFIpkrLuI';
         await db.rawInsert(
-          'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
-          [pid, mapsId],
-        );
-      }
-
-      // 5. Fix Bruno Mars Mix (remove 'just-the-way-you-are' at pos 0, set 'Locked out of Heaven' at pos 0)
-      const lockedId = 'spotify-5g7sDjBhZ4I3gcFIpkrLuI';
-      await db.rawInsert(
-        '''
+          '''
         INSERT OR REPLACE INTO imported_songs (id, title, artist, album, duration_ms, image_url, audio_url, lyrics, genre, is_preview, is_youtube_audio, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, '', '[]', 'Pop', 0, 1, ?)
       ''',
-        [
-          lockedId,
-          'Locked out of Heaven',
-          'Bruno Mars',
-          'Unorthodox Jukebox',
-          233480,
-          'https://i.scdn.co/image/ab67616d0000b2739e495fb707973f3390850eea',
-          DateTime.now().millisecondsSinceEpoch,
-        ],
-      );
-
-      final brunoPlaylists = await db.rawQuery(
-        "SELECT id FROM imported_playlists WHERE title LIKE '%Bruno Mars%'",
-      );
-      for (final row in brunoPlaylists) {
-        final pid = row['id'] as String;
-        await db.delete(
-          'imported_playlist_songs',
-          where: 'playlist_id = ? AND song_id = ? AND position = 0',
-          whereArgs: [pid, 'just-the-way-you-are'],
+          [
+            lockedId,
+            'Locked out of Heaven',
+            'Bruno Mars',
+            'Unorthodox Jukebox',
+            233480,
+            'https://i.scdn.co/image/ab67616d0000b2739e495fb707973f3390850eea',
+            DateTime.now().millisecondsSinceEpoch,
+          ],
         );
-        await db.rawInsert(
-          'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
-          [pid, lockedId],
-        );
-      }
 
-      await db.insert('app_settings', {
-        'key': linkRepairFlagKey,
-        'value': '1',
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+        final brunoPlaylists = await db.rawQuery(
+          "SELECT id FROM imported_playlists WHERE title LIKE '%Bruno Mars%'",
+        );
+        for (final row in brunoPlaylists) {
+          final pid = row['id'] as String;
+          await db.delete(
+            'imported_playlist_songs',
+            where: 'playlist_id = ? AND song_id = ? AND position = 0',
+            whereArgs: [pid, 'just-the-way-you-are'],
+          );
+          await db.rawInsert(
+            'INSERT OR REPLACE INTO imported_playlist_songs (playlist_id, song_id, position) VALUES (?, ?, 0)',
+            [pid, lockedId],
+          );
+        }
+
+        await db.insert('app_settings', {
+          'key': linkRepairFlagKey,
+          'value': '1',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
 
       // 6. Ensure john1@example.com (user 6), novi@example.com (user 5), and john@example.com (user 3) have all imported playlists
@@ -1053,6 +1028,7 @@ class LocalDatabase {
     ''');
     await _createAccountTables(database);
     await _createImportedPlaylistTables(database);
+    await _createSyncOutboxTable(database);
   }
 
   Future<void> _upgradeDatabase(
@@ -1098,6 +1074,26 @@ class LocalDatabase {
         );
       } catch (_) {}
     }
+    if (oldVersion < 10) {
+      await _createSyncOutboxTable(database);
+    }
+  }
+
+  /// Durable queue for cloud writes that failed (offline, timeout, error).
+  /// One row per account + kind + document; a newer edit replaces the row.
+  Future<void> _createSyncOutboxTable(Database database) async {
+    await database.execute('''
+      CREATE TABLE IF NOT EXISTS sync_outbox (
+        uid TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        payload TEXT,
+        updated_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_retry_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (uid, kind, doc_id)
+      )
+    ''');
   }
 
   Future<void> _createImportedPlaylistTables(Database database) async {
@@ -2460,8 +2456,7 @@ class LocalDatabase {
       'deleted_playlist_$logicalId',
       playlistDeletedAtKey(logicalId),
       if (cleanLogicalId != logicalId) 'deleted_playlist_$cleanLogicalId',
-      if (cleanLogicalId != logicalId)
-        playlistDeletedAtKey(cleanLogicalId),
+      if (cleanLogicalId != logicalId) playlistDeletedAtKey(cleanLogicalId),
     };
 
     if (!isScoped && title != null && title.isNotEmpty) {
@@ -2794,14 +2789,14 @@ class LocalDatabase {
             ? 1
             : 0,
         'is_youtube_audio':
-            (song['is_youtube_audio'] == true ||
-                song['is_youtube_audio'] == 1)
+            (song['is_youtube_audio'] == true || song['is_youtube_audio'] == 1)
             ? 1
             : 0,
         if (song['youtube_video_id'] != null)
           'youtube_video_id': song['youtube_video_id'] as String,
-        'is_explicit':
-            (song['is_explicit'] == true || song['is_explicit'] == 1) ? 1 : 0,
+        'is_explicit': (song['is_explicit'] == true || song['is_explicit'] == 1)
+            ? 1
+            : 0,
         'updated_at': now,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
 
@@ -3997,6 +3992,78 @@ class LocalDatabase {
     return freedBytes;
   }
 
+  /// Deletes the oldest temporary playback cache files until the cache fits
+  /// inside [limitBytes].
+  ///
+  /// Files are evicted by last-modified time (least recently cached first) and
+  /// the files of [protectSongId] (the track playing now) are never removed.
+  /// Permanent offline downloads are untouched. Returns the freed bytes.
+  static Future<int> enforceLocalAudioCacheLimit({
+    required int limitBytes,
+    String? protectSongId,
+    List<Directory>? dirs,
+  }) async {
+    if (kIsWeb || limitBytes <= 0) return 0;
+    final protected = (protectSongId ?? '').trim();
+    final files = <({File file, int size, DateTime modified})>[];
+    var total = 0;
+    final seen = <String>{};
+    for (final dir in dirs ?? await getLocalAudioCacheDirs()) {
+      try {
+        if (!await dir.exists()) continue;
+        await for (final entity in dir.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          if (entity is! File) continue;
+          final normalized = path.normalize(path.absolute(entity.path));
+          if (!seen.add(normalized)) continue;
+          final name = path.basename(normalized);
+          // Skip files mid-download and the current track.
+          if (name.endsWith('.tmp')) continue;
+          if (protected.isNotEmpty && name.startsWith('$protected.')) {
+            continue;
+          }
+          try {
+            final stat = await entity.stat();
+            total += stat.size;
+            files.add((file: entity, size: stat.size, modified: stat.modified));
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    if (total <= limitBytes) return 0;
+    files.sort((a, b) => a.modified.compareTo(b.modified));
+    var freedBytes = 0;
+    final deletedPaths = <String>[];
+    for (final entry in files) {
+      if (total - freedBytes <= limitBytes) break;
+      try {
+        await entry.file.delete();
+        freedBytes += entry.size;
+        deletedPaths.add(entry.file.path);
+      } catch (_) {}
+    }
+    if (freedBytes > 0) {
+      if (dirs == null) {
+        // Drop database references that pointed at evicted cache audio.
+        try {
+          final db = await LocalDatabase.instance.database;
+          for (final deletedPath in deletedPaths) {
+            await db.update(
+              'imported_songs',
+              {'audio_url': ''},
+              where: 'audio_url = ?',
+              whereArgs: [deletedPath],
+            );
+          }
+        } catch (_) {}
+      }
+      notifyAudioCacheChanged();
+    }
+    return freedBytes;
+  }
+
   /// Automatically inspects unlinked imported songs and links any full-length
   /// audio files already cached on disk (>= 1.6MB).
   Future<void> autoHealCachedImportedSongs() async {
@@ -4238,15 +4305,37 @@ class LocalDatabase {
                   },
                 )
                 .toList(),
-          }, SetOptions(merge: true));
+          }, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 20));
+      try {
+        await removeSyncOutboxEntry(
+          uid: user.uid,
+          kind: syncOutboxKindPlaylist,
+          docId: docId,
+        );
+      } catch (_) {}
       return const CloudSyncOutcome.synced();
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore playlist sync failed: $e');
+      try {
+        await enqueueSyncOutbox(
+          uid: user.uid,
+          kind: syncOutboxKindPlaylist,
+          docId: docId,
+          updatedAt: now,
+        );
+      } catch (_) {}
       return CloudSyncOutcome.pending(e);
     }
   }
 
   static const _pendingTombstonePrefix = 'pending_tombstone_';
+
+  static const syncOutboxKindPlaylist = 'playlist';
+  static const syncOutboxKindTombstone = 'tombstone';
+  static const syncOutboxKindRadio = 'radio';
+  static const _outboxBaseDelaySeconds = 30;
+  static const _outboxMaxDelaySeconds = 300;
 
   @visibleForTesting
   static String pendingTombstoneKey(String uid, String docId) =>
@@ -4294,27 +4383,214 @@ class LocalDatabase {
         .doc(uid)
         .collection('imported_playlists')
         .doc(docId);
-    return firestore.runTransaction<bool>((tx) async {
-      final snap = await tx.get(ref);
-      if (snap.exists) {
-        final data = snap.data();
-        final remoteUpdated = _timestampMillis(data?['updated_at']);
-        final remoteDeleted = data?['is_deleted'] == true;
-        // Never overwrite a strictly newer live re-import or regress a newer
-        // (or equal) tombstone. Returning true lets the caller clear the
-        // superseded pending queue entry.
-        if ((!remoteDeleted && remoteUpdated > updatedAt) ||
-            (remoteDeleted && remoteUpdated >= updatedAt)) {
+    return firestore
+        .runTransaction<bool>((tx) async {
+          final snap = await tx.get(ref);
+          if (snap.exists) {
+            final data = snap.data();
+            final remoteUpdated = _timestampMillis(data?['updated_at']);
+            final remoteDeleted = data?['is_deleted'] == true;
+            // Never overwrite a strictly newer live re-import or regress a newer
+            // (or equal) tombstone. Returning true lets the caller clear the
+            // superseded pending queue entry.
+            if ((!remoteDeleted && remoteUpdated > updatedAt) ||
+                (remoteDeleted && remoteUpdated >= updatedAt)) {
+              return true;
+            }
+          }
+          tx.set(ref, {
+            'id': docId,
+            'is_deleted': true,
+            'updated_at': updatedAt,
+          }, SetOptions(merge: true));
           return true;
-        }
+        })
+        .timeout(const Duration(seconds: 20));
+  }
+
+  /// Queues a cloud write that failed so it is retried with backoff.
+  Future<void> enqueueSyncOutbox({
+    required String uid,
+    required String kind,
+    required String docId,
+    String? payload,
+    required int updatedAt,
+  }) async {
+    final db = await database;
+    await db.insert('sync_outbox', {
+      'uid': uid,
+      'kind': kind,
+      'doc_id': docId,
+      'payload': payload,
+      'updated_at': updatedAt,
+      'attempts': 0,
+      'next_retry_at': 0,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> removeSyncOutboxEntry({
+    required String uid,
+    required String kind,
+    required String docId,
+  }) async {
+    final db = await database;
+    await db.delete(
+      'sync_outbox',
+      where: 'uid = ? AND kind = ? AND doc_id = ?',
+      whereArgs: [uid, kind, docId],
+    );
+  }
+
+  @visibleForTesting
+  Future<List<Map<String, Object?>>> debugGetSyncOutboxRows({
+    String? uid,
+  }) async {
+    final db = await database;
+    return db.query(
+      'sync_outbox',
+      where: uid == null ? null : 'uid = ?',
+      whereArgs: uid == null ? null : [uid],
+      orderBy: 'updated_at ASC',
+    );
+  }
+
+  static int _outboxDelaySeconds(int attempts) {
+    // 30 s, 60 s, 120 s, 240 s, then 5 min cap.
+    final exponent = attempts <= 1 ? 0 : (attempts > 5 ? 4 : attempts - 1);
+    final delay = _outboxBaseDelaySeconds * (1 << exponent);
+    return delay > _outboxMaxDelaySeconds ? _outboxMaxDelaySeconds : delay;
+  }
+
+  /// Retries queued cloud writes whose backoff has elapsed, oldest first.
+  ///
+  /// Stops at the first failure so an offline device does not hammer
+  /// Firestore. A failed row gets exponential backoff (30 s, up to 5 min).
+  Future<void> drainSyncOutbox({
+    Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
+    Set<String>? kinds,
+    int? nowMillis,
+  }) async {
+    final identity = _currentCloudIdentity();
+    if (identity == null) return;
+    if (!await AuthService.instance.matchesCurrentFirebaseSession(
+      identity.uid,
+      identity.email,
+    )) {
+      return;
+    }
+    await _migrateLegacyPendingTombstones(identity.uid);
+    final now = nowMillis ?? DateTime.now().millisecondsSinceEpoch;
+    final db = await database;
+    final rows = await db.query(
+      'sync_outbox',
+      where: 'uid = ? AND next_retry_at <= ?',
+      whereArgs: [identity.uid, now],
+      orderBy: 'updated_at ASC',
+    );
+    for (final row in rows) {
+      final kind = row['kind'] as String? ?? '';
+      if (kinds != null && !kinds.contains(kind)) continue;
+      final docId = row['doc_id'] as String? ?? '';
+      if (docId.isEmpty) continue;
+      final updatedAt = row['updated_at'] as int? ?? now;
+      final attempts = (row['attempts'] as int? ?? 0) + 1;
+      bool done;
+      try {
+        done = await _dispatchOutboxRow(
+          uid: identity.uid,
+          kind: kind,
+          docId: docId,
+          payload: row['payload'] as String?,
+          updatedAt: updatedAt,
+          remoteDocs: remoteDocs,
+        );
+      } catch (e) {
+        debugPrint('[LocalDatabase] outbox retry failed: $e');
+        done = false;
       }
-      tx.set(ref, {
-        'id': docId,
-        'is_deleted': true,
-        'updated_at': updatedAt,
-      }, SetOptions(merge: true));
-      return true;
-    });
+      if (done) {
+        await removeSyncOutboxEntry(
+          uid: identity.uid,
+          kind: kind,
+          docId: docId,
+        );
+        continue;
+      }
+      final retryAt = now + _outboxDelaySeconds(attempts) * 1000;
+      await db.update(
+        'sync_outbox',
+        {'attempts': attempts, 'next_retry_at': retryAt},
+        where: 'uid = ? AND kind = ? AND doc_id = ?',
+        whereArgs: [identity.uid, kind, docId],
+      );
+      break;
+    }
+  }
+
+  /// Moves pre-outbox `pending_tombstone_*` settings into `sync_outbox` once.
+  Future<void> _migrateLegacyPendingTombstones(String uid) async {
+    final settings = await getAllSettings();
+    final prefix = '$_pendingTombstonePrefix${uid}_';
+    for (final entry in settings.entries) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final docId = entry.key.substring(prefix.length);
+      if (docId.isEmpty) continue;
+      final updatedAt =
+          int.tryParse(entry.value) ?? DateTime.now().millisecondsSinceEpoch;
+      await enqueueSyncOutbox(
+        uid: uid,
+        kind: syncOutboxKindTombstone,
+        docId: docId,
+        updatedAt: updatedAt,
+      );
+      await removeSetting(entry.key);
+    }
+  }
+
+  Future<bool> _dispatchOutboxRow({
+    required String uid,
+    required String kind,
+    required String docId,
+    required String? payload,
+    required int updatedAt,
+    Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
+  }) async {
+    if (kind == syncOutboxKindTombstone) {
+      final remote = remoteDocs?[docId];
+      // Superseded by a newer live copy or matching cloud tombstone.
+      if (remote != null &&
+          ((!remote.isDeleted && remote.updatedAt > updatedAt) ||
+              (remote.isDeleted && remote.updatedAt >= updatedAt))) {
+        return true;
+      }
+      return _writeTombstoneToCloud(uid, docId, updatedAt);
+    }
+    if (kind == syncOutboxKindPlaylist) {
+      final db = await database;
+      final rows = await db.query(
+        'imported_playlists',
+        columns: ['user_id'],
+        where: 'id = ?',
+        whereArgs: [docId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return true;
+      final ownerId = (rows.first['user_id'] as String? ?? '').trim();
+      final outcome = await resyncImportedPlaylistToCloud(
+        id: docId,
+        userId: ownerId.isEmpty ? 'default_user' : ownerId,
+      );
+      return !outcome.needsRetry;
+    }
+    if (kind == syncOutboxKindRadio) {
+      if (payload == null || payload.isEmpty) return true;
+      final decoded = jsonDecode(payload);
+      if (decoded is! Map) return true;
+      return CloudRadioCollectionService.instance.pushCollections({
+        docId: Map<String, dynamic>.from(decoded),
+      });
+    }
+    return true;
   }
 
   /// Soft-deletes a playlist across devices by writing a tombstone to Firestore.
@@ -4338,11 +4614,19 @@ class LocalDatabase {
     }
     final docId = logicalPlaylistId(playlistId);
     final updatedAt = DateTime.now().millisecondsSinceEpoch;
-    final key = pendingTombstoneKey(identity.uid, docId);
-    await setSetting(key, '$updatedAt');
+    await enqueueSyncOutbox(
+      uid: identity.uid,
+      kind: syncOutboxKindTombstone,
+      docId: docId,
+      updatedAt: updatedAt,
+    );
     try {
       if (await _writeTombstoneToCloud(identity.uid, docId, updatedAt)) {
-        await removeSetting(key);
+        await removeSyncOutboxEntry(
+          uid: identity.uid,
+          kind: syncOutboxKindTombstone,
+          docId: docId,
+        );
       }
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore tombstone failed: $e');
@@ -4357,40 +4641,10 @@ class LocalDatabase {
   /// matched by an equal/newer cloud tombstone) are cleared without writing.
   Future<void> retryPendingTombstones({
     Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
-  }) async {
-    final identity = _currentCloudIdentity();
-    if (identity == null) return;
-    if (!await AuthService.instance.matchesCurrentFirebaseSession(
-      identity.uid,
-      identity.email,
-    )) {
-      return;
-    }
-    final settings = await getAllSettings();
-    final prefix = '$_pendingTombstonePrefix${identity.uid}_';
-    for (final entry in settings.entries) {
-      if (!entry.key.startsWith(prefix)) continue;
-      final docId = entry.key.substring(prefix.length);
-      if (docId.isEmpty) continue;
-      final updatedAt =
-          int.tryParse(entry.value) ?? DateTime.now().millisecondsSinceEpoch;
-      final remote = remoteDocs?[docId];
-      if (remote != null &&
-          ((!remote.isDeleted && remote.updatedAt > updatedAt) ||
-              (remote.isDeleted && remote.updatedAt >= updatedAt))) {
-        await removeSetting(entry.key);
-        continue;
-      }
-      try {
-        if (await _writeTombstoneToCloud(identity.uid, docId, updatedAt)) {
-          await removeSetting(entry.key);
-        }
-      } catch (e) {
-        debugPrint('[LocalDatabase] pending tombstone retry failed: $e');
-        break;
-      }
-    }
-  }
+  }) => drainSyncOutbox(
+    remoteDocs: remoteDocs,
+    kinds: const {syncOutboxKindTombstone},
+  );
 
   /// Reads the remote copy of a playlist into SQLite ("newest wins").
   ///
@@ -4513,9 +4767,7 @@ class LocalDatabase {
 
   /// Returns the current SQLite ownership and version snapshot for [playlistId],
   /// used to guard deferred background repairs against stale overwrites.
-  Future<
-    ({String userId, String spotifyUrl, int updatedAt, bool isDeleted})?
-  >
+  Future<({String userId, String spotifyUrl, int updatedAt, bool isDeleted})?>
   getImportedPlaylistRepairGuard(
     String playlistId, {
     required String userId,
@@ -4616,9 +4868,7 @@ class LocalDatabase {
     // reconciliation: an empty local row (e.g. after clearImportedSongs or a
     // partial sync) would wipe valid tracks across every signed-in device.
     if (songs.isEmpty) {
-      debugPrint(
-        '[LocalDatabase] skipping empty cloud resync for $id',
-      );
+      debugPrint('[LocalDatabase] skipping empty cloud resync for $id');
       return const CloudSyncOutcome.localOnly();
     }
 

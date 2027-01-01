@@ -28,6 +28,7 @@ import '../services/local_files_import_service.dart';
 import '../services/media_kit_playback_engine.dart';
 import '../services/playback_engine.dart';
 import '../services/playlist_persistence_service.dart';
+import '../services/provider_proxy.dart';
 import '../services/radio_discovery_service.dart';
 import '../services/spotify_import_service.dart';
 import '../services/soundcloud_hls_downloader.dart';
@@ -681,8 +682,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// `lyrics_offset_ms:<songId>` so a track keeps its calibration across
   /// launches and across Windows / Android / web.
   static const String lyricsOffsetSettingPrefix = 'lyrics_offset_ms:';
-  static const String lyricsGlobalOffsetSettingKey =
-      'lyrics_offset_global_ms';
+  static const String lyricsGlobalOffsetSettingKey = 'lyrics_offset_global_ms';
   static const Duration lyricsOffsetLimit = Duration(seconds: 5);
   final Map<String, int> _lyricsOffsetsMs = <String, int>{};
   int _lyricsGlobalOffsetMs = 0;
@@ -698,9 +698,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// compensation plus this device's calibration and this song's calibration.
   Duration lyricsLeadOffsetFor(Song song) =>
       Song.defaultLyricsLeadOffset +
-      Duration(
-        milliseconds: _lyricsGlobalOffsetMs + lyricsOffsetMsFor(song),
-      );
+      Duration(milliseconds: _lyricsGlobalOffsetMs + lyricsOffsetMsFor(song));
 
   /// Nudges the lyric highlight for [song]. Positive values highlight earlier
   /// (lyrics feel ahead), negative values highlight later (lyrics feel behind).
@@ -1931,8 +1929,7 @@ class MusicPlayerController extends ChangeNotifier {
           (playlist) =>
               !LocalDatabase.isDownloadSnapshotPlaylistId(playlist.id) &&
               (playlist.title.toLowerCase() == trimmedName.toLowerCase() ||
-                  _normalizeKey(playlist.title) ==
-                      _normalizeKey(trimmedName) ||
+                  _normalizeKey(playlist.title) == _normalizeKey(trimmedName) ||
                   isSameArtistPlaylist(playlist.title, trimmedName)),
         )) {
       return false;
@@ -2002,10 +1999,7 @@ class MusicPlayerController extends ChangeNotifier {
     var playlist = targetPlaylistId == null
         ? null
         : playlistById(targetPlaylistId);
-    playlist ??= _playlistByTitle(
-      playlistName,
-      excludeDownloadSnapshots: true,
-    );
+    playlist ??= _playlistByTitle(playlistName, excludeDownloadSnapshots: true);
     playlist ??= _playlists
         .where(
           (p) =>
@@ -2261,19 +2255,24 @@ class MusicPlayerController extends ChangeNotifier {
   /// Returns the songs that were actually inserted.
   List<Song> insertRadioMetadata(MusicPlaylist playlist, List<Song> songs) {
     if (_disposed || songs.isEmpty) return const [];
-    final seenIds = _allSongs.map((s) => s.id).toSet();
     final existingSongs = songsForPlaylist(playlist.id).toList();
     final added = <Song>[];
     for (final song in songs) {
-      if (!seenIds.add(song.id) ||
-          playlist.songIds.contains(song.id) ||
+      if (playlist.songIds.contains(song.id) ||
           existingSongs.any((s) => isSameSong(s, song))) {
         continue;
       }
-      _allSongs.add(song);
-      existingSongs.add(song);
-      playlist.songIds.add(song.id);
-      added.add(song);
+      // Reuse the library copy when the same track already exists (for
+      // example in an Explore radio row) so its resolved audio is kept, and
+      // still add it to this playlist instead of skipping it.
+      final existing = _allSongs.where((s) => s.id == song.id).firstOrNull;
+      final entry = existing ?? song;
+      if (existing == null) {
+        _allSongs.add(song);
+      }
+      existingSongs.add(entry);
+      playlist.songIds.add(entry.id);
+      added.add(entry);
     }
     if (added.isEmpty) return const [];
     _markSongsChanged();
@@ -2694,8 +2693,7 @@ class MusicPlayerController extends ChangeNotifier {
     // whose id is '1' can still be backed by a live Firebase session.
     final canSyncCloud =
         uid.isNotEmpty && (!AuthService.instance.isGuest || userId != null);
-    final deferCloudDependentWrites =
-        localFirst && syncCloud && canSyncCloud;
+    final deferCloudDependentWrites = localFirst && syncCloud && canSyncCloud;
     var allowSpotifyRecovery =
         allowSpotifyRecoveryOverride ?? !deferCloudDependentWrites;
     try {
@@ -2717,13 +2715,14 @@ class MusicPlayerController extends ChangeNotifier {
             unawaited(
               CloudPlaylistSyncService.instance.watchForUser(
                 uid,
-                onRemoteChanged: () async {
-                  final watchOutcome = await CloudPlaylistSyncService.instance
-                      .restoreForUser(uid);
+                onRemoteChanged: (changedDocs) async {
+                  final result = await CloudPlaylistSyncService.instance
+                      .applyRemoteChanges(uid, changedDocs);
+                  if (!result.changed) return;
                   await _loadSavedPlaylists(
                     userId: uid,
                     syncCloud: false,
-                    allowSpotifyRecoveryOverride: watchOutcome.isSynced,
+                    allowSpotifyRecoveryOverride: result.outcome.isSynced,
                   );
                 },
               ),
@@ -2862,10 +2861,13 @@ class MusicPlayerController extends ChangeNotifier {
           var isYouTubeAudio = isYouTubeVal == 1 || isYouTubeVal == true;
           final youtubeVideoId = s['youtube_video_id'] as String? ?? '';
 
-          // Discard ephemeral googlevideo URLs as well as any 30s preview URLs
+          // Discard expired googlevideo URLs as well as any 30s preview URLs
           // (apple.com/itunes/deezer/dzcdn.net) so they automatically resolve
-          // full-length streams on the phone's live network.
-          if (resolvedAudio.contains('googlevideo.com') ||
+          // full-length streams on the phone's live network. A still-valid
+          // YouTube stream is kept so a FULL TRACK row does not flip back to
+          // LOCATING on every app restart.
+          if ((resolvedAudio.contains('googlevideo.com') &&
+                  _isGoogleVideoExpired(resolvedAudio)) ||
               resolvedAudio.contains('apple.com') ||
               resolvedAudio.contains('itunes') ||
               resolvedAudio.contains('deezer') ||
@@ -2877,10 +2879,7 @@ class MusicPlayerController extends ChangeNotifier {
 
           final cachedFile = offlineAudioIndex[songId];
           if (cachedFile != null) {
-            if (await _isCompleteOfflineFile(
-              songId,
-              cachedFile,
-            )) {
+            if (await _isCompleteOfflineFile(songId, cachedFile)) {
               resolvedAudio = cachedFile.path;
               isPreview = false;
               isYouTubeAudio = false;
@@ -2916,9 +2915,7 @@ class MusicPlayerController extends ChangeNotifier {
               final length = exists ? await f.length() : 0;
               final isPreviewFile =
                   isPreview && length < _previewFileSizeThreshold;
-              if (!exists ||
-                  length < _minimumAudioFileBytes ||
-                  isPreviewFile) {
+              if (!exists || length < _minimumAudioFileBytes || isPreviewFile) {
                 try {
                   if (exists) await f.delete();
                 } catch (_) {}
@@ -3042,7 +3039,8 @@ class MusicPlayerController extends ChangeNotifier {
               }
             }
             if (resolvedAudio.isNotEmpty &&
-                (existing.isSilentPlaceholder ||
+                (!existing.hasAudio ||
+                    existing.isSilentPlaceholder ||
                     existing.isPreview ||
                     (cachedFile != null &&
                         existing.audioUrl != cachedFile.path))) {
@@ -3100,8 +3098,7 @@ class MusicPlayerController extends ChangeNotifier {
             final wasStale =
                 savedSongs.length != songIds.length ||
                 freshSongs.any(
-                  (song) =>
-                      !savedSongs.any((saved) => isSameSong(saved, song)),
+                  (song) => !savedSongs.any((saved) => isSameSong(saved, song)),
                 );
             if (wasStale) {
               final merged = <Song>[];
@@ -3180,8 +3177,9 @@ class MusicPlayerController extends ChangeNotifier {
           }
           _playlists.removeWhere((p) => p.id == playlistId);
         } else {
-          final isSnapshot =
-              LocalDatabase.isDownloadSnapshotPlaylistId(playlistId);
+          final isSnapshot = LocalDatabase.isDownloadSnapshotPlaylistId(
+            playlistId,
+          );
           final existingPlaylistIdx = _playlists.indexWhere(
             (p) =>
                 p.id == playlistId ||
@@ -3318,7 +3316,9 @@ class MusicPlayerController extends ChangeNotifier {
             expectedUpdatedAt: pData['updated_at'] as int? ?? 0,
           );
           _activeSpotifyRepairs.add(repair);
-          unawaited(repair.whenComplete(() => _activeSpotifyRepairs.remove(repair)));
+          unawaited(
+            repair.whenComplete(() => _activeSpotifyRepairs.remove(repair)),
+          );
         }
       }
 
@@ -3663,9 +3663,8 @@ class MusicPlayerController extends ChangeNotifier {
       // not compete with the startup animation for the UI thread.
       final isTestEnv =
           !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-      final autoDownload = _autoDownloadOnImport &&
-          !isTestEnv &&
-          !deferCloudDependentWrites;
+      final autoDownload =
+          _autoDownloadOnImport && !isTestEnv && !deferCloudDependentWrites;
       void runPostStartupTasks() {
         if (_disposed) return;
         if (toEnrich.isNotEmpty) {
@@ -3744,13 +3743,14 @@ class MusicPlayerController extends ChangeNotifier {
       unawaited(
         CloudPlaylistSyncService.instance.watchForUser(
           uid,
-          onRemoteChanged: () async {
-            final watchOutcome = await CloudPlaylistSyncService.instance
-                .restoreForUser(uid);
+          onRemoteChanged: (changedDocs) async {
+            final result = await CloudPlaylistSyncService.instance
+                .applyRemoteChanges(uid, changedDocs);
+            if (!result.changed) return;
             await _loadSavedPlaylists(
               userId: uid,
               syncCloud: false,
-              allowSpotifyRecoveryOverride: watchOutcome.isSynced,
+              allowSpotifyRecoveryOverride: result.outcome.isSynced,
             );
           },
         ),
@@ -4029,9 +4029,16 @@ class MusicPlayerController extends ChangeNotifier {
         for (final term in terms) {
           for (final entity in const ['album', 'song']) {
             final query = Uri.encodeQueryComponent(term);
-            final url = Uri.parse(
-              'https://itunes.apple.com/search?term=$query&entity=$entity&limit=1',
-            );
+            final url =
+                ProviderProxy.searchUri(
+                  'itunes',
+                  term,
+                  limit: 1,
+                  entity: entity,
+                ) ??
+                Uri.parse(
+                  'https://itunes.apple.com/search?term=$query&entity=$entity&limit=1',
+                );
             final res = await client
                 .get(url)
                 .timeout(const Duration(seconds: 4));
@@ -4062,10 +4069,18 @@ class MusicPlayerController extends ChangeNotifier {
   ) async {
     try {
       final cleanTitle = _cleanSongTitle(title);
-      final query = Uri.encodeQueryComponent('$cleanTitle $artist');
-      final url = Uri.parse(
-        'https://itunes.apple.com/search?term=$query&entity=song&limit=1',
-      );
+      final rawQuery = '$cleanTitle $artist';
+      final query = Uri.encodeQueryComponent(rawQuery);
+      final url =
+          ProviderProxy.searchUri(
+            'itunes',
+            rawQuery,
+            limit: 1,
+            entity: 'song',
+          ) ??
+          Uri.parse(
+            'https://itunes.apple.com/search?term=$query&entity=song&limit=1',
+          );
       final client = http.Client();
       try {
         final res = await client.get(url).timeout(const Duration(seconds: 4));
@@ -4635,6 +4650,8 @@ class MusicPlayerController extends ChangeNotifier {
   /// offline, not by the tracks) and upgrade every silent, fallback or
   /// preview imported track, current song first.
   void _onBackOnline() {
+    // Retry cloud writes that failed while offline (no-op without a session).
+    unawaited(LocalDatabase.instance.drainSyncOutbox());
     _fullUpgradeAttemptedAt.clear();
     _lyricsLookupAttemptedAt.clear();
     _lyricsLookupFailureCount.clear();
@@ -5673,6 +5690,9 @@ class MusicPlayerController extends ChangeNotifier {
           '[MusicPlayerController] Materialised HLS audio ${song.title} '
           '($bytes bytes) to: ${targetFile.path}',
         );
+        if (!persistent) {
+          unawaited(_enforcePlaybackCacheLimit(song.id));
+        }
 
         try {
           final db = LocalDatabase.instance;
@@ -5791,6 +5811,11 @@ class MusicPlayerController extends ChangeNotifier {
 
     final isImported = _isDownloadableCatalogId(song.id);
     final isFallbackAudio = _offlineFallbackIds.contains(song.id);
+    final isLoadedCurrentSong =
+        song.id == currentSong?.id &&
+        (_isPlaying ||
+            _loadingSongId == song.id ||
+            (_audioPlayerHasSource && _loadedSongId == song.id));
     var attachedHls = false;
     // An HLS playlist is not directly playable, but it is a real
     // full-length stream: attach it so the row leaves LOCATING, then
@@ -5868,11 +5893,6 @@ class MusicPlayerController extends ChangeNotifier {
       // (playing, paused, or mid-load). Being the queue cursor is not enough:
       // at startup the first saved song becomes currentSong before the user
       // presses play, and background enrichment used to start it playing.
-      final isLoadedCurrentSong =
-          song.id == currentSong?.id &&
-          (_isPlaying ||
-              _loadingSongId == song.id ||
-              (_audioPlayerHasSource && _loadedSongId == song.id));
       // Re-applying the same stream must not reload the player. Background
       // enrichment can return the identical URL (or the same googlevideo
       // signature) while the song is mid-load; treating that as a change
@@ -5993,8 +6013,10 @@ class MusicPlayerController extends ChangeNotifier {
 
     // An attached HLS playlist is turned into a real file in the background
     // so a slow multi-megabyte download never holds an enrichment worker (or
-    // the rest of the playlist) hostage.
-    if (changed && attachedHls) {
+    // the rest of the playlist) hostage. Only do this while the song is
+    // actually loaded/playing: background enrichment of the library must not
+    // fill the playback cache on its own.
+    if (changed && attachedHls && isLoadedCurrentSong) {
       unawaited(_materializeHlsAudio(song));
     }
     if (changed) {
@@ -6503,7 +6525,8 @@ class MusicPlayerController extends ChangeNotifier {
       final length = await file.length();
       if (length < _minimumAudioFileBytes) return false;
       if (length >= _previewFileSizeThreshold) return true;
-      final row = songRow ?? await LocalDatabase.instance.getImportedSong(songId);
+      final row =
+          songRow ?? await LocalDatabase.instance.getImportedSong(songId);
       if (row == null) return false;
       final isPreviewVal = row['is_preview'];
       final isPreview = isPreviewVal == 1 || isPreviewVal == true;
@@ -7451,6 +7474,33 @@ class MusicPlayerController extends ChangeNotifier {
     newIsPreview,
   );
 
+  /// Keeps the temporary playback cache inside the user's cache limit.
+  ///
+  /// Called after playback caching adds files. Only temporary cache files are
+  /// removed; permanent offline downloads stay untouched. The track playing
+  /// now ([currentSongId]) is protected so its audio is never evicted.
+  Future<void> _enforcePlaybackCacheLimit(String currentSongId) async {
+    if (kIsWeb) return;
+    try {
+      const defaultLimitMb = 1024;
+      final raw = await LocalDatabase.instance.getSetting('cache_limit_mb');
+      final limitMb = int.tryParse(raw ?? '') ?? defaultLimitMb;
+      if (limitMb <= 0) return;
+      final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
+        limitBytes: limitMb * 1024 * 1024,
+        protectSongId: currentSongId,
+      );
+      if (freed > 0) {
+        debugPrint(
+          '[MusicPlayerController] Cache limit ${limitMb}MB evicted $freed '
+          'bytes',
+        );
+      }
+    } catch (e) {
+      debugPrint('[MusicPlayerController] cache limit error: $e');
+    }
+  }
+
   Future<void> _cacheAudioOffline(Song song) async {
     // Playback caching is temporary and separate from explicit downloads.
 
@@ -7677,6 +7727,8 @@ class MusicPlayerController extends ChangeNotifier {
             }
           } catch (_) {}
         }
+        // Playback caching just added files: enforce the cache limit.
+        unawaited(_enforcePlaybackCacheLimit(song.id));
       } else {
         if (await tempFile.exists()) {
           try {
@@ -7909,7 +7961,7 @@ class MusicPlayerController extends ChangeNotifier {
   ///
   /// Googlevideo URLs are bound to the request that resolved them; a second
   /// request can be rejected even while the player keeps streaming fine.
-  Future<String?> _freshCacheUrl(Song song) async {
+  Future<String?> _freshCacheUrl(Song song, {bool persistent = false}) async {
     try {
       final enrichment = await _enrichment.enrichTrack(
         title: song.title,
@@ -7930,7 +7982,7 @@ class MusicPlayerController extends ChangeNotifier {
       }
       if (enrichment.isHlsAudio) {
         _applyEnrichment(song, enrichment);
-        await _materializeHlsAudio(song);
+        await _materializeHlsAudio(song, persistent: persistent);
       }
     } catch (_) {}
     return null;
@@ -8364,7 +8416,7 @@ class MusicPlayerController extends ChangeNotifier {
                   streamedResponse.statusCode == 403) &&
               isGoogleVideo &&
               attempt == 0) {
-            final fresh = await _freshCacheUrl(song);
+            final fresh = await _freshCacheUrl(song, persistent: true);
             if (fresh != null && fresh != downloadUrl) {
               debugPrint(
                 '[MusicPlayerController] Retrying download for ${song.title} '

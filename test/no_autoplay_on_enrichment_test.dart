@@ -97,6 +97,48 @@ void main() {
       },
     );
 
+    test(
+      'background HLS enrichment before play does not pre-download audio',
+      () async {
+        final previousOverride =
+            MusicPlayerController.debugHlsDownloadOverride;
+        var hlsDownloads = 0;
+        MusicPlayerController.debugHlsDownloadOverride = ({
+          required playlistUrl,
+          required target,
+        }) async {
+          hlsDownloads++;
+          return 0;
+        };
+        addTearDown(() {
+          MusicPlayerController.debugHlsDownloadOverride = previousOverride;
+        });
+
+        final controller = MusicPlayerController();
+        addTearDown(controller.dispose);
+
+        final song = _importedSong(id: 'radio-dyn-no-cache-before-play');
+        controller.addSong(song);
+
+        final changed = controller.applyEnrichmentForTesting(
+          song,
+          const TrackEnrichment(
+            previewUrl: 'https://example.com/resolved-full-track.m3u8',
+            isHlsAudio: true,
+            isFullTrack: true,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+
+        expect(changed, isTrue);
+        expect(
+          hlsDownloads,
+          0,
+          reason: 'Playback cache must stay empty until the user plays music',
+        );
+      },
+    );
+
     test('enrichment still hot-swaps while user playback is active', () {
       final controller = MusicPlayerController();
       addTearDown(controller.dispose);

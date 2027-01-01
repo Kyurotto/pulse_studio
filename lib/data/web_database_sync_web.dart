@@ -3,10 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:web/web.dart' as web;
 
-/// Web implementation: synchronizes SQLite tables with browser `window.localStorage`
-/// so that user accounts, sessions, settings, and imported Spotify playlists survive
-/// Chrome desktop tab closures and browser restarts.
-const _tablesToSync = [
+/// Web legacy migration: older builds mirrored SQLite tables into browser
+/// `localStorage`, which duplicated large playlists/history and stored account
+/// password hashes and sessions there. SQLite on web is already persisted in
+/// IndexedDB by `sqflite_common_ffi_web`, so this file now only imports data
+/// from those legacy keys when the SQLite table has no rows yet, then removes
+/// the legacy key. New writes never mirror to `localStorage`.
+const _legacyTables = [
   'app_settings',
   'users',
   'user_sessions',
@@ -23,7 +26,7 @@ const _tablesToSync = [
 
 String _storageKeyFor(String table) => 'pulse_web_${table}_v1';
 
-/// Restores all persisted tables from browser localStorage into the SQLite database.
+/// Imports legacy `localStorage` rows into an empty SQLite web database.
 Future<void> restoreWebDatabase(Database db) async {
   try {
     try {
@@ -40,25 +43,57 @@ Future<void> restoreWebDatabase(Database db) async {
     } catch (_) {}
 
     final storage = web.window.localStorage;
-    for (final table in _tablesToSync) {
+    for (final table in _legacyTables) {
       final key = _storageKeyFor(table);
       final jsonStr = storage.getItem(key);
       if (jsonStr == null || jsonStr.trim().isEmpty) continue;
 
       try {
         final decoded = jsonDecode(jsonStr);
-        if (decoded is List) {
+        if (decoded is! List) {
+          storage.removeItem(key);
+          continue;
+        }
+
+        if (table == 'app_settings') {
+          // Keep settings already stored in SQLite; import only missing keys.
+          final existing = await db.query('app_settings', columns: ['key']);
+          final existingKeys = {
+            for (final row in existing)
+              if (row['key'] is String) row['key'] as String,
+          };
+          for (final item in decoded) {
+            if (item is! Map) continue;
+            final map = Map<String, dynamic>.from(item);
+            final mapKey = map['key'];
+            if (mapKey is! String || existingKeys.contains(mapKey)) continue;
+            await db.insert(
+              'app_settings',
+              map,
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          }
+        } else {
+          // SQLite (IndexedDB) is the source of truth once it has rows.
+          final countRows = await db.rawQuery(
+            'SELECT COUNT(*) AS c FROM $table',
+          );
+          final count = (countRows.first['c'] as num?)?.toInt() ?? 0;
+          if (count > 0) {
+            storage.removeItem(key);
+            continue;
+          }
           for (final item in decoded) {
             if (item is Map) {
-              final map = Map<String, dynamic>.from(item);
               await db.insert(
                 table,
-                map,
+                Map<String, dynamic>.from(item),
                 conflictAlgorithm: ConflictAlgorithm.replace,
               );
             }
           }
         }
+        storage.removeItem(key);
       } catch (e) {
         debugPrint('[WebDatabaseSync] restore table $table error: $e');
       }
@@ -72,23 +107,6 @@ Future<void> restoreWebDatabase(Database db) async {
   }
 }
 
-/// Synchronizes one or all SQLite tables to browser localStorage.
-Future<void> syncWebDatabase(Database db, {String? table}) async {
-  try {
-    final storage = web.window.localStorage;
-    final targets = table != null ? [table] : _tablesToSync;
-
-    for (final tbl in targets) {
-      if (!_tablesToSync.contains(tbl)) continue;
-      try {
-        final rows = await db.query(tbl);
-        final key = _storageKeyFor(tbl);
-        storage.setItem(key, jsonEncode(rows));
-      } catch (e) {
-        debugPrint('[WebDatabaseSync] sync table $tbl error: $e');
-      }
-    }
-  } catch (e) {
-    debugPrint('[WebDatabaseSync] syncWebDatabase error: $e');
-  }
-}
+/// No-op. Web SQLite already persists in IndexedDB, so tables are no longer
+/// mirrored into `localStorage`.
+Future<void> syncWebDatabase(Database db, {String? table}) async {}

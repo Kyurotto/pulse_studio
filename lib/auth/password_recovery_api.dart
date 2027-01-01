@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -45,10 +47,34 @@ class PasswordRecoveryVerifyResult {
 class PasswordRecoveryApi {
   final String baseUrl;
   final http.Client _client;
+  final Future<String?> Function() _idTokenProvider;
 
-  PasswordRecoveryApi({String? baseUrl, http.Client? client})
-    : baseUrl = baseUrl ?? defaultBaseUrl,
-      _client = client ?? http.Client();
+  PasswordRecoveryApi({
+    String? baseUrl,
+    http.Client? client,
+    Future<String?> Function()? idTokenProvider,
+  }) : baseUrl = baseUrl ?? defaultBaseUrl,
+       _client = client ?? http.Client(),
+       _idTokenProvider = idTokenProvider ?? _defaultIdToken;
+
+  /// Firebase ID token for the signed-in account, or null for local-only.
+  static Future<String?> _defaultIdToken() async {
+    try {
+      if (Firebase.apps.isEmpty) return null;
+      return await FirebaseAuth.instance.currentUser?.getIdToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> _idToken() async {
+    try {
+      final token = await _idTokenProvider();
+      return token == null || token.isEmpty ? null : token;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Compile-time override:
   /// `flutter build apk --dart-define=PULSE_BACKEND_URL=https://.../exec`
@@ -89,7 +115,11 @@ class PasswordRecoveryApi {
       );
     }
 
-    final data = await _call('request_password_reset', {'email': cleanEmail});
+    final idToken = await _idToken();
+    final data = await _call('request_password_reset', {
+      'email': cleanEmail,
+      'idToken': ?idToken,
+    });
     final requestId = data['requestId'] as String? ?? '';
 
     if (requestId.isEmpty) {
@@ -123,10 +153,12 @@ class PasswordRecoveryApi {
       );
     }
 
+    final idToken = await _idToken();
     final data = await _call('verify_password_reset_otp', {
       'email': cleanEmail,
       'code': cleanCode,
       'requestId': requestId,
+      'idToken': ?idToken,
     });
     final resetToken = data['resetToken'] as String? ?? '';
 
@@ -157,10 +189,12 @@ class PasswordRecoveryApi {
       );
     }
 
+    final idToken = await _idToken();
     await _call('complete_password_reset', {
       'requestId': requestId,
       'resetToken': resetToken,
       'newPassword': newPassword,
+      'idToken': ?idToken,
     });
   }
 

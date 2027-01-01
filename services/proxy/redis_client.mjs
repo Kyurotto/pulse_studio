@@ -1,0 +1,239 @@
+// Minimal RESP2 Redis client over node:net. No external dependencies.
+// Supports redis://[[user]:password@]host:port[/db].
+import { connect } from 'node:net';
+
+class RedisReplyError extends Error {}
+
+function encodeCommand(args) {
+  const chunks = [Buffer.from(`*${args.length}\r\n`)];
+  for (const arg of args) {
+    const value = Buffer.from(String(arg), 'utf8');
+    chunks.push(Buffer.from(`$${value.length}\r\n`), value, Buffer.from('\r\n'));
+  }
+  return Buffer.concat(chunks);
+}
+
+export class RedisClient {
+  constructor(url, { connectTimeoutMs = 3000, commandTimeoutMs = 2000 } = {}) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'redis:') {
+      throw new Error('REDIS_URL must use redis://');
+    }
+    this.host = parsed.hostname;
+    this.port = Number(parsed.port || 6379);
+    this.username = decodeURIComponent(parsed.username || '');
+    this.password = decodeURIComponent(parsed.password || '');
+    this.db = Number.parseInt(parsed.pathname.replace(/^\//, ''), 10) || 0;
+    this.connectTimeoutMs = connectTimeoutMs;
+    this.commandTimeoutMs = commandTimeoutMs;
+    this.socket = null;
+    this.connected = false;
+    this.connecting = null;
+    this.buffer = '';
+    this.pending = [];
+  }
+
+  async command(...args) {
+    await this.ensureConnected();
+    return this._write(args);
+  }
+
+  async ensureConnected() {
+    if (this.connected) return;
+    if (!this.connecting) {
+      this.connecting = this._connect();
+    }
+    try {
+      await this.connecting;
+    } catch (error) {
+      this.connecting = null;
+      throw error;
+    }
+  }
+
+  async _connect() {
+    const socket = connect({ host: this.host, port: this.port });
+    socket.setNoDelay(true);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.destroy();
+        reject(new Error('redis connect timeout'));
+      }, this.connectTimeoutMs);
+      socket.once('connect', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      socket.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+
+    this.socket = socket;
+    this.buffer = '';
+    this.connected = true;
+    socket.on('data', (chunk) => this._onData(chunk));
+    socket.on('error', (error) => this._failPending(error));
+    socket.on('close', () => {
+      this.connected = false;
+      this.connecting = null;
+      this.socket = null;
+      this._failPending(new Error('redis connection closed'));
+    });
+
+    try {
+      if (this.password) {
+        await this._write(
+          this.username
+            ? ['AUTH', this.username, this.password]
+            : ['AUTH', this.password],
+        );
+      }
+      if (this.db) {
+        await this._write(['SELECT', String(this.db)]);
+      }
+    } catch (error) {
+      socket.destroy();
+      this.connected = false;
+      this.connecting = null;
+      throw error;
+    }
+  }
+
+  _write(args) {
+    return new Promise((resolve, reject) => {
+      const socket = this.socket;
+      if (!socket || !this.connected) {
+        reject(new Error('redis not connected'));
+        return;
+      }
+      const entry = { resolve, reject, timer: null };
+      if (this.commandTimeoutMs > 0) {
+        entry.timer = setTimeout(() => {
+          const index = this.pending.indexOf(entry);
+          if (index !== -1) this.pending.splice(index, 1);
+          reject(new Error('redis command timeout'));
+        }, this.commandTimeoutMs);
+      }
+      this.pending.push(entry);
+      socket.write(encodeCommand(args));
+    });
+  }
+
+  _failPending(error) {
+    const pending = this.pending;
+    this.pending = [];
+    for (const entry of pending) {
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.reject(error);
+    }
+  }
+
+  _onData(chunk) {
+    this.buffer += chunk.toString('utf8');
+    while (this.buffer.length > 0) {
+      let parsed;
+      try {
+        parsed = this._parseAt(0);
+      } catch (error) {
+        this.buffer = '';
+        this._failPending(error);
+        this.socket?.destroy();
+        return;
+      }
+      if (parsed === undefined) return;
+      this.buffer = this.buffer.slice(parsed.next);
+      const entry = this.pending.shift();
+      if (!entry) continue;
+      if (entry.timer) clearTimeout(entry.timer);
+      if (parsed.value instanceof RedisReplyError) {
+        entry.reject(parsed.value);
+      } else {
+        entry.resolve(parsed.value);
+      }
+    }
+  }
+
+  _parseAt(pos) {
+    const buf = this.buffer;
+    if (pos >= buf.length) return undefined;
+    const end = buf.indexOf('\r\n', pos);
+    if (end === -1) return undefined;
+    const prefix = buf[pos];
+    const line = buf.slice(pos + 1, end);
+    const after = end + 2;
+
+    if (prefix === '+') return { value: line, next: after };
+    if (prefix === '-') return { value: new RedisReplyError(line), next: after };
+    if (prefix === ':') return { value: Number(line), next: after };
+    if (prefix === '$') {
+      const length = Number(line);
+      if (length === -1) return { value: null, next: after };
+      if (buf.length < after + length + 2) return undefined;
+      return {
+        value: buf.slice(after, after + length),
+        next: after + length + 2,
+      };
+    }
+    if (prefix === '*') {
+      const count = Number(line);
+      if (count === -1) return { value: null, next: after };
+      const values = [];
+      let cursor = after;
+      for (let i = 0; i < count; i++) {
+        const item = this._parseAt(cursor);
+        if (item === undefined) return undefined;
+        values.push(item.value);
+        cursor = item.next;
+      }
+      return { value: values, next: cursor };
+    }
+    throw new Error('redis protocol error');
+  }
+
+  async get(key) {
+    return this.command('GET', key);
+  }
+
+  async set(key, value, { nx = false, px = null } = {}) {
+    const args = ['SET', key, value];
+    if (nx) args.push('NX');
+    if (px) args.push('PX', String(px));
+    return this.command(...args);
+  }
+
+  async incr(key) {
+    return this.command('INCR', key);
+  }
+
+  async pexpire(key, ms) {
+    return this.command('PEXPIRE', key, String(ms));
+  }
+
+  async pttl(key) {
+    return this.command('PTTL', key);
+  }
+
+  async del(key) {
+    return this.command('DEL', key);
+  }
+
+  async lpush(key, value) {
+    return this.command('LPUSH', key, value);
+  }
+
+  async rpop(key) {
+    return this.command('RPOP', key);
+  }
+
+  async llen(key) {
+    return this.command('LLEN', key);
+  }
+
+  close() {
+    this.connected = false;
+    this.connecting = null;
+    this.socket?.destroy();
+    this.socket = null;
+  }
+}

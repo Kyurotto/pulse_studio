@@ -46,69 +46,79 @@ void main() {
     },
   );
 
-  test('saveImportedPlaylist reports localOnly and persists without Firebase', () async {
-    final outcome = await LocalDatabase.instance.saveImportedPlaylist(
-      id: 'p-local',
-      userId: 'user-x',
-      title: 'Local Only',
-      songs: songsFor(2),
-    );
+  test(
+    'saveImportedPlaylist reports localOnly and persists without Firebase',
+    () async {
+      final outcome = await LocalDatabase.instance.saveImportedPlaylist(
+        id: 'p-local',
+        userId: 'user-x',
+        title: 'Local Only',
+        songs: songsFor(2),
+      );
 
-    expect(outcome.isLocalOnly, isTrue);
-    final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
-      'user-x',
-    );
-    expect(loaded.map((p) => p['id']), contains('p-local'));
-  });
+      expect(outcome.isLocalOnly, isTrue);
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      expect(loaded.map((p) => p['id']), contains('p-local'));
+    },
+  );
 
-  test('upsertImportedPlaylistFromCloud inserts remote playlist and order', () async {
-    final created = await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-      id: 'p-remote',
-      userId: 'user-x',
-      title: 'From Phone',
-      updatedAtMillis: 1000,
-      isDeleted: false,
-      songs: songsFor(3),
-    );
+  test(
+    'upsertImportedPlaylistFromCloud inserts remote playlist and order',
+    () async {
+      final created = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p-remote',
+            userId: 'user-x',
+            title: 'From Phone',
+            updatedAtMillis: 1000,
+            isDeleted: false,
+            songs: songsFor(3),
+          );
 
-    expect(created, isTrue);
-    final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
-      'user-x',
-    );
-    final playlist = loaded.firstWhere((p) => p['id'] == 'p-remote');
-    final tracks = playlist['songs'] as List;
-    expect(tracks.length, 3);
-    expect(tracks.first['title'], 'Track 0');
-  });
+      expect(created, isTrue);
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        'user-x',
+      );
+      final playlist = loaded.firstWhere((p) => p['id'] == 'p-remote');
+      final tracks = playlist['songs'] as List;
+      expect(tracks.length, 3);
+      expect(tracks.first['title'], 'Track 0');
+    },
+  );
 
-  test('newest-wins: older cloud copy does not overwrite newer local', () async {
-    await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-      id: 'p1',
-      userId: 'user-x',
-      title: 'Newer Local',
-      updatedAtMillis: 5000,
-      isDeleted: false,
-      songs: songsFor(1),
-    );
+  test(
+    'newest-wins: older cloud copy does not overwrite newer local',
+    () async {
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p1',
+        userId: 'user-x',
+        title: 'Newer Local',
+        updatedAtMillis: 5000,
+        isDeleted: false,
+        songs: songsFor(1),
+      );
 
-    final changed = await LocalDatabase.instance
-        .upsertImportedPlaylistFromCloud(
-          id: 'p1',
-          userId: 'user-x',
-          title: 'Stale Cloud',
-          updatedAtMillis: 1000,
-          isDeleted: false,
-          songs: songsFor(2),
-        );
+      final changed = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: 'p1',
+            userId: 'user-x',
+            title: 'Stale Cloud',
+            updatedAtMillis: 1000,
+            isDeleted: false,
+            songs: songsFor(2),
+          );
 
-    expect(changed, isFalse);
-    final row = (await db.query(
-      'imported_playlists',
-      where: 'id = ?',
-      whereArgs: ['p1'],
-    )).first;
-    expect(row['title'], 'Newer Local');
-  });
+      expect(changed, isFalse);
+      final row = (await db.query(
+        'imported_playlists',
+        where: 'id = ?',
+        whereArgs: ['p1'],
+      )).first;
+      expect(row['title'], 'Newer Local');
+    },
+  );
 
   test('newer cloud copy overwrites older local', () async {
     await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
@@ -182,41 +192,44 @@ void main() {
     expect(loaded.map((p) => p['id']), isNot(contains('p1')));
   });
 
-  test('stale cloud tombstone does not hide a newer local radio re-import', () async {
-    const userId = 'uid-reimport';
-    const radioId = 'radio-dyn-reimport';
-    final storedId = LocalDatabase.storedPlaylistId(radioId, userId);
+  test(
+    'stale cloud tombstone does not hide a newer local radio re-import',
+    () async {
+      const userId = 'uid-reimport';
+      const radioId = 'radio-dyn-reimport';
+      final storedId = LocalDatabase.storedPlaylistId(radioId, userId);
 
-    await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-      id: radioId,
-      userId: userId,
-      title: 'Reimported Radio',
-      updatedAtMillis: 5000,
-      isDeleted: false,
-      songs: songsFor(1),
-    );
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: radioId,
+        userId: userId,
+        title: 'Reimported Radio',
+        updatedAtMillis: 5000,
+        isDeleted: false,
+        songs: songsFor(1),
+      );
 
-    // Older tombstone from a prior delete (even under the legacy suffixed id).
-    final applied = await LocalDatabase.instance
-        .upsertImportedPlaylistFromCloud(
-          id: storedId,
-          userId: userId,
-          title: 'Reimported Radio',
-          updatedAtMillis: 2000,
-          isDeleted: true,
-          songs: const [],
-        );
+      // Older tombstone from a prior delete (even under the legacy suffixed id).
+      final applied = await LocalDatabase.instance
+          .upsertImportedPlaylistFromCloud(
+            id: storedId,
+            userId: userId,
+            title: 'Reimported Radio',
+            updatedAtMillis: 2000,
+            isDeleted: true,
+            songs: const [],
+          );
 
-    expect(applied, isFalse);
-    expect(
-      await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
-      isNull,
-    );
-    final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
-      userId,
-    );
-    expect(loaded.map((p) => p['id']), contains(radioId));
-  });
+      expect(applied, isFalse);
+      expect(
+        await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
+        isNull,
+      );
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userId,
+      );
+      expect(loaded.map((p) => p['id']), contains(radioId));
+    },
+  );
 
   test('newer cloud tombstone hides an older active radio copy', () async {
     const userId = 'uid-tombstone';
@@ -312,42 +325,45 @@ void main() {
   );
 
   group('sync change propagation', () {
-    test('image URL refresh keeps updated_at and skips unchanged URL', () async {
-      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-        id: 'p-cover',
-        userId: 'user-x',
-        title: 'Cover Playlist',
-        imageUrl: 'https://example.com/old.jpg',
-        updatedAtMillis: 1000,
-        isDeleted: false,
-        songs: songsFor(1),
-      );
+    test(
+      'image URL refresh keeps updated_at and skips unchanged URL',
+      () async {
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-cover',
+          userId: 'user-x',
+          title: 'Cover Playlist',
+          imageUrl: 'https://example.com/old.jpg',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
 
-      await LocalDatabase.instance.updateImportedPlaylistImageUrl(
-        'p-cover',
-        'https://example.com/new.jpg',
-        userId: 'user-x',
-      );
-      var row = (await db.query(
-        'imported_playlists',
-        where: 'id = ?',
-        whereArgs: ['p-cover'],
-      )).first;
-      expect(row['image_url'], 'https://example.com/new.jpg');
-      expect(row['updated_at'], 1000);
+        await LocalDatabase.instance.updateImportedPlaylistImageUrl(
+          'p-cover',
+          'https://example.com/new.jpg',
+          userId: 'user-x',
+        );
+        var row = (await db.query(
+          'imported_playlists',
+          where: 'id = ?',
+          whereArgs: ['p-cover'],
+        )).first;
+        expect(row['image_url'], 'https://example.com/new.jpg');
+        expect(row['updated_at'], 1000);
 
-      await LocalDatabase.instance.updateImportedPlaylistImageUrl(
-        'p-cover',
-        'https://example.com/new.jpg',
-        userId: 'user-x',
-      );
-      row = (await db.query(
-        'imported_playlists',
-        where: 'id = ?',
-        whereArgs: ['p-cover'],
-      )).first;
-      expect(row['updated_at'], 1000);
-    });
+        await LocalDatabase.instance.updateImportedPlaylistImageUrl(
+          'p-cover',
+          'https://example.com/new.jpg',
+          userId: 'user-x',
+        );
+        row = (await db.query(
+          'imported_playlists',
+          where: 'id = ?',
+          whereArgs: ['p-cover'],
+        )).first;
+        expect(row['updated_at'], 1000);
+      },
+    );
 
     test('newer cloud copy replaces old playlist track links', () async {
       await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
@@ -376,34 +392,37 @@ void main() {
       expect((playlist['songs'] as List).map((s) => s['id']), ['song-0']);
     });
 
-    test('deleting a song bumps playlist updated_at and removes its link', () async {
-      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-        id: 'p-remove-song',
-        userId: 'user-x',
-        title: 'Remove Song',
-        updatedAtMillis: 1000,
-        isDeleted: false,
-        songs: songsFor(2),
-      );
+    test(
+      'deleting a song bumps playlist updated_at and removes its link',
+      () async {
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-remove-song',
+          userId: 'user-x',
+          title: 'Remove Song',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(2),
+        );
 
-      await LocalDatabase.instance.deleteImportedSongFromPlaylist(
-        playlistId: 'p-remove-song',
-        songId: 'song-1',
-        userId: 'user-x',
-      );
+        await LocalDatabase.instance.deleteImportedSongFromPlaylist(
+          playlistId: 'p-remove-song',
+          songId: 'song-1',
+          userId: 'user-x',
+        );
 
-      final row = (await db.query(
-        'imported_playlists',
-        where: 'id = ?',
-        whereArgs: ['p-remove-song'],
-      )).first;
-      expect(row['updated_at'] as int, greaterThan(1000));
-      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
-        'user-x',
-      );
-      final playlist = loaded.firstWhere((p) => p['id'] == 'p-remove-song');
-      expect((playlist['songs'] as List).map((s) => s['id']), ['song-0']);
-    });
+        final row = (await db.query(
+          'imported_playlists',
+          where: 'id = ?',
+          whereArgs: ['p-remove-song'],
+        )).first;
+        expect(row['updated_at'] as int, greaterThan(1000));
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          'user-x',
+        );
+        final playlist = loaded.firstWhere((p) => p['id'] == 'p-remove-song');
+        expect((playlist['songs'] as List).map((s) => s['id']), ['song-0']);
+      },
+    );
   });
 
   group('restoreForUser logical-id document selection', () {
@@ -428,53 +447,57 @@ void main() {
       CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null;
     });
 
-    test('legacy unscoped marker blocks restoring a scoped radio playlist', () async {
-      const radioId = 'radio-dyn-legacy-cloud';
-      final storedId = LocalDatabase.storedPlaylistId(radioId, userId);
-      await LocalDatabase.instance.setSetting(
-        'deleted_playlist_$radioId',
-        'true',
-      );
-      CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
-        (
-          id: radioId,
-          data: docData(title: 'Legacy Deleted', updatedAt: 5000),
-        ),
-      ];
+    test(
+      'legacy unscoped marker blocks restoring a scoped radio playlist',
+      () async {
+        const radioId = 'radio-dyn-legacy-cloud';
+        final storedId = LocalDatabase.storedPlaylistId(radioId, userId);
+        await LocalDatabase.instance.setSetting(
+          'deleted_playlist_$radioId',
+          'true',
+        );
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+          (
+            id: radioId,
+            data: docData(title: 'Legacy Deleted', updatedAt: 5000),
+          ),
+        ];
 
-      final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
-        userId,
-        pushLocal: false,
-      );
+        final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+          userId,
+          pushLocal: false,
+        );
 
-      expect(outcome.isSynced, isTrue);
-      final loaded = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(userId);
-      expect(loaded.map((p) => p['id']), isNot(contains(radioId)));
-      // The legacy marker must not be copied to this account's scoped key:
-      // it does not record which account originally deleted the playlist.
-      expect(
-        await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
-        isNull,
-      );
+        expect(outcome.isSynced, isTrue);
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          userId,
+        );
+        expect(loaded.map((p) => p['id']), isNot(contains(radioId)));
+        // The legacy marker must not be copied to this account's scoped key:
+        // it does not record which account originally deleted the playlist.
+        expect(
+          await LocalDatabase.instance.getSetting('deleted_playlist_$storedId'),
+          isNull,
+        );
 
-      // A deliberate local re-import clears the legacy marker and restores.
-      await LocalDatabase.instance.unmarkPlaylistDeleted(
-        radioId,
-        userId: userId,
-      );
-      expect(
-        await LocalDatabase.instance.getSetting('deleted_playlist_$radioId'),
-        isNull,
-      );
-      await CloudPlaylistSyncService.instance.restoreForUser(
-        userId,
-        pushLocal: false,
-      );
-      final restored = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(userId);
-      expect(restored.map((p) => p['id']), contains(radioId));
-    });
+        // A deliberate local re-import clears the legacy marker and restores.
+        await LocalDatabase.instance.unmarkPlaylistDeleted(
+          radioId,
+          userId: userId,
+        );
+        expect(
+          await LocalDatabase.instance.getSetting('deleted_playlist_$radioId'),
+          isNull,
+        );
+        await CloudPlaylistSyncService.instance.restoreForUser(
+          userId,
+          pushLocal: false,
+        );
+        final restored = await LocalDatabase.instance
+            .getImportedPlaylistsForUser(userId);
+        expect(restored.map((p) => p['id']), contains(radioId));
+      },
+    );
 
     for (final logicalFirst in [true, false]) {
       test(
@@ -488,8 +511,8 @@ void main() {
             id: legacyId,
             data: docData(title: 'Older Legacy', updatedAt: 1000),
           );
-          CloudPlaylistSyncService.debugFetchRemoteDocsOverride =
-              (_) async => logicalFirst ? [newer, older] : [older, newer];
+          CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async =>
+              logicalFirst ? [newer, older] : [older, newer];
 
           final outcome = await CloudPlaylistSyncService.instance
               .restoreForUser(userId, pushLocal: false);
@@ -505,76 +528,146 @@ void main() {
         },
       );
 
-      test(
-        'equal-timestamp tombstone wins regardless of order '
-        '(tombstone first: $logicalFirst)',
-        () async {
-          await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-            id: logicalId,
-            userId: userId,
-            title: 'Live Copy',
-            updatedAtMillis: 1000,
-            isDeleted: false,
-            songs: songsFor(1),
-          );
-          final live = (
-            id: logicalId,
-            data: docData(title: 'Live Copy', updatedAt: 5000),
-          );
-          final tombstone = (
-            id: legacyId,
-            data: docData(
-              title: 'Live Copy',
-              updatedAt: 5000,
-              isDeleted: true,
-            ),
-          );
-          CloudPlaylistSyncService.debugFetchRemoteDocsOverride =
-              (_) async => logicalFirst
-              ? [tombstone, live]
-              : [live, tombstone];
+      test('equal-timestamp tombstone wins regardless of order '
+          '(tombstone first: $logicalFirst)', () async {
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: logicalId,
+          userId: userId,
+          title: 'Live Copy',
+          updatedAtMillis: 1000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+        final live = (
+          id: logicalId,
+          data: docData(title: 'Live Copy', updatedAt: 5000),
+        );
+        final tombstone = (
+          id: legacyId,
+          data: docData(title: 'Live Copy', updatedAt: 5000, isDeleted: true),
+        );
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async =>
+            logicalFirst ? [tombstone, live] : [live, tombstone];
 
-          final outcome = await CloudPlaylistSyncService.instance
-              .restoreForUser(userId, pushLocal: false);
+        final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+          userId,
+          pushLocal: false,
+        );
 
-          expect(outcome.isSynced, isTrue);
-          final loaded = await LocalDatabase.instance
-              .getImportedPlaylistsForUser(userId);
-          expect(loaded.map((p) => p['id']), isNot(contains(logicalId)));
-        },
-      );
+        expect(outcome.isSynced, isTrue);
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          userId,
+        );
+        expect(loaded.map((p) => p['id']), isNot(contains(logicalId)));
+      });
     }
 
-    test('remote-only rows keep cloud created_at order after restore', () async {
-      CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
-        (
-          id: 'p-created-later',
-          data: {
-            ...docData(title: 'Created Later', updatedAt: 4000),
-            'created_at': 2000,
-          },
-        ),
-        (
-          id: 'p-created-first',
-          data: {
-            ...docData(title: 'Created First', updatedAt: 6000),
-            'created_at': 1000,
-          },
-        ),
-      ];
+    test(
+      'remote-only rows keep cloud created_at order after restore',
+      () async {
+        CloudPlaylistSyncService.debugFetchRemoteDocsOverride = (_) async => [
+          (
+            id: 'p-created-later',
+            data: {
+              ...docData(title: 'Created Later', updatedAt: 4000),
+              'created_at': 2000,
+            },
+          ),
+          (
+            id: 'p-created-first',
+            data: {
+              ...docData(title: 'Created First', updatedAt: 6000),
+              'created_at': 1000,
+            },
+          ),
+        ];
 
-      final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
-        userId,
-        pushLocal: false,
+        final outcome = await CloudPlaylistSyncService.instance.restoreForUser(
+          userId,
+          pushLocal: false,
+        );
+
+        expect(outcome.isSynced, isTrue);
+        final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          userId,
+        );
+        expect(loaded.map((p) => p['id']).toList(), [
+          'p-created-first',
+          'p-created-later',
+        ]);
+      },
+    );
+
+    test(
+      'listener diff applies only newer remote docs and ignores own stale write',
+      () async {
+        const uid = 'user-x';
+        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+          id: 'p-listener',
+          userId: uid,
+          title: 'Local Copy',
+          updatedAtMillis: 5000,
+          isDeleted: false,
+          songs: songsFor(1),
+        );
+
+        final stale = await CloudPlaylistSyncService.instance
+            .applyRemoteChanges(uid, [
+              (
+                id: 'p-listener',
+                data: docData(title: 'Stale Remote', updatedAt: 4000),
+              ),
+            ]);
+        expect(stale.changed, isFalse);
+        var loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+          uid,
+        );
+        expect(
+          loaded.firstWhere((p) => p['id'] == 'p-listener')['title'],
+          'Local Copy',
+        );
+
+        final newer = await CloudPlaylistSyncService.instance
+            .applyRemoteChanges(uid, [
+              (
+                id: 'p-listener',
+                data: docData(title: 'New Remote', updatedAt: 6000),
+              ),
+            ]);
+        expect(newer.changed, isTrue);
+        loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(uid);
+        expect(
+          loaded.firstWhere((p) => p['id'] == 'p-listener')['title'],
+          'New Remote',
+        );
+      },
+    );
+
+    test('listener diff applies a remote tombstone', () async {
+      const uid = 'user-x';
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-listener-delete',
+        userId: uid,
+        title: 'To Delete',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(1),
       );
 
-      expect(outcome.isSynced, isTrue);
-      final loaded = await LocalDatabase.instance
-          .getImportedPlaylistsForUser(userId);
-      expect(
-        loaded.map((p) => p['id']).toList(),
-        ['p-created-first', 'p-created-later'],
+      final result = await CloudPlaylistSyncService.instance.applyRemoteChanges(
+        uid,
+        [
+          (
+            id: 'p-listener-delete',
+            data: docData(title: 'To Delete', updatedAt: 7000, isDeleted: true),
+          ),
+        ],
       );
+      expect(result.changed, isTrue);
+      final loaded = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        uid,
+      );
+      expect(loaded.map((p) => p['id']), isNot(contains('p-listener-delete')));
     });
 
     test('account switch does not expose previous account playlists', () async {
@@ -628,8 +721,13 @@ void main() {
         userId: 'user-x',
       );
 
-      final key = LocalDatabase.pendingTombstoneKey(uid, 'p-delete');
-      expect(await LocalDatabase.instance.getSetting(key), isNotNull);
+      var queued = await LocalDatabase.instance.debugGetSyncOutboxRows(
+        uid: uid,
+      );
+      expect(
+        queued.map((r) => '${r['kind']}/${r['doc_id']}'),
+        ['tombstone/p-delete'],
+      );
 
       final writes = <(String, String, int)>[];
       LocalDatabase.debugWriteTombstoneOverride = (u, docId, updatedAt) async {
@@ -639,7 +737,45 @@ void main() {
       await LocalDatabase.instance.retryPendingTombstones();
 
       expect(writes.map((w) => (w.$1, w.$2)), [(uid, 'p-delete')]);
-      expect(await LocalDatabase.instance.getSetting(key), isNull);
+      queued = await LocalDatabase.instance.debugGetSyncOutboxRows(uid: uid);
+      expect(queued, isEmpty);
+    });
+
+    test('failed drain backs off instead of retrying on every restore', () async {
+      LocalDatabase.debugCloudSessionOverride = (uid: uid, email: null);
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: 'p-retry',
+        userId: 'user-x',
+        title: 'Retry Me',
+        songs: songsFor(1),
+      );
+      LocalDatabase.debugWriteTombstoneOverride = (_, _, _) async =>
+          throw StateError('offline');
+      await LocalDatabase.instance.deleteImportedPlaylist(
+        'p-retry',
+        userId: 'user-x',
+      );
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await LocalDatabase.instance.drainSyncOutbox(nowMillis: now);
+
+      var rows = await LocalDatabase.instance.debugGetSyncOutboxRows(uid: uid);
+      expect(rows.single['attempts'], 1);
+      expect((rows.single['next_retry_at'] as int), greaterThan(now));
+
+      var writes = 0;
+      LocalDatabase.debugWriteTombstoneOverride = (_, _, _) async {
+        writes++;
+        return true;
+      };
+      await LocalDatabase.instance.drainSyncOutbox(nowMillis: now + 1000);
+      expect(writes, 0);
+
+      await LocalDatabase.instance.drainSyncOutbox(
+        nowMillis: now + const Duration(minutes: 1).inMilliseconds,
+      );
+      expect(writes, 1);
+      rows = await LocalDatabase.instance.debugGetSyncOutboxRows(uid: uid);
+      expect(rows, isEmpty);
     });
 
     test('another uid never retries a queued tombstone', () async {
@@ -670,7 +806,10 @@ void main() {
   group('session identity guard', () {
     test('matching emails (case-insensitive) are allowed', () {
       expect(
-        firebaseSessionMatchesLocalEmail('User@Example.com', 'user@example.com'),
+        firebaseSessionMatchesLocalEmail(
+          'User@Example.com',
+          'user@example.com',
+        ),
         isTrue,
       );
     });
@@ -741,17 +880,20 @@ void main() {
   });
 
   group('cloud sync notice text', () {
-    test('cloud sync notice text maps outcomes to device-only / pending banners', () {
-      expect(cloudSyncNoticeText(const CloudSyncOutcome.synced()), isNull);
-      expect(
-        cloudSyncNoticeText(const CloudSyncOutcome.localOnly()),
-        'Saved on this device only. Sign in with a cloud account to sync.',
-      );
-      expect(
-        cloudSyncNoticeText(const CloudSyncOutcome.pending()),
-        'Imported on this device. Cloud sync pending - retrying when online.',
-      );
-    });
+    test(
+      'cloud sync notice text maps outcomes to device-only / pending banners',
+      () {
+        expect(cloudSyncNoticeText(const CloudSyncOutcome.synced()), isNull);
+        expect(
+          cloudSyncNoticeText(const CloudSyncOutcome.localOnly()),
+          'Saved on this device only. Sign in with a cloud account to sync.',
+        );
+        expect(
+          cloudSyncNoticeText(const CloudSyncOutcome.pending()),
+          'Imported on this device. Cloud sync pending - retrying when online.',
+        );
+      },
+    );
   });
 
   group('empty playlist sync guards', () {
@@ -783,22 +925,25 @@ void main() {
       expect((playlist['songs'] as List).length, 3);
     });
 
-    test('resyncImportedPlaylistToCloud skips empty active playlists', () async {
-      await LocalDatabase.instance.saveImportedPlaylistOffline(
-        id: 'p-empty-resync',
-        userId: 'user-x',
-        title: 'Ed Sheeran',
-        songs: const [],
-      );
+    test(
+      'resyncImportedPlaylistToCloud skips empty active playlists',
+      () async {
+        await LocalDatabase.instance.saveImportedPlaylistOffline(
+          id: 'p-empty-resync',
+          userId: 'user-x',
+          title: 'Ed Sheeran',
+          songs: const [],
+        );
 
-      final outcome = await LocalDatabase.instance
-          .resyncImportedPlaylistToCloud(
-            id: 'p-empty-resync',
-            userId: 'user-x',
-          );
+        final outcome = await LocalDatabase.instance
+            .resyncImportedPlaylistToCloud(
+              id: 'p-empty-resync',
+              userId: 'user-x',
+            );
 
-      expect(outcome.isLocalOnly, isTrue);
-    });
+        expect(outcome.isLocalOnly, isTrue);
+      },
+    );
 
     test('clearImportedSongs resets playlist updated_at to 0', () async {
       await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
@@ -825,10 +970,11 @@ void main() {
     test('resyncImportedPlaylistToCloud skips local-files playlists', () async {
       final tombstoneCalls = <String>[];
       LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
-      LocalDatabase.debugWriteTombstoneOverride = (uid, docId, updatedAt) async {
-        tombstoneCalls.add('$uid/$docId');
-        return true;
-      };
+      LocalDatabase.debugWriteTombstoneOverride =
+          (uid, docId, updatedAt) async {
+            tombstoneCalls.add('$uid/$docId');
+            return true;
+          };
       addTearDown(() {
         LocalDatabase.debugCloudSessionOverride = null;
         LocalDatabase.debugWriteTombstoneOverride = null;
@@ -857,40 +1003,41 @@ void main() {
       expect(tombstoneCalls, isEmpty);
     });
 
-    test('resyncImportedPlaylistToCloud skips rows owned by another user', () async {
-      final tombstoneCalls = <String>[];
-      LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
-      LocalDatabase.debugWriteTombstoneOverride = (uid, docId, updatedAt) async {
-        tombstoneCalls.add('$uid/$docId');
-        return true;
-      };
-      addTearDown(() {
-        LocalDatabase.debugCloudSessionOverride = null;
-        LocalDatabase.debugWriteTombstoneOverride = null;
-      });
+    test(
+      'resyncImportedPlaylistToCloud skips rows owned by another user',
+      () async {
+        final tombstoneCalls = <String>[];
+        LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
+        LocalDatabase.debugWriteTombstoneOverride =
+            (uid, docId, updatedAt) async {
+              tombstoneCalls.add('$uid/$docId');
+              return true;
+            };
+        addTearDown(() {
+          LocalDatabase.debugCloudSessionOverride = null;
+          LocalDatabase.debugWriteTombstoneOverride = null;
+        });
 
-      await LocalDatabase.instance.saveImportedPlaylistOffline(
-        id: 'p-other-owner',
-        userId: '3',
-        title: 'Legacy Owner',
-        songs: songsFor(1),
-      );
-      await db.update(
-        'imported_playlists',
-        {'is_deleted': 1},
-        where: 'id = ?',
-        whereArgs: ['p-other-owner'],
-      );
+        await LocalDatabase.instance.saveImportedPlaylistOffline(
+          id: 'p-other-owner',
+          userId: '3',
+          title: 'Legacy Owner',
+          songs: songsFor(1),
+        );
+        await db.update(
+          'imported_playlists',
+          {'is_deleted': 1},
+          where: 'id = ?',
+          whereArgs: ['p-other-owner'],
+        );
 
-      final outcome = await LocalDatabase.instance
-          .resyncImportedPlaylistToCloud(
-            id: 'p-other-owner',
-            userId: '6',
-          );
+        final outcome = await LocalDatabase.instance
+            .resyncImportedPlaylistToCloud(id: 'p-other-owner', userId: '6');
 
-      expect(outcome.isLocalOnly, isTrue);
-      expect(tombstoneCalls, isEmpty);
-    });
+        expect(outcome.isLocalOnly, isTrue);
+        expect(tombstoneCalls, isEmpty);
+      },
+    );
 
     test(
       'localFirst startup still restores cloud playlists when SQLite is empty',
@@ -917,12 +1064,14 @@ void main() {
           () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
         );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -943,58 +1092,55 @@ void main() {
       },
     );
 
-    test(
-      'post-cloud reload prunes tracks removed on another device',
-      () async {
-        const uid = 'prune-user';
-        await LocalDatabase.instance.saveSetting(
-          'songs_table_cleared_v1',
-          'done',
-        );
-        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-          id: 'p-prune',
-          userId: uid,
-          title: 'Prune Test',
-          updatedAtMillis: 1000,
-          isDeleted: false,
-          songs: songsFor(3),
-        );
+    test('post-cloud reload prunes tracks removed on another device', () async {
+      const uid = 'prune-user';
+      await LocalDatabase.instance.saveSetting(
+        'songs_table_cleared_v1',
+        'done',
+      );
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-prune',
+        userId: uid,
+        title: 'Prune Test',
+        updatedAtMillis: 1000,
+        isDeleted: false,
+        songs: songsFor(3),
+      );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
-        addTearDown(controller.dispose);
-        for (
-          var i = 0;
-          i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
-          i++
-        ) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
+      final controller = MusicPlayerController()..autoDownloadOnImport = false;
+      addTearDown(controller.dispose);
+      for (
+        var i = 0;
+        i < 200 &&
+            (controller.loadedUserId == null || controller.isLoadingPlaylists);
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
 
-        await controller.loadSavedPlaylists(
-          userId: uid,
-          localFirst: true,
-          syncCloud: false,
-        );
-        expect(controller.playlistById('p-prune')?.songIds, [
-          'song-0',
-          'song-1',
-          'song-2',
-        ]);
+      await controller.loadSavedPlaylists(
+        userId: uid,
+        localFirst: true,
+        syncCloud: false,
+      );
+      expect(controller.playlistById('p-prune')?.songIds, [
+        'song-0',
+        'song-1',
+        'song-2',
+      ]);
 
-        await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
-          id: 'p-prune',
-          userId: uid,
-          title: 'Prune Test',
-          updatedAtMillis: 2000,
-          isDeleted: false,
-          songs: songsFor(1),
-        );
+      await LocalDatabase.instance.upsertImportedPlaylistFromCloud(
+        id: 'p-prune',
+        userId: uid,
+        title: 'Prune Test',
+        updatedAtMillis: 2000,
+        isDeleted: false,
+        songs: songsFor(1),
+      );
 
-        await controller.loadSavedPlaylists(userId: uid, syncCloud: false);
-        expect(controller.playlistById('p-prune')?.songIds, ['song-0']);
-      },
-    );
+      await controller.loadSavedPlaylists(userId: uid, syncCloud: false);
+      expect(controller.playlistById('p-prune')?.songIds, ['song-0']);
+    });
 
     test(
       'background refresh removes download snapshot with account-scoped tombstone',
@@ -1010,12 +1156,14 @@ void main() {
           songs: songsFor(1),
         );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1250,12 +1398,14 @@ void main() {
           () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
         );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1331,12 +1481,14 @@ void main() {
           () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
         );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1460,12 +1612,14 @@ void main() {
           () => CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null,
         );
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -1485,9 +1639,9 @@ void main() {
           songs: songsFor(1),
         );
         persistGate.complete();
-        await controller.waitForPendingCloudRestores(
-          userId: uid,
-        ).timeout(const Duration(seconds: 5));
+        await controller
+            .waitForPendingCloudRestores(userId: uid)
+            .timeout(const Duration(seconds: 5));
         await controller.waitForPendingSpotifyRepairs();
 
         final afterReplace = await LocalDatabase.instance
@@ -1540,9 +1694,9 @@ void main() {
           userId: 'del-late-user',
         );
         deletePersistGate.complete();
-        await controller.waitForPendingCloudRestores(
-          userId: 'del-late-user',
-        ).timeout(const Duration(seconds: 5));
+        await controller
+            .waitForPendingCloudRestores(userId: 'del-late-user')
+            .timeout(const Duration(seconds: 5));
         await controller.waitForPendingSpotifyRepairs();
 
         final afterDelete = await LocalDatabase.instance
@@ -1936,12 +2090,14 @@ void main() {
         );
         CloudPlaylistSyncService.debugFetchRemoteDocsOverride = null;
 
-        final controller = MusicPlayerController()..autoDownloadOnImport = false;
+        final controller = MusicPlayerController()
+          ..autoDownloadOnImport = false;
         addTearDown(controller.dispose);
         for (
           var i = 0;
           i < 200 &&
-              (controller.loadedUserId == null || controller.isLoadingPlaylists);
+              (controller.loadedUserId == null ||
+                  controller.isLoadingPlaylists);
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 10));

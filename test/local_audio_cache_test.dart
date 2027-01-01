@@ -364,5 +364,63 @@ void main() {
         expect(await downloaded.exists(), isTrue);
       },
     );
+
+    test(
+      'cache limit evicts oldest files, protects current song and .tmp files',
+      () async {
+        final cacheDir = Directory(p.join(root.path, 'streaming_cache'));
+        await cacheDir.create(recursive: true);
+        final now = DateTime.now();
+        Future<File> writeAged(String name, int bytes, int ageMinutes) async {
+          final file = File(p.join(cacheDir.path, name));
+          await file.writeAsBytes(List<int>.filled(bytes, 0));
+          await file.setLastModified(
+            now.subtract(Duration(minutes: ageMinutes)),
+          );
+          return file;
+        }
+
+        final oldest = await writeAged('old-track.m4a', 600, 30);
+        final oldArt = await writeAged('old-track.jpg', 100, 30);
+        final middle = await writeAged('mid-track.m4a', 600, 20);
+        final newest = await writeAged('new-track.m4a', 600, 1);
+        final current = await writeAged('playing.m4a', 400, 60);
+        final temp = await writeAged('partial.tmp', 500, 60);
+
+        // Total 2300 bytes; limit 1000 bytes => remove oldest until <= 1000.
+        final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
+          limitBytes: 1000,
+          protectSongId: 'playing',
+          dirs: [cacheDir],
+        );
+
+        expect(freed, 1300);
+        expect(await oldest.exists(), isFalse);
+        expect(await oldArt.exists(), isFalse);
+        expect(await middle.exists(), isFalse);
+        expect(await newest.exists(), isTrue);
+        expect(await current.exists(), isTrue);
+        expect(await temp.exists(), isTrue);
+        expect(
+          await LocalDatabase.getLocalAudioCacheSizeBytes(dirs: [cacheDir]),
+          1500,
+        );
+      },
+    );
+
+    test('cache limit does nothing when cache is under the limit', () async {
+      final cacheDir = Directory(p.join(root.path, 'streaming_cache'));
+      await cacheDir.create(recursive: true);
+      final file = File(p.join(cacheDir.path, 'track.m4a'));
+      await file.writeAsBytes(List<int>.filled(500, 0));
+
+      final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
+        limitBytes: 1000,
+        dirs: [cacheDir],
+      );
+
+      expect(freed, 0);
+      expect(await file.exists(), isTrue);
+    });
   });
 }

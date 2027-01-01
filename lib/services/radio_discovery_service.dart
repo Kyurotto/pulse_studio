@@ -8,6 +8,7 @@ import '../data/tiktok_trending_curation.dart';
 import '../data/trending_radio_curation.dart';
 import 'cloud_radio_collection_service.dart';
 import '../models/song_model.dart';
+import 'provider_proxy.dart';
 import 'track_enrichment_service.dart';
 
 /// Represents a Spotify-style Radio Station with artist highlights,
@@ -3032,7 +3033,14 @@ class RadioDiscoveryService {
       'limit': '$limit',
       if (country != null && country.isNotEmpty) 'country': country,
     };
-    final uri = Uri.https('itunes.apple.com', '/search', params);
+    final uri = ProviderProxy.searchUri(
+          'itunes',
+          artist,
+          limit: limit,
+          entity: 'song',
+          country: country,
+        ) ??
+        Uri.https('itunes.apple.com', '/search', params);
     final response = await httpClient
         .get(
           uri,

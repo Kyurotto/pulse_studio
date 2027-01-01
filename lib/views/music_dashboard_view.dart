@@ -309,8 +309,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     final station = await _radioService.fetchNewReleaseStation(force: force);
     if (!mounted) return;
     setState(() => _newReleaseStation = station);
-    // Incrementally append metadata; audio resolves only when played.
-    _controller.fastImportRadioStation(station);
   }
 
   /// Loads persisted dashboard state (category + recents) without blocking
