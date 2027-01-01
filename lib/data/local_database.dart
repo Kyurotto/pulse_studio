@@ -4271,49 +4271,72 @@ class LocalDatabase {
     final now = updatedAt ?? DateTime.now().millisecondsSinceEpoch;
     final docId = logicalPlaylistId(playlistId);
     try {
-      await firestore
+      final ref = firestore
           .collection('users')
           .doc(user.uid)
           .collection('imported_playlists')
-          .doc(docId)
-          .set({
-            'id': docId,
-            'title': title,
-            'subtitle': subtitle ?? 'Imported from Spotify',
-            'spotify_url': spotifyUrl,
-            'image_url': imageUrl ?? '',
-            'gradient_colors': gradientColors ?? const <int>[],
-            'is_deleted': isDeleted,
-            'created_at': createdAt ?? now,
-            'updated_at': now,
-            'tracks': songs
-                .map(
-                  (s) => {
-                    'id': s['id'],
-                    'title': s['title'],
-                    'artist': s['artist'],
-                    'album': s['album'],
-                    'duration_ms': s['duration_ms'],
-                    'image_url': s['image_url'],
-                    'audio_url': s['audio_url'],
-                    'lyrics': s['lyrics'],
-                    'genre': s['genre'],
-                    'is_preview': s['is_preview'],
-                    'is_youtube_audio': s['is_youtube_audio'],
-                    'youtube_video_id': s['youtube_video_id'],
-                    'is_explicit': s['is_explicit'],
-                  },
-                )
-                .toList(),
-          }, SetOptions(merge: true))
+          .doc(docId);
+      final payload = {
+        'id': docId,
+        'title': title,
+        'subtitle': subtitle ?? 'Imported from Spotify',
+        'spotify_url': spotifyUrl,
+        'image_url': imageUrl ?? '',
+        'gradient_colors': gradientColors ?? const <int>[],
+        'is_deleted': isDeleted,
+        'created_at': createdAt ?? now,
+        'updated_at': now,
+        'tracks': songs
+            .map(
+              (s) => {
+                'id': s['id'],
+                'title': s['title'],
+                'artist': s['artist'],
+                'album': s['album'],
+                'duration_ms': s['duration_ms'],
+                'image_url': s['image_url'],
+                'audio_url': s['audio_url'],
+                'lyrics': s['lyrics'],
+                'genre': s['genre'],
+                'is_preview': s['is_preview'],
+                'is_youtube_audio': s['is_youtube_audio'],
+                'youtube_video_id': s['youtube_video_id'],
+                'is_explicit': s['is_explicit'],
+              },
+            )
+            .toList(),
+      };
+      // Newest wins: a queued offline write must not overwrite a newer cloud
+      // copy (or cloud tombstone) written by another device.
+      final outcome = await firestore
+          .runTransaction<String>((tx) async {
+            final snap = await tx.get(ref);
+            if (snap.exists) {
+              final data = snap.data();
+              final remoteUpdated = _timestampMillis(data?['updated_at']);
+              final remoteDeleted = data?['is_deleted'] == true;
+              if ((!remoteDeleted && remoteUpdated > now) ||
+                  (remoteDeleted && remoteUpdated >= now)) {
+                return 'superseded';
+              }
+            }
+            tx.set(ref, payload, SetOptions(merge: true));
+            return 'written';
+          })
           .timeout(const Duration(seconds: 20));
       try {
         await removeSyncOutboxEntry(
           uid: user.uid,
           kind: syncOutboxKindPlaylist,
           docId: docId,
+          updatedAt: now,
         );
       } catch (_) {}
+      if (outcome == 'superseded') {
+        debugPrint(
+          '[LocalDatabase] cloud copy of $docId is newer; skipped stale write',
+        );
+      }
       return const CloudSyncOutcome.synced();
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore playlist sync failed: $e');
@@ -4417,27 +4440,60 @@ class LocalDatabase {
     required int updatedAt,
   }) async {
     final db = await database;
-    await db.insert('sync_outbox', {
-      'uid': uid,
-      'kind': kind,
-      'doc_id': docId,
-      'payload': payload,
-      'updated_at': updatedAt,
-      'attempts': 0,
-      'next_retry_at': 0,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.transaction((txn) async {
+      final existing = await txn.query(
+        'sync_outbox',
+        columns: ['updated_at'],
+        where: 'uid = ? AND kind = ? AND doc_id = ?',
+        whereArgs: [uid, kind, docId],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        final queuedUpdatedAt = existing.first['updated_at'] as int? ?? 0;
+        // An older failure must never replace a newer queued payload.
+        if (updatedAt < queuedUpdatedAt) return;
+        await txn.update(
+          'sync_outbox',
+          {
+            'payload': payload,
+            'updated_at': updatedAt,
+            'attempts': 0,
+            'next_retry_at': 0,
+          },
+          where: 'uid = ? AND kind = ? AND doc_id = ?',
+          whereArgs: [uid, kind, docId],
+        );
+        return;
+      }
+      await txn.insert('sync_outbox', {
+        'uid': uid,
+        'kind': kind,
+        'doc_id': docId,
+        'payload': payload,
+        'updated_at': updatedAt,
+        'attempts': 0,
+        'next_retry_at': 0,
+      });
+    });
   }
 
+  /// Removes a queued outbox row. When [updatedAt] is supplied, only that
+  /// exact generation is acknowledged so a newer queued write survives.
   Future<void> removeSyncOutboxEntry({
     required String uid,
     required String kind,
     required String docId,
+    int? updatedAt,
   }) async {
     final db = await database;
     await db.delete(
       'sync_outbox',
-      where: 'uid = ? AND kind = ? AND doc_id = ?',
-      whereArgs: [uid, kind, docId],
+      where: updatedAt == null
+          ? 'uid = ? AND kind = ? AND doc_id = ?'
+          : 'uid = ? AND kind = ? AND doc_id = ? AND updated_at = ?',
+      whereArgs: updatedAt == null
+          ? [uid, kind, docId]
+          : [uid, kind, docId, updatedAt],
     );
   }
 
@@ -4513,15 +4569,18 @@ class LocalDatabase {
           uid: identity.uid,
           kind: kind,
           docId: docId,
+          updatedAt: updatedAt,
         );
         continue;
       }
       final retryAt = now + _outboxDelaySeconds(attempts) * 1000;
+      // Only back off the generation that failed; a newer queued write keeps
+      // its own attempts and immediate retry time.
       await db.update(
         'sync_outbox',
         {'attempts': attempts, 'next_retry_at': retryAt},
-        where: 'uid = ? AND kind = ? AND doc_id = ?',
-        whereArgs: [identity.uid, kind, docId],
+        where: 'uid = ? AND kind = ? AND doc_id = ? AND updated_at = ?',
+        whereArgs: [identity.uid, kind, docId, updatedAt],
       );
       break;
     }
@@ -4566,6 +4625,14 @@ class LocalDatabase {
       return _writeTombstoneToCloud(uid, docId, updatedAt);
     }
     if (kind == syncOutboxKindPlaylist) {
+      // A newer cloud version (live copy or tombstone) supersedes this queued
+      // write, so an older offline edit cannot overwrite it.
+      final remote = remoteDocs?[logicalPlaylistId(docId)];
+      if (remote != null &&
+          ((!remote.isDeleted && remote.updatedAt > updatedAt) ||
+              (remote.isDeleted && remote.updatedAt >= updatedAt))) {
+        return true;
+      }
       final db = await database;
       final rows = await db.query(
         'imported_playlists',
@@ -4576,6 +4643,19 @@ class LocalDatabase {
       );
       if (rows.isEmpty) return true;
       final ownerId = (rows.first['user_id'] as String? ?? '').trim();
+      // Bind the retry to the account that queued it: the row must belong to
+      // the local account linked to the queued Firebase uid.
+      final accountRows = await db.query(
+        'users',
+        columns: ['id'],
+        where: 'firebase_uid = ? OR id = ?',
+        whereArgs: [uid, uid],
+        limit: 1,
+      );
+      final linkedLocalId = accountRows.isEmpty
+          ? null
+          : (accountRows.first['id'] as String? ?? '').trim();
+      if (linkedLocalId == null || ownerId != linkedLocalId) return true;
       final outcome = await resyncImportedPlaylistToCloud(
         id: docId,
         userId: ownerId.isEmpty ? 'default_user' : ownerId,
@@ -4626,6 +4706,7 @@ class LocalDatabase {
           uid: identity.uid,
           kind: syncOutboxKindTombstone,
           docId: docId,
+          updatedAt: updatedAt,
         );
       }
     } catch (e) {

@@ -29,7 +29,7 @@ export class RedisClient {
     this.socket = null;
     this.connected = false;
     this.connecting = null;
-    this.buffer = '';
+    this.buffer = Buffer.alloc(0);
     this.pending = [];
   }
 
@@ -70,8 +70,7 @@ export class RedisClient {
     });
 
     this.socket = socket;
-    this.buffer = '';
-    this.connected = true;
+    this.buffer = Buffer.alloc(0);
     socket.on('data', (chunk) => this._onData(chunk));
     socket.on('error', (error) => this._failPending(error));
     socket.on('close', () => {
@@ -81,16 +80,18 @@ export class RedisClient {
       this._failPending(new Error('redis connection closed'));
     });
 
+    // AUTH and SELECT must finish before any caller command is accepted.
     try {
       if (this.password) {
         await this._write(
           this.username
             ? ['AUTH', this.username, this.password]
             : ['AUTH', this.password],
+          { handshake: true },
         );
       }
       if (this.db) {
-        await this._write(['SELECT', String(this.db)]);
+        await this._write(['SELECT', String(this.db)], { handshake: true });
       }
     } catch (error) {
       socket.destroy();
@@ -98,20 +99,22 @@ export class RedisClient {
       this.connecting = null;
       throw error;
     }
+    this.connected = true;
   }
 
-  _write(args) {
+  _write(args, { handshake = false } = {}) {
     return new Promise((resolve, reject) => {
       const socket = this.socket;
-      if (!socket || !this.connected) {
+      if (!socket || (!this.connected && !handshake)) {
         reject(new Error('redis not connected'));
         return;
       }
-      const entry = { resolve, reject, timer: null };
+      const entry = { resolve, reject, timer: null, settled: false };
       if (this.commandTimeoutMs > 0) {
         entry.timer = setTimeout(() => {
-          const index = this.pending.indexOf(entry);
-          if (index !== -1) this.pending.splice(index, 1);
+          // Keep the slot in the queue so the late reply is discarded and
+          // later commands still receive their own replies in order.
+          entry.settled = true;
           reject(new Error('redis command timeout'));
         }, this.commandTimeoutMs);
       }
@@ -125,27 +128,30 @@ export class RedisClient {
     this.pending = [];
     for (const entry of pending) {
       if (entry.timer) clearTimeout(entry.timer);
-      entry.reject(error);
+      if (!entry.settled) entry.reject(error);
     }
   }
 
   _onData(chunk) {
-    this.buffer += chunk.toString('utf8');
+    this.buffer = this.buffer.length
+      ? Buffer.concat([this.buffer, chunk])
+      : chunk;
     while (this.buffer.length > 0) {
       let parsed;
       try {
         parsed = this._parseAt(0);
       } catch (error) {
-        this.buffer = '';
+        this.buffer = Buffer.alloc(0);
         this._failPending(error);
         this.socket?.destroy();
         return;
       }
       if (parsed === undefined) return;
-      this.buffer = this.buffer.slice(parsed.next);
+      this.buffer = this.buffer.subarray(parsed.next);
       const entry = this.pending.shift();
       if (!entry) continue;
       if (entry.timer) clearTimeout(entry.timer);
+      if (entry.settled) continue;
       if (parsed.value instanceof RedisReplyError) {
         entry.reject(parsed.value);
       } else {
@@ -159,8 +165,8 @@ export class RedisClient {
     if (pos >= buf.length) return undefined;
     const end = buf.indexOf('\r\n', pos);
     if (end === -1) return undefined;
-    const prefix = buf[pos];
-    const line = buf.slice(pos + 1, end);
+    const prefix = String.fromCharCode(buf[pos]);
+    const line = buf.toString('utf8', pos + 1, end);
     const after = end + 2;
 
     if (prefix === '+') return { value: line, next: after };
@@ -171,7 +177,7 @@ export class RedisClient {
       if (length === -1) return { value: null, next: after };
       if (buf.length < after + length + 2) return undefined;
       return {
-        value: buf.slice(after, after + length),
+        value: buf.toString('utf8', after, after + length),
         next: after + length + 2,
       };
     }

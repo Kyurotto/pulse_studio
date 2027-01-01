@@ -245,6 +245,8 @@ class RadioDiscoveryService {
   bool _trendingSyncInProgress = false;
   final Map<String, List<RadioTrackSeed>> _liveTrendingSeeds = {};
   DateTime? _liveTrendingSyncedAt;
+  /// Collections whose cloud push failed; retried on the next sync.
+  final Map<String, Map<String, dynamic>> _pendingCollectionPushes = {};
 
   /// Test seam: returns live trending seeds for one search query.
   @visibleForTesting
@@ -394,6 +396,16 @@ class RadioDiscoveryService {
       _loadCachedRadiosFuture = null;
       debugPrint('[RadioDiscoveryService] loadCachedRadios failed: $e');
     }
+    if (cacheHydrated) {
+      _cachedRadiosLoaded = true;
+      _loadCachedRadiosFuture = null;
+    }
+    // Network sync runs after the cached data is available so it never blocks
+    // the first frame.
+    unawaited(_syncTrendingInBackground());
+  }
+
+  Future<void> _syncTrendingInBackground() async {
     try {
       await syncTikTokTrendingStations();
     } catch (e) {
@@ -403,10 +415,6 @@ class RadioDiscoveryService {
       await syncTrendingCollections();
     } catch (e) {
       debugPrint('[RadioDiscoveryService] syncTrendingCollections failed: $e');
-    }
-    if (cacheHydrated) {
-      _cachedRadiosLoaded = true;
-      _loadCachedRadiosFuture = null;
     }
   }
 
@@ -764,7 +772,15 @@ class RadioDiscoveryService {
             ? 'Various Artists'
             : hit.artist.trim();
         if (!seen.add(_songNameKey(title, artist))) continue;
-        seeds.add(RadioTrackSeed(title, artist));
+        seeds.add(
+          RadioTrackSeed(
+            title,
+            artist,
+            duration: hit.durationSeconds > 0
+                ? Duration(seconds: hit.durationSeconds)
+                : const Duration(minutes: 3, seconds: 30),
+          ),
+        );
         if (seeds.length >= 30) break;
       }
       return seeds;
@@ -1049,7 +1065,9 @@ class RadioDiscoveryService {
           now.difference(_liveTrendingSyncedAt!) >= tiktokTrendRefreshTtl;
       if (liveDue) await _refreshLiveTrendingSeeds(now);
       var localChanged = false;
-      final pendingPush = <String, Map<String, dynamic>>{};
+      final pendingPush = <String, Map<String, dynamic>>{
+        ..._pendingCollectionPushes,
+      };
       for (final category in trendingRadioCategories) {
         final months = <({int year, int month})>{};
         final years = trendingRadioCurations[category.id] ?? const {};
@@ -1121,7 +1139,15 @@ class RadioDiscoveryService {
 
       final cloud = CloudRadioCollectionService.instance;
       if (pendingPush.isNotEmpty) {
-        await cloud.pushCollections(pendingPush);
+        final pushed = await cloud.pushCollections(pendingPush);
+        if (pushed) {
+          _pendingCollectionPushes.clear();
+        } else {
+          // Keep the failed collections queued for the next sync.
+          _pendingCollectionPushes
+            ..clear()
+            ..addAll(pendingPush);
+        }
       }
 
       final dueCategories = <String>{};
@@ -1145,14 +1171,18 @@ class RadioDiscoveryService {
       }
       final remote = await cloud.pullCollections();
       var merged = false;
-      if (remote.isNotEmpty) {
+      if (remote != null && remote.isNotEmpty) {
         merged = mergeRemoteTrendingCollections(
           remote,
           categories: dueCategories,
         );
       }
-      for (final id in dueCategories) {
-        _trendingCollectionSyncAt[id] = now.millisecondsSinceEpoch;
+      // Only a successful read advances the pull timestamp; a failed read is
+      // retried on the next sync.
+      if (remote != null) {
+        for (final id in dueCategories) {
+          _trendingCollectionSyncAt[id] = now.millisecondsSinceEpoch;
+        }
       }
       if (merged) _notifyCollectionsChanged();
       await _persistTrendingCollections();
@@ -1238,6 +1268,7 @@ class RadioDiscoveryService {
             'id': song.id,
             'title': song.title,
             'artist': song.artist,
+            'duration_ms': song.duration.inMilliseconds,
             'source': 'curated',
             'release_year': year,
             'added_at': addedAt,
@@ -1263,13 +1294,18 @@ class RadioDiscoveryService {
       final artist = track['artist']?.toString().trim() ?? '';
       if (title.isEmpty || artist.isEmpty) continue;
       final rawId = track['id']?.toString() ?? '';
+      final rawDuration = track['duration_ms'];
       songs.add(
         Song(
-          id: rawId.isNotEmpty ? rawId : '$id-${i + 1}',
+          id: rawId.isNotEmpty
+              ? rawId
+              : _stableSeedSongId(id, title, artist),
           title: title,
           artist: artist,
           album: title,
-          duration: const Duration(minutes: 3, seconds: 30),
+          duration: rawDuration is num && rawDuration > 0
+              ? Duration(milliseconds: rawDuration.toInt())
+              : const Duration(minutes: 3, seconds: 30),
           genre: 'Pop',
           imageUrl: '',
           gradientColors: [accent, accent.withValues(alpha: 0.8)],
@@ -1993,6 +2029,18 @@ class RadioDiscoveryService {
     ]).take(expandedStationTrackLimit).toList();
   }
 
+  /// Deterministic id for a seed's title + artist, so the same track keeps one
+  /// identity across syncs and devices instead of a position-based id.
+  String _stableSeedSongId(String idPrefix, String title, String artist) {
+    final key = _songNameKey(title, artist);
+    var hash = 0x811c9dc5;
+    for (final code in key.codeUnits) {
+      hash ^= code;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return '$idPrefix-${hash.toRadixString(16).padLeft(8, '0')}';
+  }
+
   List<Song> _songsFromSeeds(
     List<RadioTrackSeed> seeds, {
     required String idPrefix,
@@ -2003,7 +2051,7 @@ class RadioDiscoveryService {
       final seed = seeds[i];
       songs.add(
         Song(
-          id: '$idPrefix-${i + 1}',
+          id: _stableSeedSongId(idPrefix, seed.title, seed.artist),
           title: seed.title,
           artist: seed.artist,
           album: seed.album.isEmpty ? seed.title : seed.album,

@@ -228,7 +228,7 @@ Done in code:
 - Playlist restore uses paginated reads and a time-window incremental query (per-user local index + watermark in `app_settings`). A full scan runs on first sync; older remote docs are not re-read on later syncs.
 - Realtime playlist listener (`watchForUser`) now sends only changed documents to `applyRemoteChanges`; it no longer triggers a full restore. Own writes that do not change local rows skip the UI reload.
 - Radio collection pull is paginated.
-- Web: no tables are mirrored to `localStorage` anymore. Legacy `localStorage` keys are imported once into an empty table (or missing settings keys) and then removed. Web SQLite persists in IndexedDB via `sqflite_common_ffi_web`.
+- Web: persistent SQLite tables are not mirrored to `localStorage` anymore. Legacy `localStorage` keys are imported once into an empty table (or missing settings keys) and then removed, except for the in-memory fallback database, which still mirrors to `localStorage` because it has no IndexedDB backing. Web SQLite persists in IndexedDB via `sqflite_common_ffi_web`.
 - Desktop: removed the working-directory copy and the hardcoded `c:\Users\johnl\All Codes\music` path. SQLite stays in the app support directory.
 - `firestore.rules`: explicit `imported_playlists` and `radio_collections` subcollections (other subcollections denied), field allow-lists and type/size caps, tombstone-compatible playlist validation, profile field validation, role cannot be changed by the client, and `user_activity` payload validation. Rules tests extended.
 - Updated `e2e/playlist-restore-fixes.spec.ts` because the web mirror assertion no longer applies; the replacement check was not run here (no browser).

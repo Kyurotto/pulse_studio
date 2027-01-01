@@ -58,21 +58,27 @@ class PasswordRecoveryApi {
        _idTokenProvider = idTokenProvider ?? _defaultIdToken;
 
   /// Firebase ID token for the signed-in account, or null for local-only.
+  /// Token retrieval errors propagate so they are not mistaken for a
+  /// local-only session.
   static Future<String?> _defaultIdToken() async {
-    try {
-      if (Firebase.apps.isEmpty) return null;
-      return await FirebaseAuth.instance.currentUser?.getIdToken();
-    } catch (_) {
-      return null;
-    }
+    if (Firebase.apps.isEmpty) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    return user.getIdToken();
   }
 
   Future<String?> _idToken() async {
     try {
       final token = await _idTokenProvider();
       return token == null || token.isEmpty ? null : token;
-    } catch (_) {
-      return null;
+    } on PasswordRecoveryException {
+      rethrow;
+    } catch (e) {
+      debugPrint('[PasswordRecoveryApi] id token error: $e');
+      throw const PasswordRecoveryException(
+        'Could not verify your session. Please sign in again.',
+        code: 'session_unavailable',
+      );
     }
   }
 

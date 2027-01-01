@@ -61,13 +61,31 @@ function sendJson(res, status, body, headers = {}) {
   res.end(payload);
 }
 
+function isPrivateAddress(address) {
+  if (!address) return false;
+  const addr = address.replace(/^::ffff:/i, '');
+  if (addr === '::1' || addr.startsWith('127.') || addr.startsWith('10.')) {
+    return true;
+  }
+  if (addr.startsWith('192.168.') || addr.startsWith('169.254.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(addr)) return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(addr)) return true;
+  return false;
+}
+
 function clientIp(req) {
+  const remote = req.socket.remoteAddress ?? 'unknown';
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    // Cloud Run sets this header; use the first client address.
+  // Only honour the header from a trusted front proxy (Cloud Run / private
+  // network). A direct public connection must not be able to spoof its IP.
+  if (
+    isPrivateAddress(remote) &&
+    typeof forwarded === 'string' &&
+    forwarded.trim()
+  ) {
     return forwarded.split(',')[0].trim();
   }
-  return req.socket.remoteAddress ?? 'unknown';
+  return remote;
 }
 
 function parseLimit(raw, max) {
@@ -96,6 +114,7 @@ export function createApp({
   cacheTtlMs = Number(process.env.CACHE_TTL_SECONDS ?? 600) * 1000,
   cacheRefreshAfterMs = Math.floor(cacheTtlMs / 2),
   refreshWorkerIntervalMs = 5000,
+  corsOrigin = process.env.CORS_ALLOWED_ORIGIN ?? '*',
 } = {}) {
   let ipLimiter = new FixedWindowLimiter({
     limit: ipLimit,
@@ -154,13 +173,25 @@ export function createApp({
       }
       const provider = PROVIDERS[job.provider];
       if (!provider) return;
+      const breaker = breakerFor(job.provider);
+      if (breaker.isOpen()) return;
       const target = new URL(job.url);
       if (target.origin !== new URL(provider.url).origin) return;
-      const upstream = await fetchImpl(target, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      });
-      if (!upstream.ok) return;
+      let upstream;
+      try {
+        upstream = await fetchImpl(target, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        });
+      } catch (_) {
+        breaker.recordFailure();
+        return;
+      }
+      if (!upstream.ok) {
+        breaker.recordFailure();
+        return;
+      }
+      breaker.recordSuccess();
       const body = await upstream.text();
       await cache.set(job.key, body);
     };
@@ -192,6 +223,18 @@ export function createApp({
 
   const handler = async function handler(req, res) {
     try {
+      res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Authorization, Content-Type',
+      );
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
       if (req.method !== 'GET') {
         return sendJson(res, 405, { error: 'method_not_allowed' });
       }

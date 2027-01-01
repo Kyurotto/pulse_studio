@@ -43,6 +43,9 @@ Future<void> restoreWebDatabase(Database db) async {
     } catch (_) {}
 
     final storage = web.window.localStorage;
+    // The in-memory fallback database still relies on localStorage as its
+    // only persistence, so its mirrored keys must stay in place.
+    final ephemeral = db.path == inMemoryDatabasePath;
     for (final table in _legacyTables) {
       final key = _storageKeyFor(table);
       final jsonStr = storage.getItem(key);
@@ -51,7 +54,7 @@ Future<void> restoreWebDatabase(Database db) async {
       try {
         final decoded = jsonDecode(jsonStr);
         if (decoded is! List) {
-          storage.removeItem(key);
+          if (!ephemeral) storage.removeItem(key);
           continue;
         }
 
@@ -62,17 +65,19 @@ Future<void> restoreWebDatabase(Database db) async {
             for (final row in existing)
               if (row['key'] is String) row['key'] as String,
           };
-          for (final item in decoded) {
-            if (item is! Map) continue;
-            final map = Map<String, dynamic>.from(item);
-            final mapKey = map['key'];
-            if (mapKey is! String || existingKeys.contains(mapKey)) continue;
-            await db.insert(
-              'app_settings',
-              map,
-              conflictAlgorithm: ConflictAlgorithm.ignore,
-            );
-          }
+          await db.transaction((txn) async {
+            for (final item in decoded) {
+              if (item is! Map) continue;
+              final map = Map<String, dynamic>.from(item);
+              final mapKey = map['key'];
+              if (mapKey is! String || existingKeys.contains(mapKey)) continue;
+              await txn.insert(
+                'app_settings',
+                map,
+                conflictAlgorithm: ConflictAlgorithm.ignore,
+              );
+            }
+          });
         } else {
           // SQLite (IndexedDB) is the source of truth once it has rows.
           final countRows = await db.rawQuery(
@@ -80,20 +85,24 @@ Future<void> restoreWebDatabase(Database db) async {
           );
           final count = (countRows.first['c'] as num?)?.toInt() ?? 0;
           if (count > 0) {
-            storage.removeItem(key);
+            if (!ephemeral) storage.removeItem(key);
             continue;
           }
-          for (final item in decoded) {
-            if (item is Map) {
-              await db.insert(
-                table,
-                Map<String, dynamic>.from(item),
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
+          // One transaction: a failed row rolls the table back so a later run
+          // cannot mistake a partially imported table for a completed one.
+          await db.transaction((txn) async {
+            for (final item in decoded) {
+              if (item is Map) {
+                await txn.insert(
+                  table,
+                  Map<String, dynamic>.from(item),
+                  conflictAlgorithm: ConflictAlgorithm.replace,
+                );
+              }
             }
-          }
+          });
         }
-        storage.removeItem(key);
+        if (!ephemeral) storage.removeItem(key);
       } catch (e) {
         debugPrint('[WebDatabaseSync] restore table $table error: $e');
       }
@@ -107,6 +116,24 @@ Future<void> restoreWebDatabase(Database db) async {
   }
 }
 
-/// No-op. Web SQLite already persists in IndexedDB, so tables are no longer
-/// mirrored into `localStorage`.
-Future<void> syncWebDatabase(Database db, {String? table}) async {}
+/// Persists tables to `localStorage` only for the in-memory fallback database,
+/// which has no IndexedDB backing. The persistent web SQLite database already
+/// lives in IndexedDB, so it is never mirrored.
+Future<void> syncWebDatabase(Database db, {String? table}) async {
+  if (db.path != inMemoryDatabasePath) return;
+  try {
+    final storage = web.window.localStorage;
+    final targets = table != null ? [table] : _legacyTables;
+    for (final tbl in targets) {
+      if (!_legacyTables.contains(tbl)) continue;
+      try {
+        final rows = await db.query(tbl);
+        storage.setItem(_storageKeyFor(tbl), jsonEncode(rows));
+      } catch (e) {
+        debugPrint('[WebDatabaseSync] sync table $tbl error: $e');
+      }
+    }
+  } catch (e) {
+    debugPrint('[WebDatabaseSync] syncWebDatabase error: $e');
+  }
+}

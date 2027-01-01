@@ -200,8 +200,10 @@ class CloudPlaylistSyncService {
       } catch (e) {
         debugPrint('[CloudPlaylistSync] outbox drain failed: $e');
       }
+      var mergeFailed = false;
       for (final entry in latestByLogicalId.entries) {
-        await _upsertDoc(localUserId, entry.key, entry.value.data);
+        final merged = await _upsertDoc(localUserId, entry.key, entry.value.data);
+        if (merged == null) mergeFailed = true;
       }
 
       if (pushLocal) {
@@ -239,7 +241,9 @@ class CloudPlaylistSyncService {
         for (final updated in remoteIndex.values) {
           if (updated > maxKnownUpdated) maxKnownUpdated = updated;
         }
-        if (maxKnownUpdated > 0) {
+        // A failed local merge must be re-fetched on the next restore, so the
+        // watermark cannot move past it.
+        if (maxKnownUpdated > 0 && !mergeFailed) {
           final now = DateTime.now().millisecondsSinceEpoch;
           var nextWatermark = maxKnownUpdated > now ? now : maxKnownUpdated;
           if (nextWatermark < previousWatermark) {
@@ -316,7 +320,9 @@ class CloudPlaylistSyncService {
     return latestByLogicalId;
   }
 
-  Future<bool> _upsertDoc(
+  /// Returns true when local rows changed, false when nothing changed, and
+  /// null when the local merge failed (so callers keep the sync watermark).
+  Future<bool?> _upsertDoc(
     String localUserId,
     String logicalId,
     Map<String, dynamic> data,
@@ -339,7 +345,7 @@ class CloudPlaylistSyncService {
       );
     } catch (e) {
       debugPrint('[CloudPlaylistSync] merge $logicalId failed: $e');
-      return false;
+      return null;
     }
   }
 
@@ -488,7 +494,7 @@ class CloudPlaylistSyncService {
           entry.key,
           entry.value.data,
         );
-        if (updated) changed = true;
+        if (updated == true) changed = true;
       }
       await _mergeRemoteIndex(localUserId, latestByLogicalId);
       return (outcome: const CloudSyncOutcome.synced(), changed: changed);

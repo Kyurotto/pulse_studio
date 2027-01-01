@@ -94,16 +94,17 @@ class CloudRadioCollectionService {
 
   /// Reads every saved collection for the current account in pages.
   ///
-  /// Returns an empty list for local-only accounts or offline failures so
-  /// callers keep their curated data.
-  Future<List<Map<String, dynamic>>> pullCollections() async {
+  /// Returns an empty list when there is nothing to read (local-only account)
+  /// and null when the read failed, so callers keep their curated data and do
+  /// not advance their pull timestamp past the failed read.
+  Future<List<Map<String, dynamic>>?> pullCollections() async {
     final override = debugPullOverride;
     if (override != null) {
       try {
         return await override();
       } catch (e) {
         debugPrint('[CloudRadioCollections] pull failed: $e');
-        return const [];
+        return null;
       }
     }
     final session = await _session();
@@ -130,7 +131,7 @@ class CloudRadioCollectionService {
       return docs;
     } catch (e) {
       debugPrint('[CloudRadioCollections] pull failed: $e');
-      return const [];
+      return null;
     }
   }
 
@@ -157,10 +158,28 @@ class CloudRadioCollectionService {
     final (firestore, user) = session;
     try {
       final ref = _collection(firestore, user.uid);
+      // Merge track lists with the current remote document instead of letting
+      // a push replace the remote `tracks` array.
+      final merged = <String, List<Map<String, dynamic>>>{};
+      final snaps = await Future.wait([
+        for (final id in documents.keys)
+          ref.doc(id).get().timeout(_requestTimeout),
+      ]);
+      for (final snap in snaps) {
+        final local = documents[snap.id];
+        if (local == null) continue;
+        merged[snap.id] = _mergeTracks(
+          snap.data()?['tracks'],
+          local['tracks'],
+        );
+      }
       var batch = firestore.batch();
       var pending = 0;
       for (final entry in documents.entries) {
-        batch.set(ref.doc(entry.key), entry.value, SetOptions(merge: true));
+        final doc = Map<String, dynamic>.from(entry.value);
+        final tracks = merged[entry.key];
+        if (tracks != null) doc['tracks'] = tracks;
+        batch.set(ref.doc(entry.key), doc, SetOptions(merge: true));
         pending++;
         if (pending >= 400) {
           await batch.commit().timeout(_requestTimeout);
@@ -169,12 +188,14 @@ class CloudRadioCollectionService {
         }
       }
       if (pending > 0) await batch.commit().timeout(_requestTimeout);
-      for (final docId in documents.keys) {
+      for (final entry in documents.entries) {
         try {
+          final updatedAt = entry.value['updated_at'];
           await LocalDatabase.instance.removeSyncOutboxEntry(
             uid: user.uid,
             kind: LocalDatabase.syncOutboxKindRadio,
-            docId: docId,
+            docId: entry.key,
+            updatedAt: updatedAt is int ? updatedAt : null,
           );
         } catch (_) {}
       }
@@ -184,6 +205,28 @@ class CloudRadioCollectionService {
       await _enqueueFailedPush(user.uid, documents);
       return false;
     }
+  }
+
+  /// Remote-first merge: keeps remote-only tracks and appends local-only tracks.
+  static List<Map<String, dynamic>> _mergeTracks(Object? remote, Object? local) {
+    final result = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    void add(Object? tracks) {
+      if (tracks is! List) return;
+      for (final raw in tracks) {
+        if (raw is! Map) continue;
+        final track = Map<String, dynamic>.from(raw);
+        final id = track['id']?.toString() ?? '';
+        final key = id.isNotEmpty
+            ? id
+            : '${track['title'] ?? ''}|${track['artist'] ?? ''}';
+        if (!seen.add(key)) continue;
+        result.add(track);
+      }
+    }
+    add(remote);
+    add(local);
+    return result;
   }
 
   Future<void> _enqueueFailedPush(

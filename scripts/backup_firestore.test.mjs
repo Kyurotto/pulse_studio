@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 
 const SCRIPT = resolve(import.meta.dirname, 'backup_firestore.mjs');
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
-const PROJECT = process.env.FIREBASE_PROJECT_ID ?? 'pulse-music-d8d01';
+const PROJECT = process.env.FIREBASE_PROJECT_ID ?? 'pulse-sync-test';
 const BASE = `http://${HOST}/v1/projects/${PROJECT}/databases/(default)`;
 
 if (!HOST) {
@@ -39,6 +39,13 @@ async function seed() {
     body: JSON.stringify({ fields: { userId: { stringValue: 'alice' } } }),
   });
   assert.equal(res.status, 200);
+  // Subcollection under a missing parent document (no users/ghost doc).
+  res = await fetch(`${BASE}/documents/users/ghost/imported_playlists?documentId=p2`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ fields }),
+  });
+  assert.equal(res.status, 200);
 }
 
 async function readDoc(path) {
@@ -59,6 +66,7 @@ test('dump then restore keeps every document', async () => {
     'user_activity/alice',
     'users/alice',
     'users/alice/imported_playlists/p1',
+    'users/ghost/imported_playlists/p2',
   ]);
 
   for (const path of paths) {
@@ -68,8 +76,14 @@ test('dump then restore keeps every document', async () => {
   assert.equal((await readDoc('users/alice/imported_playlists/p1')).status, 404);
 
   execFileSync(process.execPath, [SCRIPT, 'restore', file], { env, stdio: 'pipe' });
-  const restored = await readDoc('users/alice/imported_playlists/p1');
-  assert.equal(restored.status, 200);
-  assert.equal(restored.body.fields.title.stringValue, 'Road Trip');
-  assert.equal(restored.body.fields.updated_at.integerValue, '1000');
+  // Every dumped document must exist again with the exact same fields.
+  for (const doc of backup.documents) {
+    const restored = await readDoc(doc.path);
+    assert.equal(restored.status, 200, `restored ${doc.path}`);
+    assert.deepEqual(
+      restored.body.fields ?? {},
+      doc.fields ?? {},
+      `fields of ${doc.path}`,
+    );
+  }
 });

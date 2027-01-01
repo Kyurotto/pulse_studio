@@ -73,14 +73,19 @@ async function api(path, options = {}) {
 async function listAll(collectionPath, out, seen) {
   let pageToken;
   do {
-    const query = new URLSearchParams({ pageSize: '300' });
+    const query = new URLSearchParams({ pageSize: '300', showMissing: 'true' });
     if (pageToken) query.set('pageToken', pageToken);
     const page = await api(`documents/${collectionPath}?${query}`);
     for (const doc of page.documents ?? []) {
       const path = doc.name.slice(DOC_PREFIX.length);
       if (seen.has(path)) continue;
       seen.add(path);
-      out.push({ path, fields: doc.fields ?? {} });
+      // showMissing returns placeholder parents (name only) so their
+      // subcollections are still walked even when the parent doc is absent.
+      const isMissing =
+        doc.missing === true ||
+        (doc.createTime === undefined && doc.updateTime === undefined);
+      if (!isMissing) out.push({ path, fields: doc.fields ?? {} });
       await listSubcollections(path, out, seen);
     }
     pageToken = page.nextPageToken;
@@ -98,7 +103,7 @@ async function listSubcollections(docPath, out, seen) {
     for (const id of page.collectionIds ?? []) {
       await listAll(`${docPath}/${id}`, out, seen);
     }
-    pageToken = page.nextToken;
+    pageToken = page.nextPageToken;
   } while (pageToken);
 }
 
@@ -110,11 +115,23 @@ async function dump(outDir) {
   }
   mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const file = join(outDir, `firestore-${stamp}.json`);
-  writeFileSync(
-    file,
-    JSON.stringify({ project: PROJECT, exportedAt: new Date().toISOString(), documents }, null, 2),
+  const payload = JSON.stringify(
+    { project: PROJECT, exportedAt: new Date().toISOString(), documents },
+    null,
+    2,
   );
+  // Exclusive create so two dumps started in the same millisecond never
+  // overwrite each other's backup file.
+  let file = join(outDir, `firestore-${stamp}.json`);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      writeFileSync(file, payload, { flag: 'wx' });
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST' || attempt >= 100) throw error;
+      file = join(outDir, `firestore-${stamp}-${attempt}.json`);
+    }
+  }
   console.log(`Exported ${documents.length} documents to ${file}`);
 }
 

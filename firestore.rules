@@ -78,7 +78,7 @@ service cloud.firestore {
         data.get('updated_at', -1) is int &&
         data.get('updated_at', -1) >= 0 &&
         isTimestampNumberOrNull(data.get('created_at', null)) &&
-        isStringOrNull(data.get('title', null), 200) &&
+        isStringOrNull(data.get('title', null), 300) &&
         isStringOrNull(data.get('subtitle', null), 300) &&
         isStringOrNull(data.get('spotify_url', null), 2048) &&
         isStringOrNull(data.get('image_url', null), 2048) &&
@@ -86,10 +86,23 @@ service cloud.firestore {
           data.get('gradient_colors', null) == null ||
           (data.get('gradient_colors', null) is list &&
             data.get('gradient_colors', null).size() <= 32)) &&
+        // No track-count cap: the 1 MiB document limit already bounds the
+        // array, and a fixed count would block cloud sync for large playlists.
         (!data.keys().hasAny(['tracks']) ||
           data.get('tracks', null) == null ||
-          (data.get('tracks', null) is list &&
-            data.get('tracks', null).size() <= 1000));
+          data.get('tracks', null) is list);
+    }
+
+    // A tombstone-only update must work even when the stored document predates
+    // the current metadata limits (for example a long title or many tracks).
+    function isTombstoneUpdate() {
+      return request.resource.data.get('is_deleted', false) == true &&
+        request.resource.data.get('updated_at', -1) is int &&
+        request.resource.data.get('updated_at', -1) >= 0 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'is_deleted',
+          'updated_at'
+        ]);
     }
 
     function radioKeys() {
@@ -147,9 +160,13 @@ service cloud.firestore {
 
       match /imported_playlists/{playlistId} {
         allow read: if isOwner(uid);
-        allow create, update: if isOwner(uid) &&
+        allow create: if isOwner(uid) &&
           request.resource.data.keys().hasOnly(playlistKeys()) &&
           validPlaylist(request.resource.data);
+        allow update: if isOwner(uid) &&
+          ((request.resource.data.keys().hasOnly(playlistKeys()) &&
+            validPlaylist(request.resource.data)) ||
+            isTombstoneUpdate());
         allow delete: if false;
       }
 

@@ -29,8 +29,11 @@ export class FixedWindowLimiter {
 
   prune(now) {
     if (this.windows.size < 10_000) return;
+    // Windows are inserted in time order, so the first live entry ends the
+    // expired run; no need to scan the whole map on every insertion.
     for (const [key, window] of this.windows) {
-      if (now >= window.resetAt) this.windows.delete(key);
+      if (now < window.resetAt) break;
+      this.windows.delete(key);
     }
   }
 }

@@ -119,13 +119,46 @@ describe('imported_playlists ownership and validation', () => {
       }),
     );
     await assertFails(
-      setDoc(doc(base, 'long-title'), playlistDoc({ title: 'x'.repeat(201) })),
+      setDoc(doc(base, 'long-title'), playlistDoc({ title: 'x'.repeat(301) })),
     );
     await assertFails(
       setDoc(doc(base, 'bad-tracks'), playlistDoc({ tracks: 'not-a-list' })),
     );
     await assertFails(
       setDoc(doc(base, 'extra-key'), playlistDoc({ is_admin: true })),
+    );
+  });
+
+  it('accepts playlists with more than 1000 tracks', async () => {
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(collection(alice, 'users/alice/imported_playlists'), 'big');
+    const tracks = Array.from({ length: 1001 }, (_, i) => ({
+      id: `t${i}`,
+      title: `Track ${i}`,
+      artist: 'Artist',
+    }));
+    await assertSucceeds(
+      setDoc(ref, playlistDoc({ id: 'big', title: 'Big Playlist', tracks })),
+    );
+  });
+
+  it('allows a tombstone update on an older oversized playlist', async () => {
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(collection(alice, 'users/alice/imported_playlists'), 'old');
+    // White-box seed: bypass rules to store a legacy document over the new caps.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const admin = context.firestore();
+      await setDoc(
+        doc(collection(admin, 'users/alice/imported_playlists'), 'old'),
+        playlistDoc({ id: 'old', title: 'x'.repeat(500), updated_at: 1000 }),
+      );
+    });
+    await assertSucceeds(
+      setDoc(
+        ref,
+        { id: 'old', is_deleted: true, updated_at: 2000 },
+        { merge: true },
+      ),
     );
   });
 

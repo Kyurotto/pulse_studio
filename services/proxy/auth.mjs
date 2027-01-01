@@ -24,6 +24,8 @@ export async function verifyFirebaseIdToken(idToken, { apiKey, fetchImpl = fetch
     if (message.includes('API_KEY_INVALID') || message.includes('API key not valid')) {
       return { error: 'auth_unavailable' };
     }
+    // Identity Toolkit server failures are an outage, not a bad token.
+    if (res.status >= 500) return { error: 'auth_unavailable' };
     return { error: 'invalid_token' };
   }
   const data = await res.json().catch(() => null);

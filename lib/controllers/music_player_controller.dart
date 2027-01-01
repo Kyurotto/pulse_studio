@@ -7727,8 +7727,9 @@ class MusicPlayerController extends ChangeNotifier {
             }
           } catch (_) {}
         }
-        // Playback caching just added files: enforce the cache limit.
-        unawaited(_enforcePlaybackCacheLimit(song.id));
+        // Playback caching just added files: enforce the cache limit while
+        // protecting the track that is actually playing.
+        unawaited(_enforcePlaybackCacheLimit(currentSong?.id ?? ''));
       } else {
         if (await tempFile.exists()) {
           try {
@@ -8417,6 +8418,13 @@ class MusicPlayerController extends ChangeNotifier {
               isGoogleVideo &&
               attempt == 0) {
             final fresh = await _freshCacheUrl(song, persistent: true);
+            // The refresh may have materialised an HLS stream and saved the
+            // permanent download directly; that is a successful download.
+            if (fresh == null &&
+                _isLocalAudioPath(song.audioUrl) &&
+                File(song.audioUrl).existsSync()) {
+              return true;
+            }
             if (fresh != null && fresh != downloadUrl) {
               debugPrint(
                 '[MusicPlayerController] Retrying download for ${song.title} '
