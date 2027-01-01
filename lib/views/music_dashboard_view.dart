@@ -659,9 +659,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
           _newReleaseStation = _radioService.getNewReleaseStation();
         }
       });
-      if (isNewReleases && station != null) {
-        _controller.fastImportRadioStation(station);
-      }
     });
   }
 
@@ -1968,7 +1965,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       _loadingArtist = null;
       _newReleaseStation = station;
     });
-    _controller.fastImportRadioStation(station);
     _openStation(station);
   }
 
