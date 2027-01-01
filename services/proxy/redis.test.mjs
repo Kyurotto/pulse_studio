@@ -406,3 +406,148 @@ test('fallback limiter uses primary when healthy and fallback when it fails', as
     retryAfterSeconds: 5,
   });
 });
+
+test('redis client completes AUTH and SELECT before sending caller commands', async () => {
+  const seen = [];
+  const sockets = new Set();
+  const server = createNetServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    let authed = false;
+    let selected = false;
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      while (true) {
+        const parsed = parseCommand(buffer);
+        if (!parsed) break;
+        buffer = parsed.rest;
+        const cmd = parsed.args[0].toUpperCase();
+        seen.push(parsed.args);
+        if (cmd === 'AUTH') {
+          setTimeout(() => {
+            authed = true;
+            socket.write('+OK\r\n');
+          }, 20);
+        } else if (cmd === 'SELECT') {
+          if (!authed) return socket.write('-NOAUTH\r\n');
+          selected = true;
+          socket.write('+OK\r\n');
+        } else if (!authed || !selected) {
+          socket.write('-ERR out of order\r\n');
+        } else {
+          socket.write(bulk('pong'));
+        }
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const client = new RedisClient(`redis://alice:secret@127.0.0.1:${port}/2`);
+  try {
+    const [a, b] = await Promise.all([client.get('k1'), client.get('k2')]);
+    assert.equal(a, 'pong');
+    assert.equal(b, 'pong');
+    assert.deepEqual(seen[0], ['AUTH', 'alice', 'secret']);
+    assert.deepEqual(seen[1], ['SELECT', '2']);
+    assert.deepEqual(seen[2], ['GET', 'k1']);
+    assert.deepEqual(seen[3], ['GET', 'k2']);
+  } finally {
+    client.close();
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('redis client discards late reply after timeout so later commands stay ordered', async () => {
+  const sockets = new Set();
+  const server = createNetServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    let buffer = '';
+    let lateSent;
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      while (true) {
+        const parsed = parseCommand(buffer);
+        if (!parsed) break;
+        buffer = parsed.rest;
+        const key = parsed.args[1];
+        if (key === 'slow') {
+          lateSent = new Promise((resolve) =>
+            setTimeout(() => {
+              socket.write(bulk('late'));
+              resolve();
+            }, 90),
+          );
+        } else {
+          Promise.resolve(lateSent).then(() => socket.write(bulk('second')));
+        }
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const client = new RedisClient(`redis://127.0.0.1:${port}`, {
+    commandTimeoutMs: 60,
+  });
+  try {
+    await assert.rejects(() => client.get('slow'), /timeout/);
+    assert.equal(await client.get('fast'), 'second');
+  } finally {
+    client.close();
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('redis client decodes multi-byte UTF-8 bulk frames split across chunks', async () => {
+  const expected = 'café 🎵 OPM';
+  const frame = Buffer.from(bulk(expected), 'utf8');
+  const splitAt = frame.indexOf(Buffer.from('🎵', 'utf8')) + 2;
+  const sockets = new Set();
+  const server = createNetServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      while (true) {
+        const parsed = parseCommand(buffer);
+        if (!parsed) break;
+        buffer = parsed.rest;
+        socket.write(frame.subarray(0, splitAt));
+        setTimeout(() => socket.write(frame.subarray(splitAt)), 10);
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const client = new RedisClient(`redis://127.0.0.1:${port}`);
+  try {
+    assert.equal(await client.get('utf8'), expected);
+  } finally {
+    client.close();
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('redis client rejects malformed RESP bulk length', async () => {
+  const sockets = new Set();
+  const server = createNetServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    socket.once('data', () => socket.write('$-5\r\n'));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const client = new RedisClient(`redis://127.0.0.1:${port}`);
+  try {
+    await assert.rejects(() => client.get('bad'), /protocol error/);
+  } finally {
+    client.close();
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

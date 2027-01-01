@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -18,6 +19,19 @@ class CloudRadioCollectionService {
 
   static final CloudRadioCollectionService instance =
       CloudRadioCollectionService._();
+
+  StreamSubscription<User?>? _authSub;
+
+  /// Invokes [onSignedIn] once per Firebase sign-in transition so callers can
+  /// retry collections queued while signed out.
+  void ensureSignInRetryListener(VoidCallback onSignedIn) {
+    if (_authSub != null || !_available) return;
+    try {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+        if (user != null) onSignedIn();
+      });
+    } catch (_) {}
+  }
 
   /// Test seam: replaces Firestore reads so merge logic can run offline.
   @visibleForTesting
@@ -156,39 +170,26 @@ class CloudRadioCollectionService {
     final session = await _session();
     if (session == null) return false;
     final (firestore, user) = session;
-    try {
-      final ref = _collection(firestore, user.uid);
-      // Merge track lists with the current remote document instead of letting
-      // a push replace the remote `tracks` array.
-      final merged = <String, List<Map<String, dynamic>>>{};
-      final snaps = await Future.wait([
-        for (final id in documents.keys)
-          ref.doc(id).get().timeout(_requestTimeout),
-      ]);
-      for (final snap in snaps) {
-        final local = documents[snap.id];
-        if (local == null) continue;
-        merged[snap.id] = _mergeTracks(
-          snap.data()?['tracks'],
-          local['tracks'],
-        );
-      }
-      var batch = firestore.batch();
-      var pending = 0;
-      for (final entry in documents.entries) {
-        final doc = Map<String, dynamic>.from(entry.value);
-        final tracks = merged[entry.key];
-        if (tracks != null) doc['tracks'] = tracks;
-        batch.set(ref.doc(entry.key), doc, SetOptions(merge: true));
-        pending++;
-        if (pending >= 400) {
-          await batch.commit().timeout(_requestTimeout);
-          batch = firestore.batch();
-          pending = 0;
-        }
-      }
-      if (pending > 0) await batch.commit().timeout(_requestTimeout);
-      for (final entry in documents.entries) {
+    final ref = _collection(firestore, user.uid);
+    final entries = documents.entries.toList();
+    final failed = <String, Map<String, dynamic>>{};
+    for (var i = 0; i < entries.length; i++) {
+      final entry = entries[i];
+      try {
+        final docRef = ref.doc(entry.key);
+        // Merge track lists atomically inside a transaction so concurrent
+        // pushes from two devices never overwrite each other's tracks.
+        await firestore
+            .runTransaction<void>((tx) async {
+              final snap = await tx.get(docRef);
+              final doc = Map<String, dynamic>.from(entry.value);
+              doc['tracks'] = _mergeTracks(
+                snap.data()?['tracks'],
+                entry.value['tracks'],
+              );
+              tx.set(docRef, doc, SetOptions(merge: true));
+            })
+            .timeout(_requestTimeout);
         try {
           final updatedAt = entry.value['updated_at'];
           await LocalDatabase.instance.removeSyncOutboxEntry(
@@ -198,13 +199,21 @@ class CloudRadioCollectionService {
             updatedAt: updatedAt is int ? updatedAt : null,
           );
         } catch (_) {}
+      } catch (e) {
+        debugPrint('[CloudRadioCollections] push ${entry.key} failed: $e');
+        // Stop on the first failure so an offline device does not wait for a
+        // timeout per collection; enqueue this and all remaining entries.
+        for (var j = i; j < entries.length; j++) {
+          failed[entries[j].key] = entries[j].value;
+        }
+        break;
       }
-      return true;
-    } catch (e) {
-      debugPrint('[CloudRadioCollections] push failed: $e');
-      await _enqueueFailedPush(user.uid, documents);
+    }
+    if (failed.isNotEmpty) {
+      await _enqueueFailedPush(user.uid, failed);
       return false;
     }
+    return true;
   }
 
   /// Remote-first merge: keeps remote-only tracks and appends local-only tracks.

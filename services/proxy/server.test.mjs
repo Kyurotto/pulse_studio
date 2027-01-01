@@ -249,3 +249,73 @@ test('provider outage keeps healthz up and recovers after cooldown', async () =>
     await app.close();
   }
 });
+
+test('X-Forwarded-For spoofing leftmost entries cannot bypass per-IP limit', async () => {
+  const app = await start({
+    fetchImpl: async () => jsonResponse({ ok: true }),
+    ipLimit: 1,
+    userLimit: 100,
+  });
+  try {
+    const url = `${app.baseUrl}/proxy/itunes?q=x`;
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '1.1.1.1, 203.0.113.9' } })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '2.2.2.2, 203.0.113.9' } })).status,
+      429,
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test('trustProxyHops=0 ignores X-Forwarded-For completely', async () => {
+  const app = await start({
+    fetchImpl: async () => jsonResponse({ ok: true }),
+    ipLimit: 1,
+    userLimit: 100,
+    trustProxyHops: 0,
+  });
+  try {
+    const url = `${app.baseUrl}/proxy/itunes?q=x`;
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '198.51.100.1' } })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '198.51.100.2' } })).status,
+      429,
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test('CORS handles preflight and enforces comma-separated origin allowlist', async () => {
+  const app = await start({
+    fetchImpl: async () => jsonResponse({ ok: true }),
+    corsOrigin: 'https://app.example.com, http://127.0.0.1:4173',
+  });
+  try {
+    const preflight = await fetch(`${app.baseUrl}/proxy/itunes?q=x`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://app.example.com' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(
+      preflight.headers.get('access-control-allow-origin'),
+      'https://app.example.com',
+    );
+    assert.equal(preflight.headers.get('vary'), 'Origin');
+
+    const denied = await fetch(`${app.baseUrl}/proxy/itunes?q=x`, {
+      headers: { Origin: 'https://evil.example.com' },
+    });
+    assert.equal(denied.status, 200);
+    assert.equal(denied.headers.get('access-control-allow-origin'), null);
+  } finally {
+    await app.close();
+  }
+});

@@ -88,3 +88,11 @@ test('token verifier reports auth_unavailable without an API key', async () => {
   });
   assert.deepEqual(await verify('token'), { error: 'auth_unavailable' });
 });
+
+test('token verifier maps upstream 5xx to auth_unavailable', async () => {
+  const verify = createTokenVerifier({
+    apiKey: 'test-key',
+    fetchImpl: async () => new Response('{}', { status: 503 }),
+  });
+  assert.deepEqual(await verify('token'), { error: 'auth_unavailable' });
+});

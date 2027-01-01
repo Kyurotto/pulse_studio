@@ -73,19 +73,53 @@ function isPrivateAddress(address) {
   return false;
 }
 
-function clientIp(req) {
+function clientIp(req, trustProxyHops) {
   const remote = req.socket.remoteAddress ?? 'unknown';
   const forwarded = req.headers['x-forwarded-for'];
   // Only honour the header from a trusted front proxy (Cloud Run / private
-  // network). A direct public connection must not be able to spoof its IP.
+  // network), and read from the right so client-supplied leftmost entries
+  // cannot spoof the rate-limit key.
   if (
+    trustProxyHops > 0 &&
     isPrivateAddress(remote) &&
     typeof forwarded === 'string' &&
     forwarded.trim()
   ) {
-    return forwarded.split(',')[0].trim();
+    const parts = forwarded
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      return parts[Math.max(0, parts.length - trustProxyHops)];
+    }
   }
   return remote;
+}
+
+function applyCorsHeaders(req, res, allowedOrigins) {
+  if (allowedOrigins === '*') {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else {
+    const origin = req.headers.origin;
+    if (typeof origin === 'string' && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  res.setHeader('Access-Control-Max-Age', '600');
+}
+
+function parseCorsOrigins(raw) {
+  const value = (raw ?? '*').trim();
+  if (!value || value === '*') return '*';
+  return new Set(
+    value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean),
+  );
 }
 
 function parseLimit(raw, max) {
@@ -115,7 +149,9 @@ export function createApp({
   cacheRefreshAfterMs = Math.floor(cacheTtlMs / 2),
   refreshWorkerIntervalMs = 5000,
   corsOrigin = process.env.CORS_ALLOWED_ORIGIN ?? '*',
+  trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1),
 } = {}) {
+  const allowedCorsOrigins = parseCorsOrigins(corsOrigin);
   let ipLimiter = new FixedWindowLimiter({
     limit: ipLimit,
     windowMs: rateWindowMs,
@@ -223,13 +259,7 @@ export function createApp({
 
   const handler = async function handler(req, res) {
     try {
-      res.setHeader('Access-Control-Allow-Origin', corsOrigin);
-      res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-      res.setHeader(
-        'Access-Control-Allow-Headers',
-        'Authorization, Content-Type',
-      );
-      res.setHeader('Access-Control-Max-Age', '600');
+      applyCorsHeaders(req, res, allowedCorsOrigins);
       if (req.method === 'OPTIONS') {
         res.writeHead(204);
         res.end();
@@ -257,7 +287,7 @@ export function createApp({
       const provider = PROVIDERS[providerName];
       if (!provider) return sendJson(res, 404, { error: 'unknown_provider' });
 
-      const ipCheck = await ipLimiter.check(clientIp(req));
+      const ipCheck = await ipLimiter.check(clientIp(req, trustProxyHops));
       if (!ipCheck.allowed) {
         return sendJson(
           res,

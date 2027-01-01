@@ -69,6 +69,11 @@ export class RedisClient {
       });
     });
 
+    // Bail out if close() was called while awaiting the TCP connect.
+    if (this.connecting === null) {
+      socket.destroy();
+      throw new Error('redis connection closed');
+    }
     this.socket = socket;
     this.buffer = Buffer.alloc(0);
     socket.on('data', (chunk) => this._onData(chunk));
@@ -98,6 +103,10 @@ export class RedisClient {
       this.connected = false;
       this.connecting = null;
       throw error;
+    }
+    if (this.socket !== socket) {
+      socket.destroy();
+      throw new Error('redis connection closed');
     }
     this.connected = true;
   }
@@ -174,8 +183,14 @@ export class RedisClient {
     if (prefix === ':') return { value: Number(line), next: after };
     if (prefix === '$') {
       const length = Number(line);
+      if (!Number.isInteger(length) || length < -1) {
+        throw new Error('redis protocol error');
+      }
       if (length === -1) return { value: null, next: after };
       if (buf.length < after + length + 2) return undefined;
+      if (buf[after + length] !== 0x0d || buf[after + length + 1] !== 0x0a) {
+        throw new Error('redis protocol error');
+      }
       return {
         value: buf.toString('utf8', after, after + length),
         next: after + length + 2,
@@ -183,6 +198,9 @@ export class RedisClient {
     }
     if (prefix === '*') {
       const count = Number(line);
+      if (!Number.isInteger(count) || count < -1) {
+        throw new Error('redis protocol error');
+      }
       if (count === -1) return { value: null, next: after };
       const values = [];
       let cursor = after;

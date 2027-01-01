@@ -4643,13 +4643,13 @@ class LocalDatabase {
       );
       if (rows.isEmpty) return true;
       final ownerId = (rows.first['user_id'] as String? ?? '').trim();
-      // Bind the retry to the account that queued it: the row must belong to
-      // the local account linked to the queued Firebase uid.
+      // Bind the retry to the account that queued it: match only the
+      // explicit firebase_uid column, never a local SQLite account id.
       final accountRows = await db.query(
         'users',
         columns: ['id'],
-        where: 'firebase_uid = ? OR id = ?',
-        whereArgs: [uid, uid],
+        where: 'firebase_uid = ?',
+        whereArgs: [uid],
         limit: 1,
       );
       final linkedLocalId = accountRows.isEmpty

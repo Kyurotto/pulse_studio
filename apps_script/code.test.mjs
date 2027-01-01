@@ -23,7 +23,7 @@ const TOKENS = {
   'token-other': { localId: 'uid-c', email: 'other@gmail.com' },
 };
 
-function loadBackend() {
+function loadBackend({ fetchResponse } = {}) {
   const store = new Map();
   const emails = [];
   const props = {
@@ -61,6 +61,7 @@ function loadBackend() {
     },
     UrlFetchApp: {
       fetch: (_url, options) => {
+        if (fetchResponse) return fetchResponse(options);
         const body = JSON.parse(options.payload);
         const user = TOKENS[body.idToken];
         return {
@@ -180,4 +181,25 @@ test('local-only no-token flow still succeeds end to end', () => {
   assert.equal(verified.success, true, JSON.stringify(verified));
   const done = complete(ctx, requestId, verified.resetToken);
   assert.equal(done.success, true, JSON.stringify(done));
+});
+
+test('Identity Toolkit 429 and 503 map to auth_unavailable, 400 stays invalid_token', () => {
+  for (const status of [429, 503]) {
+    const { ctx } = loadBackend({
+      fetchResponse: () => ({
+        getResponseCode: () => status,
+        getContentText: () => '{}',
+      }),
+    });
+    assert.equal(ctx.verifyIdToken_('token-a').error, 'auth_unavailable');
+    assert.equal(ctx.callerError_('auth_unavailable').error, 'auth_unavailable');
+  }
+  const { ctx } = loadBackend({
+    fetchResponse: () => ({
+      getResponseCode: () => 400,
+      getContentText: () => '{}',
+    }),
+  });
+  assert.equal(ctx.verifyIdToken_('bad-token').error, 'invalid_token');
+  assert.equal(ctx.callerError_('invalid_token').error, 'invalid_token');
 });

@@ -406,6 +406,11 @@ class RadioDiscoveryService {
   }
 
   Future<void> _syncTrendingInBackground() async {
+    CloudRadioCollectionService.instance.ensureSignInRetryListener(() {
+      if (_pendingCollectionPushes.isNotEmpty) {
+        unawaited(syncTrendingCollections());
+      }
+    });
     try {
       await syncTikTokTrendingStations();
     } catch (e) {

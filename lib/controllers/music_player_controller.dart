@@ -7638,12 +7638,9 @@ class MusicPlayerController extends ChangeNotifier {
           // A googlevideo URL that was valid for the player can still reject a
           // second request (throttled binding). Resolve a fresh stream once so
           // Playback caching does not silently stay at 0 MB.
-          final fresh = await _freshCacheUrl(song);
-          if (!kIsWeb &&
-              _isLocalAudioPath(song.audioUrl) &&
-              File(song.audioUrl).existsSync()) {
-            break;
-          }
+          final refresh = await _freshCacheUrl(song);
+          if (refresh.materialized) break;
+          final fresh = refresh.url;
           if (fresh != null && fresh != downloadUrl) {
             _logDiag(
               'cache retry with a freshly resolved stream '
@@ -7962,7 +7959,10 @@ class MusicPlayerController extends ChangeNotifier {
   ///
   /// Googlevideo URLs are bound to the request that resolved them; a second
   /// request can be rejected even while the player keeps streaming fine.
-  Future<String?> _freshCacheUrl(Song song, {bool persistent = false}) async {
+  Future<({String? url, bool materialized})> _freshCacheUrl(
+    Song song, {
+    bool persistent = false,
+  }) async {
     try {
       final enrichment = await _enrichment.enrichTrack(
         title: song.title,
@@ -7979,14 +7979,15 @@ class MusicPlayerController extends ChangeNotifier {
       if (url != null &&
           url.startsWith('http') &&
           !url.toLowerCase().contains('.m3u8')) {
-        return url;
+        return (url: url, materialized: false);
       }
       if (enrichment.isHlsAudio) {
         _applyEnrichment(song, enrichment);
-        await _materializeHlsAudio(song, persistent: persistent);
+        final saved = await _materializeHlsAudio(song, persistent: persistent);
+        return (url: null, materialized: saved);
       }
     } catch (_) {}
-    return null;
+    return (url: null, materialized: false);
   }
 
   void _syncSongPathToQueueAndDb(Song song) {
@@ -8417,14 +8418,11 @@ class MusicPlayerController extends ChangeNotifier {
                   streamedResponse.statusCode == 403) &&
               isGoogleVideo &&
               attempt == 0) {
-            final fresh = await _freshCacheUrl(song, persistent: true);
+            final refresh = await _freshCacheUrl(song, persistent: true);
             // The refresh may have materialised an HLS stream and saved the
             // permanent download directly; that is a successful download.
-            if (fresh == null &&
-                _isLocalAudioPath(song.audioUrl) &&
-                File(song.audioUrl).existsSync()) {
-              return true;
-            }
+            if (refresh.materialized) return true;
+            final fresh = refresh.url;
             if (fresh != null && fresh != downloadUrl) {
               debugPrint(
                 '[MusicPlayerController] Retrying download for ${song.title} '

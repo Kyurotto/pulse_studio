@@ -42,11 +42,17 @@ class CloudPlaylistSyncService {
 
   static const int _pageSize = 200;
   static const int _incrementalOverlapMs = 60 * 60 * 1000;
+  // shortcut: periodic full scan catches offline edits uploaded with an
+  // updated_at older than the 1 h incremental window without changing the
+  // Firestore playlist schema; upgrade to a server synced_at cursor if rules
+  // and clients are migrated together.
+  static const int _fullSyncIntervalMs = 24 * 60 * 60 * 1000;
   // A hung Firestore call must not keep sync pending forever.
   static const Duration _requestTimeout = Duration(seconds: 20);
 
   static String _indexKey(String uid) => 'cloud_playlist_index_$uid';
   static String _watermarkKey(String uid) => 'cloud_playlist_watermark_$uid';
+  static String _fullSyncKey(String uid) => 'cloud_playlist_full_sync_$uid';
 
   /// Test seam: returns raw remote documents instead of querying Firestore so
   /// [restoreForUser]'s logical-id selection can be tested without Firebase.
@@ -153,8 +159,19 @@ class CloudPlaylistSyncService {
                 '',
           ) ??
           0;
+      final lastFullSync =
+          int.tryParse(
+            await LocalDatabase.instance.getSetting(
+                  _fullSyncKey(localUserId),
+                ) ??
+                '',
+          ) ??
+          0;
+      final fullSyncDue =
+          DateTime.now().millisecondsSinceEpoch - lastFullSync >=
+          _fullSyncIntervalMs;
       var sinceMillis = 0;
-      if (storedIndex != null && previousWatermark > 0) {
+      if (storedIndex != null && previousWatermark > 0 && !fullSyncDue) {
         fullFetch = false;
         sinceMillis = previousWatermark - _incrementalOverlapMs;
         if (sinceMillis < 0) sinceMillis = 0;
@@ -242,17 +259,25 @@ class CloudPlaylistSyncService {
           if (updated > maxKnownUpdated) maxKnownUpdated = updated;
         }
         // A failed local merge must be re-fetched on the next restore, so the
-        // watermark cannot move past it.
-        if (maxKnownUpdated > 0 && !mergeFailed) {
+        // watermark (and full-sync marker) cannot move past it.
+        if (!mergeFailed) {
           final now = DateTime.now().millisecondsSinceEpoch;
-          var nextWatermark = maxKnownUpdated > now ? now : maxKnownUpdated;
-          if (nextWatermark < previousWatermark) {
-            nextWatermark = previousWatermark;
+          if (fullFetch) {
+            await LocalDatabase.instance.setSetting(
+              _fullSyncKey(localUserId),
+              '$now',
+            );
           }
-          await LocalDatabase.instance.setSetting(
-            _watermarkKey(localUserId),
-            '$nextWatermark',
-          );
+          if (maxKnownUpdated > 0) {
+            var nextWatermark = maxKnownUpdated > now ? now : maxKnownUpdated;
+            if (nextWatermark < previousWatermark) {
+              nextWatermark = previousWatermark;
+            }
+            await LocalDatabase.instance.setSetting(
+              _watermarkKey(localUserId),
+              '$nextWatermark',
+            );
+          }
         }
       }
 

@@ -41,6 +41,8 @@ Minimal Node.js API proxy for Cloud Run. No dependencies outside Node 20.
 | `RATE_LIMIT_USER_PER_MINUTE` | Per-UID limit, default `120`. |
 | `REDIS_URL` | Optional. `redis://[[user]:password@]host:port[/db]` for shared limits, token cache, response cache, and refresh queue. |
 | `CACHE_TTL_SECONDS` | Response cache TTL in seconds, default `600`. |
+| `TRUST_PROXY_HOPS` | Trusted reverse-proxy hops for `X-Forwarded-For` (rightmost entry, private remote only), default `1`. Set `0` when exposed directly. |
+| `CORS_ALLOWED_ORIGIN` | Allowed browser origin(s), comma-separated, or `*` (default `*`). |
 
 ## Tests
 

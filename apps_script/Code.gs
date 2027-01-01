@@ -179,7 +179,11 @@ function verifyIdToken_(idToken) {
   } catch (_) {
     return { error: 'auth_unavailable' };
   }
-  if (response.getResponseCode() !== 200) {
+  var status = response.getResponseCode();
+  if (status === 429 || status >= 500) {
+    return { error: 'auth_unavailable' };
+  }
+  if (status !== 200) {
     return { error: 'invalid_token' };
   }
   var data = null;
