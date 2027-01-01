@@ -66,6 +66,21 @@ class TrackEnrichment {
   bool get hasLyrics => lyrics.isNotEmpty;
 }
 
+/// Public YouTube search hit used by discovery radios such as New Releases.
+class YouTubeSearchHit {
+  final String videoId;
+  final String title;
+  final String artist;
+  final int durationSeconds;
+
+  const YouTubeSearchHit({
+    required this.videoId,
+    required this.title,
+    required this.artist,
+    required this.durationSeconds,
+  });
+}
+
 class TrackEnrichmentService {
   TrackEnrichmentService({http.Client? client})
     : _client = client ?? http.Client();
@@ -78,6 +93,41 @@ class TrackEnrichmentService {
   static const _browserUserAgent = browserUserAgent;
   static const ytAndroidUserAgent =
       'com.google.android.youtube/19.10.38 (Linux; U; Android 14; en_US) gzip';
+
+  /// Searches YouTube Music for song metadata only; no audio stream is resolved.
+  Future<List<YouTubeSearchHit>> searchYouTubeSongs(
+    String query, {
+    int limit = 12,
+    String? region,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || limit <= 0) return const [];
+    final hits = <YouTubeSearchHit>[];
+    final seen = <String>{};
+    for (final c in await _ytMusicSearch(
+      trimmed,
+      songsOnly: true,
+      region: region,
+    )) {
+      if (hits.length >= limit) break;
+      final videoId = c.videoId.trim();
+      final title = c.title.trim();
+      if (videoId.isEmpty || title.isEmpty) continue;
+      if (c.lengthSeconds > 0 && c.lengthSeconds < 45) continue;
+      if (!seen.add(videoId)) continue;
+      hits.add(
+        YouTubeSearchHit(
+          videoId: videoId,
+          title: title,
+          artist: c.channel
+              .replaceAll(RegExp(r'\s*-\s*Topic$', caseSensitive: false), '')
+              .trim(),
+          durationSeconds: c.lengthSeconds,
+        ),
+      );
+    }
+    return hits;
+  }
 
   Future<TrackEnrichment> fetchYouTubeStreamById(
     String videoId, {

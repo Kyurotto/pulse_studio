@@ -160,6 +160,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   // Radio dashboard state.
   String _selectedCategory = 'All';
   List<RadioStation> _recentStations = const [];
+  RadioStation? _newReleaseStation;
   List<RadioStation> _recommendedStations = const [];
   List<DailyMix> _topMixes = const [];
   Timer? _searchDebounce;
@@ -228,6 +229,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     if (!isTest) {
       _initializeDeviceConnect();
       unawaited(_loadRadioDashboard());
+      unawaited(_loadNewReleaseRadio());
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _checkBiometricOffer();
@@ -295,8 +297,17 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   /// Recomputes the synchronous Home rows from the radio service.
   void _refreshRadioState() {
     _recentStations = _radioService.getRecentStations();
+    _newReleaseStation = _radioService.getNewReleaseStation();
     _recommendedStations = _radioService.getRecommendedStations();
     _topMixes = _radioService.getTopMixes();
+  }
+
+  Future<void> _loadNewReleaseRadio({bool force = false}) async {
+    final station = await _radioService.fetchNewReleaseStation(force: force);
+    if (!mounted) return;
+    setState(() => _newReleaseStation = station);
+    // Incrementally append metadata; audio resolves only when played.
+    _controller.fastImportRadioStation(station);
   }
 
   /// Loads persisted dashboard state (category + recents) without blocking
@@ -634,12 +645,21 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     });
     final requestId = ++_searchRequestId;
     _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
-      final station = await _radioService.searchArtistRadio(trimmed);
+      final isNewReleases = RadioDiscoveryService.isNewReleaseQuery(trimmed);
+      final station = isNewReleases
+          ? await _radioService.fetchNewReleaseStation()
+          : await _radioService.searchArtistRadio(trimmed);
       if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _stationSearchResult = station;
         _isSearchingStation = false;
+        if (isNewReleases) {
+          _newReleaseStation = _radioService.getNewReleaseStation();
+        }
       });
+      if (isNewReleases && station != null) {
+        _controller.fastImportRadioStation(station);
+      }
     });
   }
 
@@ -838,9 +858,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   Future<void> _refreshRadioDashboard() async {
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
-    // Refresh the dynamic Popular Radio row too, but never block the
-    // RefreshIndicator on slow network searches.
+    // Refresh the dynamic Popular Radio and New Releases rows too, but never
+    // block the RefreshIndicator on slow network searches.
     unawaited(_loadDynamicRadios());
+    unawaited(_loadNewReleaseRadio(force: true));
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -1769,6 +1790,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       ],
       _buildPopularRadioSection(isMobile),
       const SizedBox(height: 28),
+      if (_newReleaseStation != null) ...[
+        _buildNewReleaseSection(isMobile),
+        const SizedBox(height: 28),
+      ],
       if (_radioService.getTikTokTrendingStations().isNotEmpty) ...[
         _buildTikTokTrendingSection(
           _radioService.getTikTokTrendingStations(),
@@ -1841,10 +1866,34 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       height: 38,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: artists.length,
+        itemCount: artists.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final artist = artists[index];
+          if (index == 0) {
+            final loading = _loadingArtist == 'New Releases';
+            return ActionChip(
+              avatar: loading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.fiber_new_rounded, size: 18),
+              label: const Text('New Releases'),
+              labelStyle: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textSecondaryOf(context),
+              ),
+              backgroundColor: AppTheme.cardSurfaceOf(context),
+              side: BorderSide(color: AppTheme.borderOf(context)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              onPressed: loading ? null : _openNewReleaseRadio,
+            );
+          }
+          final artist = artists[index - 1];
           final loading = _loadingArtist == artist;
           return ActionChip(
             avatar: loading
@@ -1902,6 +1951,24 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     _openStation(station);
   }
 
+  Future<void> _openNewReleaseRadio() async {
+    if (_loadingArtist != null) return;
+    setState(() => _loadingArtist = 'New Releases');
+    RadioStation? station;
+    try {
+      station = await _radioService.fetchNewReleaseStation();
+    } catch (_) {
+      station = _radioService.getNewReleaseStation();
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadingArtist = null;
+      _newReleaseStation = station;
+    });
+    _controller.fastImportRadioStation(station);
+    _openStation(station);
+  }
+
   /// Opens the station detail/queue screen. This is the touch equivalent of
   /// the desktop hover "open" action.
   void _openStation(RadioStation station) {
@@ -1909,6 +1976,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     setState(() {
       _recentStations = _radioService.getRecentStations();
     });
+    // On desktop, open in the center pane with the Spotify-style detail view.
+    if (MediaQuery.of(context).size.width >= 768) {
+      _openPlaylist(station.toPlaylist().id);
+      return;
+    }
     Navigator.of(context).push(
       PlaylistScreen.route(
         playlist: station.toPlaylist(),
@@ -2051,6 +2123,16 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       isMobile: isMobile,
       loading: _isLoadingDynamicRadios,
       emptyLabel: 'Popular radio is unavailable right now. Pull to refresh.',
+    );
+  }
+
+  Widget _buildNewReleaseSection(bool isMobile) {
+    return _buildStationRail(
+      title: 'New Releases Radio',
+      subtitle: 'Fresh Tagalog and English drops this month.',
+      stations: _newReleaseStation == null ? const [] : [_newReleaseStation!],
+      isMobile: isMobile,
+      emptyLabel: 'New releases are unavailable right now. Pull to refresh.',
     );
   }
 

@@ -342,7 +342,7 @@ void main() {
   );
 
   test(
-    'fastImportRadioStation triggers auto-download and persists radio playlist for offline mode',
+    'fastImportRadioStation persists radio playlist metadata for offline mode',
     () async {
       final radioSongs = [
         Song(

@@ -2254,6 +2254,34 @@ class MusicPlayerController extends ChangeNotifier {
   bool isRadioStationInLibrary(String title) =>
       libraryPlaylistForTitle(title) != null;
 
+  /// Appends metadata-only [songs] to [playlist] incrementally.
+  ///
+  /// Never touches the queue, current index, audio player, locating, or
+  /// downloads: audio is resolved on demand when a song is played.
+  /// Returns the songs that were actually inserted.
+  List<Song> insertRadioMetadata(MusicPlaylist playlist, List<Song> songs) {
+    if (_disposed || songs.isEmpty) return const [];
+    final seenIds = _allSongs.map((s) => s.id).toSet();
+    final existingSongs = songsForPlaylist(playlist.id).toList();
+    final added = <Song>[];
+    for (final song in songs) {
+      if (!seenIds.add(song.id) ||
+          playlist.songIds.contains(song.id) ||
+          existingSongs.any((s) => isSameSong(s, song))) {
+        continue;
+      }
+      _allSongs.add(song);
+      existingSongs.add(song);
+      playlist.songIds.add(song.id);
+      added.add(song);
+    }
+    if (added.isEmpty) return const [];
+    _markSongsChanged();
+    unawaited(_persistPlaylistToDb(playlist, null));
+    notifyListeners();
+    return added;
+  }
+
   /// Fast imports an entire RadioStation into the user's Library playlists.
   MusicPlaylist fastImportRadioStation(RadioStation station) {
     String resolvedRadioCover = station.heroImageUrl.trim();
@@ -2312,36 +2340,8 @@ class MusicPlayerController extends ChangeNotifier {
       ),
     );
 
-    final existingSongs = songsForPlaylist(playlist.id).toList();
-    for (final song in station.songs) {
-      if (!_allSongs.any((s) => s.id == song.id)) {
-        _allSongs.add(song);
-        _markSongsChanged();
-      }
-      if (playlist.songIds.contains(song.id)) continue;
-      if (existingSongs.any((s) => isSameSong(s, song))) continue;
-      existingSongs.add(song);
-      playlist.songIds.add(song.id);
-    }
-
-    unawaited(_persistPlaylistToDb(playlist, null));
-    // Fast-locate all radio tracks strictly via YouTube into full tracks immediately
-    fastLocateRadioSongs(station.songs);
-
-    // Automatically start downloading imported radio station tracks with 3 concurrent workers
-    if (_autoDownloadOnImport && station.songs.isNotEmpty) {
-      unawaited(
-        downloadPlaylistSongs(
-          station.songs,
-          playlist: playlist,
-          title: playlist.title,
-          subtitle: playlist.subtitle,
-          maxConcurrentWorkers: 3,
-        ),
-      );
-    }
-
-    notifyListeners();
+    final added = insertRadioMetadata(playlist, station.songs);
+    if (added.isEmpty) notifyListeners();
     return playlist;
   }
 
