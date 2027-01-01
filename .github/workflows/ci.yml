@@ -35,3 +35,31 @@ jobs:
         working-directory: test/firestore
       - run: npm test
         working-directory: test/firestore
+
+  proxy-and-script-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Proxy tests
+        run: node --test services/proxy/server.test.mjs services/proxy/auth.test.mjs services/proxy/redis.test.mjs
+      - name: Script self-check (PowerShell)
+        run: pwsh -NoProfile -File scripts/run_physical_devices.test.ps1
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: flutter pub get
+      - run: npm ci
+      - run: npx playwright install msedge
+      - run: npm run test:e2e

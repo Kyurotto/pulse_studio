@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { enableFlutterSemantics } from './support/helpers';
 
 const corsHeaders = {
   'access-control-allow-origin': '*',
@@ -51,20 +52,6 @@ function ytMusicResponse(prefix: string) {
       },
     },
   };
-}
-
-async function enableFlutterSemantics(page: Page) {
-  await page.waitForSelector('flt-semantics-placeholder', {
-    state: 'attached',
-    timeout: 60_000,
-  });
-  await page.evaluate(() => {
-    const placeholder = document.querySelector('flt-semantics-placeholder');
-    if (!placeholder) return;
-    placeholder.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    placeholder.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    placeholder.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
 }
 
 async function tap(locator: Locator) {

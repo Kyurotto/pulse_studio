@@ -1,18 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function enableFlutterSemantics(page: Page) {
-  await page.waitForSelector('flt-semantics-placeholder', {
-    state: 'attached',
-    timeout: 60_000,
-  });
-  await page.evaluate(() => {
-    const placeholder = document.querySelector('flt-semantics-placeholder');
-    if (!placeholder) return;
-    placeholder.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-    placeholder.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    placeholder.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
-}
+import { expect, test } from '@playwright/test';
+import { enableFlutterSemantics } from './support/helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/*', (route) => {
