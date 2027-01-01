@@ -130,9 +130,11 @@ void main() {
     },
   );
 
-  testWidgets('Explore shows the current and archived TikTok stations', (
+  testWidgets('Explore shows the Trending Radio categories', (
     tester,
   ) async {
+    RadioDiscoveryService.debugLiveTrendsFetcher = (_, _) async => const [];
+    addTearDown(() => RadioDiscoveryService.debugLiveTrendsFetcher = null);
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -161,9 +163,10 @@ void main() {
     );
 
     expect(errors, isEmpty);
-    expect(find.text('TikTok Trending Radio'), findsOneWidget);
-    expect(find.text('TikTok 2027'), findsOneWidget);
-    expect(find.text('TikTok 2026'), findsOneWidget);
+    expect(find.text('Trending Radio'), findsOneWidget);
+    expect(find.text('TikTok Dance Music'), findsOneWidget);
+    expect(find.text('Movie Music'), findsOneWidget);
+    expect(find.text('Throwback Viral Music'), findsOneWidget);
     expect(find.text('Popular radio'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());

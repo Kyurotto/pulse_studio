@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import '../data/local_database.dart';
 import '../data/radio_station_presets.dart';
 import '../data/tiktok_trending_curation.dart';
+import '../data/trending_radio_curation.dart';
+import 'cloud_radio_collection_service.dart';
 import '../models/song_model.dart';
 import 'track_enrichment_service.dart';
 
@@ -192,6 +194,12 @@ class RadioDiscoveryService {
   static const String _newReleaseCacheKey = 'cached_new_release_radio_v8';
 
   static const String _tiktokCacheKey = 'cached_tiktok_trending_stations';
+  static const String _trendingCollectionsCacheKey =
+      'cached_trending_radio_collections_v1';
+
+  /// Trending Radio refresh windows, applied when the app opens.
+  static const Duration tiktokTrendRefreshTtl = Duration(hours: 6);
+  static const Duration trendingRefreshTtl = Duration(hours: 24);
   static const Duration newReleaseCacheTtl = Duration(hours: 12);
   static const List<String> _monthNames = [
     'January',
@@ -231,6 +239,20 @@ class RadioDiscoveryService {
   List<RadioStation> _recentStations = [];
   String _lastPlayedArtist = '';
   final Map<int, RadioStation> _tiktokSnapshots = {};
+  final Map<String, RadioStation> _trendingCollections = {};
+  final Map<String, int> _trendingCollectionSyncAt = {};
+  bool _trendingSyncInProgress = false;
+  final Map<String, List<RadioTrackSeed>> _liveTrendingSeeds = {};
+  DateTime? _liveTrendingSyncedAt;
+
+  /// Test seam: returns live trending seeds for one search query.
+  @visibleForTesting
+  static Future<List<RadioTrackSeed>> Function(String query, String region)?
+  debugLiveTrendsFetcher;
+
+  /// Bumps when a collection is added or merged so open views rebuild that
+  /// section only. Playback state is never touched.
+  final ValueNotifier<int> collectionsRevision = ValueNotifier<int>(0);
   List<Song>? _curatedSongPoolCache;
 
   /// Most recently played or selected artist. Empty until the dashboard has
@@ -341,6 +363,31 @@ class RadioDiscoveryService {
           if (station.songs.isNotEmpty) _tiktokSnapshots[year] = station;
         }
       }
+      final trendingCollectionsJson = await db.getSetting(
+        _trendingCollectionsCacheKey,
+      );
+      if (trendingCollectionsJson != null &&
+          trendingCollectionsJson.isNotEmpty) {
+        final map = jsonDecode(trendingCollectionsJson) as Map<String, dynamic>;
+        final collections = map['collections'] as Map<String, dynamic>? ?? {};
+        _trendingCollections.clear();
+        for (final entry in collections.entries) {
+          if (entry.value is! Map) continue;
+          final station = RadioStation.fromMap(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+          if (station.id.isNotEmpty && station.songs.isNotEmpty) {
+            _trendingCollections[station.id] = station;
+          }
+        }
+        final syncAt = map['syncAt'] as Map<String, dynamic>? ?? {};
+        _trendingCollectionSyncAt
+          ..clear()
+          ..addAll({
+            for (final entry in syncAt.entries)
+              if (entry.value is num) entry.key: (entry.value as num).toInt(),
+          });
+      }
     } catch (e) {
       cacheHydrated = false;
       _loadCachedRadiosFuture = null;
@@ -350,6 +397,11 @@ class RadioDiscoveryService {
       await syncTikTokTrendingStations();
     } catch (e) {
       debugPrint('[RadioDiscoveryService] syncTikTok failed: $e');
+    }
+    try {
+      await syncTrendingCollections();
+    } catch (e) {
+      debugPrint('[RadioDiscoveryService] syncTrendingCollections failed: $e');
     }
     if (cacheHydrated) {
       _cachedRadiosLoaded = true;
@@ -361,8 +413,7 @@ class RadioDiscoveryService {
   static String tiktokStationId(int year) => 'tiktok-trending-$year';
 
   /// Stable station title for a TikTok trending year.
-  static String tiktokStationTitle(int year) =>
-      'TikTok Trending Sounds $year';
+  static String tiktokStationTitle(int year) => 'TikTok Trending Sounds $year';
 
   /// Current year's TikTok station followed by archived prior-year stations.
   /// Never returns an empty station; returns an empty list when no curated
@@ -421,9 +472,7 @@ class RadioDiscoveryService {
     final months = tiktokTrendingCurations[year];
     if (months == null) return null;
     final eligible =
-        months.keys
-            .where((month) => month >= 1 && month <= maxMonth)
-            .toList()
+        months.keys.where((month) => month >= 1 && month <= maxMonth).toList()
           ..sort();
     for (final month in eligible.reversed) {
       final seeds = months[month];
@@ -435,8 +484,8 @@ class RadioDiscoveryService {
   }
 
   ({int month, List<RadioTrackSeed> seeds})? _latestTikTokBefore(int year) {
-    final years =
-        tiktokTrendingCurations.keys.where((y) => y < year).toList()..sort();
+    final years = tiktokTrendingCurations.keys.where((y) => y < year).toList()
+      ..sort();
     for (final priorYear in years.reversed) {
       final latest = _latestTikTokCurated(priorYear, 12);
       if (latest != null) return latest;
@@ -500,7 +549,9 @@ class RadioDiscoveryService {
         }),
       );
     } catch (e) {
-      debugPrint('[RadioDiscoveryService] syncTikTokTrendingStations failed: $e');
+      debugPrint(
+        '[RadioDiscoveryService] syncTikTokTrendingStations failed: $e',
+      );
     }
   }
 
@@ -524,6 +575,755 @@ class RadioDiscoveryService {
       }
     }
     return true;
+  }
+
+  /// Stable id for a monthly Trending Radio collection.
+  static String trendingCollectionId(
+    String category,
+    String language,
+    int year,
+    int month,
+  ) {
+    final mm = month.toString().padLeft(2, '0');
+    return 'trending-$category-$language-$year-$mm';
+  }
+
+  static String trendingMonthLabel(int month) => _monthNames[month - 1];
+
+  static ({String category, String language, int year, int month})?
+  parseTrendingCollectionId(String id) {
+    if (!id.startsWith('trending-')) return null;
+    final parts = id.split('-');
+    if (parts.length != 5) return null;
+    final category = parts[1];
+    final language = parts[2];
+    if (trendingRadioCategoryById(category) == null) return null;
+    if (language != 'all' && !trendingRadioLanguages.contains(language)) {
+      return null;
+    }
+    final year = int.tryParse(parts[3]);
+    final month = int.tryParse(parts[4]);
+    if (year == null || month == null || month < 1 || month > 12) return null;
+    return (category: category, language: language, year: year, month: month);
+  }
+
+  List<RadioTrackSeed> _trendingLanguageSeeds(
+    String category,
+    String language,
+    int year,
+    int month,
+  ) {
+    final id = trendingCollectionId(category, language, year, month);
+    final live = _liveTrendingSeeds[id] ?? const <RadioTrackSeed>[];
+    final curated =
+        trendingRadioCurations[category]?[year]?[month]?[language] ??
+        const <RadioTrackSeed>[];
+    final seeds = [...live, ...curated];
+    if (seeds.isEmpty) return const [];
+    final blocked = _blockedSongKeys(category, language, year, month);
+    final seen = <String>{};
+    return [
+      for (final seed in seeds)
+        if (!blocked.contains(_songNameKey(seed.title, seed.artist)) &&
+            seen.add(_songNameKey(seed.title, seed.artist)))
+          seed,
+    ];
+  }
+
+  static String _songNameKey(String title, String artist) =>
+      '${title.toLowerCase().trim()}|${artist.toLowerCase().trim()}';
+
+  /// Raw songs of one collection, ignoring duplicate ownership.
+  List<RadioTrackSeed> _collectionSeedSource(
+    String category,
+    String language,
+    int year,
+    int month,
+  ) {
+    final id = trendingCollectionId(category, language, year, month);
+    final existing = _trendingCollections[id];
+    if (existing != null && existing.songs.isNotEmpty) {
+      return [
+        for (final song in existing.songs)
+          RadioTrackSeed(song.title, song.artist),
+      ];
+    }
+    final live = _liveTrendingSeeds[id] ?? const <RadioTrackSeed>[];
+    final curated =
+        trendingRadioCurations[category]?[year]?[month]?[language] ??
+        const <RadioTrackSeed>[];
+    return [...live, ...curated];
+  }
+
+  Set<({int year, int month})> _categoryPeriods(String categoryId) {
+    final periods = <({int year, int month})>{};
+    final years = trendingRadioCurations[categoryId] ?? const {};
+    for (final year in years.keys) {
+      for (final month in years[year]!.keys) {
+        periods.add((year: year, month: month));
+      }
+    }
+    for (final id in _trendingCollections.keys) {
+      final parsed = parseTrendingCollectionId(id);
+      if (parsed != null && parsed.category == categoryId) {
+        periods.add((year: parsed.year, month: parsed.month));
+      }
+    }
+    for (final id in _liveTrendingSeeds.keys) {
+      final parsed = parseTrendingCollectionId(id);
+      if (parsed != null && parsed.category == categoryId) {
+        periods.add((year: parsed.year, month: parsed.month));
+      }
+    }
+    return periods;
+  }
+
+  /// Song keys that belong to a higher-priority collection: every earlier
+  /// category, newer months of the same category, and earlier languages of the
+  /// same month. A song shows only once across all months and years.
+  Set<String> _blockedSongKeys(
+    String categoryId,
+    String language,
+    int year,
+    int month,
+  ) {
+    final keys = <String>{};
+    final categoryIndex = trendingRadioCategories.indexWhere(
+      (category) => category.id == categoryId,
+    );
+    if (categoryIndex < 0) return keys;
+    final languageIndex = trendingRadioLanguages.indexOf(language);
+    for (var ci = 0; ci <= categoryIndex; ci++) {
+      final cid = trendingRadioCategories[ci].id;
+      for (final period in _categoryPeriods(cid)) {
+        final sameCategory = ci == categoryIndex;
+        final samePeriod =
+            sameCategory && period.year == year && period.month == month;
+        final newerPeriod =
+            sameCategory && period.year * 12 + period.month > year * 12 + month;
+        if (sameCategory && !samePeriod && !newerPeriod) continue;
+        for (var li = 0; li < trendingRadioLanguages.length; li++) {
+          if (samePeriod && languageIndex >= 0 && li >= languageIndex) {
+            continue;
+          }
+          final lang = trendingRadioLanguages[li];
+          for (final seed in _collectionSeedSource(
+            cid,
+            lang,
+            period.year,
+            period.month,
+          )) {
+            keys.add(_songNameKey(seed.title, seed.artist));
+          }
+        }
+      }
+    }
+    return keys;
+  }
+
+  RadioStation _withoutBlockedSongs(Set<String> blocked, RadioStation station) {
+    if (blocked.isEmpty) return station;
+    final songs = [
+      for (final song in station.songs)
+        if (!blocked.contains(_songNameKey(song.title, song.artist))) song,
+    ];
+    if (songs.length == station.songs.length) return station;
+    return RadioStation(
+      id: station.id,
+      title: station.title,
+      artistName: station.artistName,
+      subtitle: station.subtitle,
+      backgroundColor: station.backgroundColor,
+      gradientColors: station.gradientColors,
+      avatarUrls: station.avatarUrls,
+      songs: songs,
+      heroImageUrl: station.heroImageUrl,
+      updatedAt: station.updatedAt,
+    );
+  }
+
+  Future<List<RadioTrackSeed>> _fetchLiveSeeds(
+    String query,
+    String region,
+  ) async {
+    final override = debugLiveTrendsFetcher;
+    if (override != null) return override(query, region);
+    try {
+      final hits = await _enrichment.searchYouTubeSongs(
+        query,
+        region: region,
+        limit: 40,
+      );
+      final seeds = <RadioTrackSeed>[];
+      final seen = <String>{};
+      for (final hit in hits) {
+        if (!_looksLikeSongHit(hit)) continue;
+        final title = hit.title.trim();
+        final artist = hit.artist.trim().isEmpty
+            ? 'Various Artists'
+            : hit.artist.trim();
+        if (!seen.add(_songNameKey(title, artist))) continue;
+        seeds.add(RadioTrackSeed(title, artist));
+        if (seeds.length >= 30) break;
+      }
+      return seeds;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Fetches live trending songs for the current month from YouTube search.
+  /// Each collection runs two queries so it can reach 20+ songs.
+  Future<void> _refreshLiveTrendingSeeds(DateTime now) async {
+    final monthYear = '${_monthNames[now.month - 1]} ${now.year}';
+    final specs =
+        <({String category, String language, String query, String region})>[
+          (
+            category: 'tiktok',
+            language: 'en',
+            query: 'tiktok viral dance songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'tiktok',
+            language: 'en',
+            query: 'trending tiktok songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'tiktok',
+            language: 'tl',
+            query: 'tagalog tiktok viral songs $monthYear',
+            region: 'PH',
+          ),
+          (
+            category: 'tiktok',
+            language: 'tl',
+            query: 'opm tiktok viral songs $monthYear',
+            region: 'PH',
+          ),
+          (
+            category: 'movie',
+            language: 'en',
+            query: 'trending movie soundtrack songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'movie',
+            language: 'en',
+            query: 'popular movie soundtrack songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'movie',
+            language: 'tl',
+            query: 'filipino movie soundtrack songs $monthYear',
+            region: 'PH',
+          ),
+          (
+            category: 'movie',
+            language: 'tl',
+            query: 'tagalog movie theme songs $monthYear',
+            region: 'PH',
+          ),
+          (
+            category: 'throwback',
+            language: 'en',
+            query: 'throwback viral songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'throwback',
+            language: 'en',
+            query: 'classic throwback songs $monthYear',
+            region: 'US',
+          ),
+          (
+            category: 'throwback',
+            language: 'tl',
+            query: 'tagalog throwback viral songs $monthYear',
+            region: 'PH',
+          ),
+          (
+            category: 'throwback',
+            language: 'tl',
+            query: 'opm throwback viral songs $monthYear',
+            region: 'PH',
+          ),
+        ];
+    List<List<RadioTrackSeed>> batches;
+    try {
+      batches = await Future.wait([
+        for (final spec in specs) _fetchLiveSeeds(spec.query, spec.region),
+      ]).timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return;
+    }
+    final next = <String, List<RadioTrackSeed>>{};
+    final seenByCollection = <String, Set<String>>{};
+    for (var i = 0; i < specs.length; i++) {
+      if (batches[i].isEmpty) continue;
+      final spec = specs[i];
+      final id = trendingCollectionId(
+        spec.category,
+        spec.language,
+        now.year,
+        now.month,
+      );
+      final merged = next.putIfAbsent(id, () => <RadioTrackSeed>[]);
+      final seen = seenByCollection.putIfAbsent(id, () => <String>{});
+      for (final seed in batches[i]) {
+        if (merged.length >= 30) break;
+        if (seen.add(_songNameKey(seed.title, seed.artist))) merged.add(seed);
+      }
+    }
+    if (next.isEmpty) return;
+    _liveTrendingSeeds
+      ..clear()
+      ..addAll(next);
+    _liveTrendingSyncedAt = now;
+  }
+
+  String _trendingCollectionTitle(
+    TrendingRadioCategory category,
+    String language,
+    int year,
+    int month,
+  ) {
+    final monthName = _monthNames[month - 1];
+    if (language == 'all') return '${category.name} \u00b7 $monthName $year';
+    final label = trendingRadioLanguageLabel(language);
+    return '${category.name} ($label) \u00b7 $monthName $year';
+  }
+
+  RadioStation _buildTrendingCollectionStation({
+    required TrendingRadioCategory category,
+    required String language,
+    required int year,
+    required int month,
+    required List<RadioTrackSeed> seeds,
+    DateTime? updatedAt,
+  }) {
+    final id = trendingCollectionId(category.id, language, year, month);
+    final accent = category.gradientColors.first;
+    final monthName = _monthNames[month - 1];
+    return RadioStation(
+      id: id,
+      title: _trendingCollectionTitle(category, language, year, month),
+      artistName: '${category.name} $year',
+      subtitle:
+          '${category.subtitle} \u00b7 $monthName $year \u00b7 ${seeds.length} tracks',
+      backgroundColor: accent,
+      gradientColors: category.gradientColors,
+      songs: _songsFromSeeds(seeds, idPrefix: id, accent: accent),
+      updatedAt: updatedAt ?? _clock(),
+    );
+  }
+
+  /// One monthly collection. `all` merges the stored English and Tagalog
+  /// collections so the merged list stays in step with archived snapshots.
+  RadioStation? getTrendingCollection(
+    String categoryId,
+    String language,
+    int year,
+    int month,
+  ) {
+    final category = trendingRadioCategoryById(categoryId);
+    if (category == null || month < 1 || month > 12) return null;
+    if (language == 'all') {
+      final parts = <RadioStation>[
+        for (final lang in trendingRadioLanguages)
+          ?getTrendingCollection(categoryId, lang, year, month),
+      ];
+      if (parts.isEmpty) return null;
+      final songs = dedupeSongs(parts.expand((s) => s.songs));
+      DateTime? newest;
+      for (final part in parts) {
+        final at = part.updatedAt;
+        if (at != null && (newest == null || at.isAfter(newest))) newest = at;
+      }
+      return RadioStation(
+        id: trendingCollectionId(categoryId, 'all', year, month),
+        title: _trendingCollectionTitle(category, 'all', year, month),
+        artistName: '${category.name} $year',
+        subtitle:
+            '${category.subtitle} \u00b7 ${_monthNames[month - 1]} $year \u00b7 '
+            '${songs.length} tracks',
+        backgroundColor: category.gradientColors.first,
+        gradientColors: category.gradientColors,
+        songs: songs,
+        updatedAt: newest,
+      );
+    }
+    if (!trendingRadioLanguages.contains(language)) return null;
+    final id = trendingCollectionId(categoryId, language, year, month);
+    final existing = _trendingCollections[id];
+    if (existing != null && existing.songs.isNotEmpty) {
+      return _withoutBlockedSongs(
+        _blockedSongKeys(categoryId, language, year, month),
+        existing,
+      );
+    }
+    final seeds = _trendingLanguageSeeds(categoryId, language, year, month);
+    if (seeds.isEmpty) return null;
+    return _buildTrendingCollectionStation(
+      category: category,
+      language: language,
+      year: year,
+      month: month,
+      seeds: seeds,
+    );
+  }
+
+  /// Every available collection, newest month first.
+  List<RadioStation> getTrendingCollections({
+    String? category,
+    String? language,
+  }) {
+    final categories = category == null
+        ? trendingRadioCategories
+        : [?trendingRadioCategoryById(category)];
+    final languages = language == null
+        ? ['all', ...trendingRadioLanguages]
+        : [language];
+    final months = <({String category, int year, int month})>[];
+    final seen = <String>{};
+    void addMonth(String categoryId, int year, int month) {
+      if (seen.add('$categoryId-$year-$month')) {
+        months.add((category: categoryId, year: year, month: month));
+      }
+    }
+
+    for (final c in categories) {
+      final years = trendingRadioCurations[c.id] ?? const {};
+      for (final year in years.keys) {
+        for (final month in years[year]!.keys) {
+          addMonth(c.id, year, month);
+        }
+      }
+    }
+    for (final id in _trendingCollections.keys) {
+      final parsed = parseTrendingCollectionId(id);
+      if (parsed == null) continue;
+      if (!categories.any((c) => c.id == parsed.category)) continue;
+      addMonth(parsed.category, parsed.year, parsed.month);
+    }
+    for (final id in _liveTrendingSeeds.keys) {
+      final parsed = parseTrendingCollectionId(id);
+      if (parsed == null) continue;
+      if (!categories.any((c) => c.id == parsed.category)) continue;
+      addMonth(parsed.category, parsed.year, parsed.month);
+    }
+    months.sort((a, b) {
+      final aKey = a.year * 12 + a.month;
+      final bKey = b.year * 12 + b.month;
+      return bKey.compareTo(aKey);
+    });
+    final result = <RadioStation>[];
+    for (final entry in months) {
+      for (final lang in languages) {
+        final station = getTrendingCollection(
+          entry.category,
+          lang,
+          entry.year,
+          entry.month,
+        );
+        if (station != null && station.songs.isNotEmpty) result.add(station);
+      }
+    }
+    return result;
+  }
+
+  /// Rebuilds monthly collections from curated seeds, saves changed ones, then
+  /// pushes changes to Firestore and pulls remote copies when their TTL is due.
+  /// Past months keep their saved archive. Never touches the audio player.
+  Future<void> syncTrendingCollections({bool force = false}) async {
+    if (_trendingSyncInProgress) return;
+    _trendingSyncInProgress = true;
+    try {
+      final now = _clock();
+      final liveDue =
+          force ||
+          _liveTrendingSyncedAt == null ||
+          now.difference(_liveTrendingSyncedAt!) >= tiktokTrendRefreshTtl;
+      if (liveDue) await _refreshLiveTrendingSeeds(now);
+      var localChanged = false;
+      final pendingPush = <String, Map<String, dynamic>>{};
+      for (final category in trendingRadioCategories) {
+        final months = <({int year, int month})>{};
+        final years = trendingRadioCurations[category.id] ?? const {};
+        for (final year in years.keys) {
+          for (final month in years[year]!.keys) {
+            months.add((year: year, month: month));
+          }
+        }
+        for (final id in _trendingCollections.keys) {
+          final parsed = parseTrendingCollectionId(id);
+          if (parsed != null && parsed.category == category.id) {
+            months.add((year: parsed.year, month: parsed.month));
+          }
+        }
+        for (final id in _liveTrendingSeeds.keys) {
+          final parsed = parseTrendingCollectionId(id);
+          if (parsed != null && parsed.category == category.id) {
+            months.add((year: parsed.year, month: parsed.month));
+          }
+        }
+        for (final entry in months) {
+          final isCurrentMonth =
+              entry.year == now.year && entry.month == now.month;
+          for (final language in trendingRadioLanguages) {
+            final seeds = _trendingLanguageSeeds(
+              category.id,
+              language,
+              entry.year,
+              entry.month,
+            );
+            if (seeds.isEmpty) continue;
+            final id = trendingCollectionId(
+              category.id,
+              language,
+              entry.year,
+              entry.month,
+            );
+            final existing = _trendingCollections[id];
+            // Older months stay frozen once saved.
+            if (!isCurrentMonth &&
+                existing != null &&
+                existing.songs.isNotEmpty) {
+              continue;
+            }
+            final station = _buildTrendingCollectionStation(
+              category: category,
+              language: language,
+              year: entry.year,
+              month: entry.month,
+              seeds: seeds,
+              updatedAt: existing?.updatedAt ?? now,
+            );
+            if (existing != null && _sameTikTokStation(existing, station)) {
+              continue;
+            }
+            _trendingCollections[id] = station;
+            localChanged = true;
+            pendingPush[id] = _trendingCollectionCloudDoc(
+              station,
+              category.id,
+              language,
+              entry.year,
+              entry.month,
+            );
+          }
+        }
+      }
+      if (localChanged) _notifyCollectionsChanged();
+
+      final cloud = CloudRadioCollectionService.instance;
+      if (pendingPush.isNotEmpty) {
+        await cloud.pushCollections(pendingPush);
+      }
+
+      final dueCategories = <String>{};
+      for (final category in trendingRadioCategories) {
+        if (!force) {
+          final lastSync = _trendingCollectionSyncAt[category.id];
+          final ttl = category.id == 'tiktok'
+              ? tiktokTrendRefreshTtl
+              : trendingRefreshTtl;
+          if (lastSync != null &&
+              now.difference(DateTime.fromMillisecondsSinceEpoch(lastSync)) <
+                  ttl) {
+            continue;
+          }
+        }
+        dueCategories.add(category.id);
+      }
+      if (dueCategories.isEmpty) {
+        if (localChanged) await _persistTrendingCollections();
+        return;
+      }
+      final remote = await cloud.pullCollections();
+      var merged = false;
+      if (remote.isNotEmpty) {
+        merged = mergeRemoteTrendingCollections(
+          remote,
+          categories: dueCategories,
+        );
+      }
+      for (final id in dueCategories) {
+        _trendingCollectionSyncAt[id] = now.millisecondsSinceEpoch;
+      }
+      if (merged) _notifyCollectionsChanged();
+      await _persistTrendingCollections();
+    } finally {
+      _trendingSyncInProgress = false;
+    }
+  }
+
+  /// Adds remote collections and remote-only tracks to local state. Local
+  /// collections and tracks are never removed.
+  @visibleForTesting
+  bool mergeRemoteTrendingCollections(
+    Iterable<Map<String, dynamic>> docs, {
+    Set<String>? categories,
+  }) {
+    var changed = false;
+    for (final doc in docs) {
+      final station = _stationFromTrendingDoc(doc);
+      if (station == null) continue;
+      final parsed = parseTrendingCollectionId(station.id);
+      if (parsed == null) continue;
+      if (categories != null && !categories.contains(parsed.category)) {
+        continue;
+      }
+      final existing =
+          _trendingCollections[station.id] ??
+          getTrendingCollection(
+            parsed.category,
+            parsed.language,
+            parsed.year,
+            parsed.month,
+          );
+      if (existing == null) {
+        _trendingCollections[station.id] = station;
+        changed = true;
+        continue;
+      }
+      final songs = dedupeSongs([...existing.songs, ...station.songs]);
+      final existingAt =
+          existing.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final remoteAt =
+          station.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final remoteNewer = remoteAt.isAfter(existingAt);
+      if (songs.length == existing.songs.length && !remoteNewer) continue;
+      _trendingCollections[station.id] = RadioStation(
+        id: existing.id,
+        title: remoteNewer ? station.title : existing.title,
+        artistName: existing.artistName,
+        subtitle: existing.subtitle,
+        backgroundColor: existing.backgroundColor,
+        gradientColors: existing.gradientColors,
+        avatarUrls: existing.avatarUrls,
+        songs: songs,
+        heroImageUrl: existing.heroImageUrl,
+        updatedAt: remoteNewer ? station.updatedAt : existing.updatedAt,
+      );
+      changed = true;
+    }
+    return changed;
+  }
+
+  Map<String, dynamic> _trendingCollectionCloudDoc(
+    RadioStation station,
+    String categoryId,
+    String language,
+    int year,
+    int month,
+  ) {
+    final addedAt =
+        station.updatedAt?.millisecondsSinceEpoch ??
+        _clock().millisecondsSinceEpoch;
+    return {
+      'id': station.id,
+      'name': station.title,
+      'category': categoryId,
+      'language': language,
+      'month': month,
+      'year': year,
+      'updated_at': addedAt,
+      'tracks': [
+        for (final song in station.songs)
+          {
+            'id': song.id,
+            'title': song.title,
+            'artist': song.artist,
+            'source': 'curated',
+            'release_year': year,
+            'added_at': addedAt,
+          },
+      ],
+    };
+  }
+
+  RadioStation? _stationFromTrendingDoc(Map<String, dynamic> doc) {
+    final id = doc['id']?.toString() ?? '';
+    final parsed = parseTrendingCollectionId(id);
+    if (parsed == null || parsed.language == 'all') return null;
+    final category = trendingRadioCategoryById(parsed.category);
+    if (category == null) return null;
+    final rawTracks = doc['tracks'];
+    if (rawTracks is! List || rawTracks.isEmpty) return null;
+    final accent = category.gradientColors.first;
+    final songs = <Song>[];
+    for (var i = 0; i < rawTracks.length; i++) {
+      final track = rawTracks[i];
+      if (track is! Map) continue;
+      final title = track['title']?.toString().trim() ?? '';
+      final artist = track['artist']?.toString().trim() ?? '';
+      if (title.isEmpty || artist.isEmpty) continue;
+      final rawId = track['id']?.toString() ?? '';
+      songs.add(
+        Song(
+          id: rawId.isNotEmpty ? rawId : '$id-${i + 1}',
+          title: title,
+          artist: artist,
+          album: title,
+          duration: const Duration(minutes: 3, seconds: 30),
+          genre: 'Pop',
+          imageUrl: '',
+          gradientColors: [accent, accent.withValues(alpha: 0.8)],
+          plays: '',
+          lyrics: const [],
+          isPreview: false,
+        ),
+      );
+    }
+    if (songs.isEmpty) return null;
+    final updated = doc['updated_at'];
+    final name = doc['name']?.toString() ?? '';
+    return RadioStation(
+      id: id,
+      title: name.isNotEmpty
+          ? name
+          : _trendingCollectionTitle(
+              category,
+              parsed.language,
+              parsed.year,
+              parsed.month,
+            ),
+      artistName: '${category.name} ${parsed.year}',
+      subtitle:
+          doc['subtitle']?.toString() ??
+          '${category.subtitle} \u00b7 ${_monthNames[parsed.month - 1]} '
+              '${parsed.year} \u00b7 ${songs.length} tracks',
+      backgroundColor: accent,
+      gradientColors: category.gradientColors,
+      songs: dedupeSongs(songs),
+      updatedAt: updated is num
+          ? DateTime.fromMillisecondsSinceEpoch(updated.toInt())
+          : null,
+    );
+  }
+
+  void _notifyCollectionsChanged() {
+    collectionsRevision.value = collectionsRevision.value + 1;
+  }
+
+  Future<void> _persistTrendingCollections() async {
+    try {
+      await LocalDatabase.instance.setSetting(
+        _trendingCollectionsCacheKey,
+        jsonEncode({
+          'collections': {
+            for (final entry in _trendingCollections.entries)
+              entry.key: entry.value.toMap(),
+          },
+          'syncAt': _trendingCollectionSyncAt,
+        }),
+      );
+    } catch (e) {
+      debugPrint('[RadioDiscoveryService] persist trending failed: $e');
+    }
   }
 
   /// Artist pills shown above the Home feed.
@@ -743,6 +1543,7 @@ class RadioDiscoveryService {
       ...getRecommendedStations(),
       ...getRecentStations(),
       ...getTikTokTrendingStations(),
+      ...getTrendingCollections(),
     ];
     for (final station in candidates) {
       if (matches(station)) return station;
@@ -1100,10 +1901,12 @@ class RadioDiscoveryService {
         .group(1)!
         .split(',')
         .map((part) => part.trim())
-        .where((part) =>
-            part.isNotEmpty &&
-            part.toLowerCase() != 'similar artists' &&
-            part.toLowerCase() != 'trending hits')
+        .where(
+          (part) =>
+              part.isNotEmpty &&
+              part.toLowerCase() != 'similar artists' &&
+              part.toLowerCase() != 'trending hits',
+        )
         .toList();
   }
 
@@ -1260,6 +2063,7 @@ class RadioDiscoveryService {
     addStations(_recentStations);
     addStations(_defaultRecentStations());
     addStations(getTikTokTrendingStations());
+    addStations(getTrendingCollections());
     addStations(_fallbackPopularRadios());
     addStations(_fallbackOpmRadios());
     addStations(_fallbackGlobalRadios());
@@ -2213,7 +3017,7 @@ class RadioDiscoveryService {
 
   /// Fetches live tracks from iTunes strictly matching [artist].
   Future<({List<Song> songs, List<String> artworkUrls, List<dynamic> raw})>
-      _fetchArtistTracks(
+  _fetchArtistTracks(
     String artist, {
     http.Client? client,
     int limit = 30,
@@ -2232,9 +3036,7 @@ class RadioDiscoveryService {
     final response = await httpClient
         .get(
           uri,
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
-          },
+          headers: {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'},
         )
         .timeout(const Duration(seconds: 10));
     if (response.statusCode != 200) {
@@ -2500,7 +3302,8 @@ class RadioDiscoveryService {
     final preset = findArtistPreset(trimmed);
     final country = _countryForArtist(trimmed);
 
-    ({List<Song> songs, List<String> artworkUrls, List<dynamic> raw}) mainResult;
+    ({List<Song> songs, List<String> artworkUrls, List<dynamic> raw})
+    mainResult;
     try {
       mainResult = await _fetchArtistTracks(
         trimmed,
@@ -2588,10 +3391,12 @@ class RadioDiscoveryService {
     String? country,
   }) async {
     final validCollabs = collaborators
-        .where((c) =>
-            c.trim().isNotEmpty &&
-            c.toLowerCase() != 'similar artists' &&
-            c.toLowerCase() != 'trending hits')
+        .where(
+          (c) =>
+              c.trim().isNotEmpty &&
+              c.toLowerCase() != 'similar artists' &&
+              c.toLowerCase() != 'trending hits',
+        )
         .take(3)
         .toList();
     if (validCollabs.isEmpty) return station;

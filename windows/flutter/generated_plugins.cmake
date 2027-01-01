@@ -4,9 +4,6 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
-  firebase_core
-  cloud_firestore
-  firebase_auth
   flutter_media_session
   flutter_secure_storage_windows
   just_audio_windows
