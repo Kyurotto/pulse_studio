@@ -4003,11 +4003,12 @@ class LocalDatabase {
   /// inside [limitBytes].
   ///
   /// Files are evicted by last-modified time (least recently cached first) and
-  /// the files of [protectSongId] (the track playing now) are never removed.
+  /// [protectedSongIds] is checked again before each deletion.
   /// Permanent offline downloads are untouched. Returns the freed bytes.
   static Future<int> enforceLocalAudioCacheLimit({
     required int limitBytes,
     String? protectSongId,
+    Iterable<String?> Function()? protectedSongIds,
     List<Directory>? dirs,
   }) async {
     if (kIsWeb || limitBytes <= 0) return 0;
@@ -4029,18 +4030,14 @@ class LocalDatabase {
           // Skip files mid-download. Count protected files toward the cache
           // limit, but exclude them from eviction below.
           if (name.endsWith('.tmp')) continue;
-          final isProtected =
-              protected.isNotEmpty && name.startsWith('$protected.');
           try {
             final stat = await entity.stat();
             total += stat.size;
-            if (!isProtected) {
-              files.add((
-                file: entity,
-                size: stat.size,
-                modified: stat.modified,
-              ));
-            }
+            files.add((
+              file: entity,
+              size: stat.size,
+              modified: stat.modified,
+            ));
           } catch (_) {}
         }
       } catch (_) {}
@@ -4051,6 +4048,14 @@ class LocalDatabase {
     final deletedPaths = <String>[];
     for (final entry in files) {
       if (total - freedBytes <= limitBytes) break;
+      final name = path.basename(entry.file.path);
+      if (protected.isNotEmpty && name.startsWith('$protected.')) continue;
+      if (protectedSongIds?.call().any(
+            (id) => id != null && id.isNotEmpty && name.startsWith('$id.'),
+          ) ??
+          false) {
+        continue;
+      }
       try {
         await entry.file.delete();
         freedBytes += entry.size;

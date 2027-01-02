@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -142,7 +143,7 @@ describe('imported_playlists ownership and validation', () => {
     );
   });
 
-  it('allows a tombstone update on an older oversized playlist', async () => {
+  it('allows track edits while preserving an oversized legacy title', async () => {
     const alice = testEnv.authenticatedContext('alice').firestore();
     const ref = doc(collection(alice, 'users/alice/imported_playlists'), 'old');
     // White-box seed: bypass rules to store a legacy document over the new caps.
@@ -153,6 +154,27 @@ describe('imported_playlists ownership and validation', () => {
         playlistDoc({ id: 'old', title: 'x'.repeat(500), updated_at: 1000 }),
       );
     });
+    await assertSucceeds(
+      setDoc(ref, { tracks: [{ id: 'new' }], updated_at: 1500 }, { merge: true }),
+    );
+    assert.equal((await getDoc(ref)).data().title, 'x'.repeat(500));
+    await assertFails(
+      setDoc(ref, { title: 'y'.repeat(500) }, { merge: true }),
+    );
+  });
+
+  it('allows only tombstone changes on a playlist with oversized metadata', async () => {
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(alice, 'users/alice/imported_playlists/old');
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), ref.path),
+        playlistDoc({ id: 'old', subtitle: 'x'.repeat(500), updated_at: 1000 }),
+      );
+    });
+    await assertFails(
+      setDoc(ref, { is_deleted: true, title: 'Changed' }, { merge: true }),
+    );
     await assertSucceeds(
       setDoc(
         ref,

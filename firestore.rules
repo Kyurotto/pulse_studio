@@ -70,7 +70,7 @@ service cloud.firestore {
       ];
     }
 
-    function validPlaylist(data) {
+    function validPlaylist(data, previousTitle) {
       return data.get('id', '') is string &&
         data.get('id', '').size() > 0 &&
         data.get('id', '').size() <= 128 &&
@@ -78,7 +78,9 @@ service cloud.firestore {
         data.get('updated_at', -1) is int &&
         data.get('updated_at', -1) >= 0 &&
         isTimestampNumberOrNull(data.get('created_at', null)) &&
-        isStringOrNull(data.get('title', null), 300) &&
+        // Preserve legacy titles during track edits; cap new and renamed titles.
+        (isStringOrNull(data.get('title', null), 300) ||
+          (previousTitle is string && data.get('title', null) == previousTitle)) &&
         isStringOrNull(data.get('subtitle', null), 300) &&
         isStringOrNull(data.get('spotify_url', null), 2048) &&
         isStringOrNull(data.get('image_url', null), 2048) &&
@@ -163,10 +165,10 @@ service cloud.firestore {
         allow read: if isOwner(uid);
         allow create: if isOwner(uid) &&
           request.resource.data.keys().hasOnly(playlistKeys()) &&
-          validPlaylist(request.resource.data);
+          validPlaylist(request.resource.data, null);
         allow update: if isOwner(uid) &&
           ((request.resource.data.keys().hasOnly(playlistKeys()) &&
-            validPlaylist(request.resource.data)) ||
+            validPlaylist(request.resource.data, resource.data.get('title', null))) ||
             isTombstoneUpdate());
         allow delete: if false;
       }

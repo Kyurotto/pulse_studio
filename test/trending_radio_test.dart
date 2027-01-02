@@ -319,6 +319,23 @@ void main() {
     },
   );
 
+  test('a missing session leaves the next radio pull due', () async {
+    await useInMemoryDatabase();
+    final service = RadioDiscoveryService(clock: () => DateTime(2026, 12, 30));
+    CloudRadioCollectionService.debugPullOverride = null;
+    await service.syncTrendingCollections();
+
+    var pulls = 0;
+    CloudRadioCollectionService.debugPullOverride = () async {
+      pulls++;
+      return const [];
+    };
+    await service.syncTrendingCollections();
+    expect(pulls, 1);
+    await service.syncTrendingCollections();
+    expect(pulls, 1, reason: 'a successful empty read starts the TTL');
+  });
+
   test(
     'sync pushes changed collections and pulls again only after the TTL',
     () async {

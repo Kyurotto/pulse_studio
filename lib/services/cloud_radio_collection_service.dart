@@ -111,9 +111,8 @@ class CloudRadioCollectionService {
 
   /// Reads every saved collection for the current account in pages.
   ///
-  /// Returns an empty list when there is nothing to read (local-only account)
-  /// and null when the read failed, so callers keep their curated data and do
-  /// not advance their pull timestamp past the failed read.
+  /// Only a successful server read can return an empty list. A missing
+  /// session or failed read returns null so the next sync retries.
   Future<List<Map<String, dynamic>>?> pullCollections() async {
     final override = debugPullOverride;
     if (override != null) {
@@ -125,7 +124,7 @@ class CloudRadioCollectionService {
       }
     }
     final session = await _session();
-    if (session == null) return const [];
+    if (session == null) return null;
     final (firestore, user) = session;
     final collection = _collection(firestore, user.uid);
     try {
@@ -138,7 +137,10 @@ class CloudRadioCollectionService {
         if (lastDoc != null) {
           query = query.startAfterDocument(lastDoc);
         }
-        final snapshot = await query.limit(_pageSize).get().timeout(_requestTimeout);
+        final snapshot = await query
+            .limit(_pageSize)
+            .get(const GetOptions(source: Source.server))
+            .timeout(_requestTimeout);
         docs.addAll([
           for (final doc in snapshot.docs) {...doc.data(), 'id': doc.id},
         ]);

@@ -5711,7 +5711,7 @@ class MusicPlayerController extends ChangeNotifier {
           '($bytes bytes) to: ${targetFile.path}',
         );
         if (!persistent) {
-          unawaited(_enforcePlaybackCacheLimit(currentSong?.id ?? ''));
+          unawaited(_enforcePlaybackCacheLimit());
         }
 
         try {
@@ -7503,9 +7503,9 @@ class MusicPlayerController extends ChangeNotifier {
   /// Keeps the temporary playback cache inside the user's cache limit.
   ///
   /// Called after playback caching adds files. Only temporary cache files are
-  /// removed; permanent offline downloads stay untouched. The track playing
-  /// now ([currentSongId]) is protected so its audio is never evicted.
-  Future<void> _enforcePlaybackCacheLimit(String currentSongId) async {
+  /// removed; permanent offline downloads stay untouched. Playback can
+  /// change while the directory scan or earlier deletions are pending.
+  Future<void> _enforcePlaybackCacheLimit() async {
     if (kIsWeb) return;
     try {
       const defaultLimitMb = 1024;
@@ -7514,7 +7514,7 @@ class MusicPlayerController extends ChangeNotifier {
       if (limitMb <= 0) return;
       final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
         limitBytes: limitMb * 1024 * 1024,
-        protectSongId: currentSong?.id ?? currentSongId,
+        protectedSongIds: () => [currentSong?.id, _loadingSongId, _loadedSongId],
       );
       if (freed > 0) {
         debugPrint(
@@ -7752,7 +7752,7 @@ class MusicPlayerController extends ChangeNotifier {
         }
         // Playback caching just added files: enforce the cache limit while
         // protecting the track that is actually playing.
-        unawaited(_enforcePlaybackCacheLimit(currentSong?.id ?? ''));
+        unawaited(_enforcePlaybackCacheLimit());
       } else {
         if (await tempFile.exists()) {
           try {

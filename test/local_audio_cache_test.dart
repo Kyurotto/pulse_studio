@@ -408,6 +408,24 @@ void main() {
       },
     );
 
+    test('cache eviction rechecks playback between deletions', () async {
+      final dir = await root.createTemp('evict');
+      final first = File(p.join(dir.path, 'first.m4a'));
+      final next = File(p.join(dir.path, 'next.m4a'));
+      await first.writeAsBytes([1, 2]);
+      await first.setLastModified(DateTime(2020));
+      await next.writeAsBytes([3, 4]);
+
+      final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
+        limitBytes: 1,
+        dirs: [dir],
+        protectedSongIds: () => [if (!first.existsSync()) 'next'],
+      );
+
+      expect(freed, 2);
+      expect(await next.exists(), isTrue);
+    });
+
     test('cache limit does nothing when cache is under the limit', () async {
       final cacheDir = Directory(p.join(root.path, 'streaming_cache'));
       await cacheDir.create(recursive: true);
