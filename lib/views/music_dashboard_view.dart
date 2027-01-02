@@ -1971,20 +1971,26 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
   /// Opens the station detail/queue screen. This is the touch equivalent of
   /// the desktop hover "open" action.
-  void _openStation(RadioStation station) {
-    unawaited(_radioService.recordStationPlayed(station));
+  Future<void> _openStation(RadioStation station) async {
+    var resolved = station;
+    if (station.songs.length <
+        RadioDiscoveryService.expandedStationTrackLimit) {
+      resolved = await _radioService.hydrateStation(station);
+      if (!mounted) return;
+    }
+    unawaited(_radioService.recordStationPlayed(resolved));
     setState(() {
       _recentStations = _radioService.getRecentStations();
     });
     // On desktop, open in the center pane with the Spotify-style detail view.
     if (MediaQuery.of(context).size.width >= 768) {
-      _openPlaylist(station.toPlaylist().id);
+      _openPlaylist(resolved.toPlaylist().id);
       return;
     }
     Navigator.of(context).push(
       PlaylistScreen.route(
-        playlist: station.toPlaylist(),
-        songs: station.songs,
+        playlist: resolved.toPlaylist(),
+        songs: resolved.songs,
         controller: _controller,
       ),
     );

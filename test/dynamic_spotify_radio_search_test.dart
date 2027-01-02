@@ -139,6 +139,7 @@ void main() {
           'results': [
             {
               'trackId': 1001,
+              'artistId': 1,
               'artistName': term,
               'trackName': '$term Hit Song',
               'collectionName': '$term Hits',
