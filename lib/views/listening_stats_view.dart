@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../data/local_database.dart';
 import '../models/listening_history.dart';
+import '../services/cached_artwork_image.dart';
 import '../theme/app_theme.dart';
 import '../widgets/song_artwork_widget.dart';
 
@@ -1099,8 +1100,8 @@ class _ArtistAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: hasImage
-          ? Image.network(
-              imageUrl,
+          ? Image(
+              image: CachedArtworkImage(imageUrl),
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => Center(
                 child: Text(

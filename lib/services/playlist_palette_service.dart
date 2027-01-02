@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:palette_generator/palette_generator.dart';
+import 'cached_artwork_image.dart';
 
 /// Derives a Spotify-style accent colour from a playlist's cover artwork so
 /// playlist headers can tint themselves to the image instead of a stored,
@@ -69,7 +70,7 @@ class PlaylistPaletteService {
 
   ImageProvider? _providerFor(String url) {
     if (url.startsWith('http://') || url.startsWith('https://')) {
-      return NetworkImage(url);
+      return CachedArtworkImage(url);
     }
     if (url.startsWith('assets/') || url.startsWith('asset:/')) {
       final cleanPath = url

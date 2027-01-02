@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
 import '../data/local_database.dart';
 import '../models/song_model.dart';
+import '../services/cached_artwork_image.dart';
 
 /// How the library list (playlists, albums or artists) is ordered.
 enum _LibrarySortMode { recents, recentlyAdded, alphabetical, creator }
@@ -481,8 +482,8 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
         subtitle: (p) => p.subtitle,
         isCircle: false,
         cover: (p) => p.imageUrl.isNotEmpty
-            ? Image.network(
-                p.imageUrl,
+            ? Image(
+                image: CachedArtworkImage(p.imageUrl, slot: 'playlist:${p.id}'),
                 fit: BoxFit.cover,
                 errorBuilder: (ctx, err, stack) =>
                     _buildPlaylistArtFallback(context, p),
@@ -544,8 +545,11 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
                   width: compact ? 32 : 44,
                   height: compact ? 32 : 44,
                   child: playlist.imageUrl.isNotEmpty
-                      ? Image.network(
-                          playlist.imageUrl,
+                      ? Image(
+                          image: CachedArtworkImage(
+                            playlist.imageUrl,
+                            slot: 'playlist:${playlist.id}',
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (ctx, err, stack) =>
                               _buildPlaylistArtFallback(context, playlist),
@@ -892,8 +896,8 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
         ),
       );
     }
-    return Image.network(
-      url,
+    return Image(
+      image: CachedArtworkImage(url),
       fit: BoxFit.cover,
       errorBuilder: (ctx, err, stack) => Container(
         color: AppTheme.cardSurfaceOf(context),
@@ -922,8 +926,8 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
         ),
       );
     }
-    return Image.network(
-      url,
+    return Image(
+      image: CachedArtworkImage(url),
       fit: BoxFit.cover,
       errorBuilder: (ctx, err, stack) => Container(
         color: AppTheme.cardSurfaceOf(context),
@@ -1364,8 +1368,11 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
             isSelected: playlist.id == widget.selectedPlaylistId,
             onTap: () => widget.onPlaylistSelected?.call(playlist.id),
             child: playlist.imageUrl.isNotEmpty
-                ? Image.network(
-                    playlist.imageUrl,
+                ? Image(
+                    image: CachedArtworkImage(
+                      playlist.imageUrl,
+                      slot: 'playlist:${playlist.id}',
+                    ),
                     fit: BoxFit.cover,
                     errorBuilder: (ctx, err, stack) =>
                         _buildPlaylistArtFallback(context, playlist),
@@ -1448,8 +1455,8 @@ class _DesktopLibrarySidebarState extends State<DesktopLibrarySidebar> {
     if (imageUrl.isEmpty) {
       return _buildRailArtFallback(context, icon);
     }
-    return Image.network(
-      imageUrl,
+    return Image(
+      image: CachedArtworkImage(imageUrl),
       fit: BoxFit.cover,
       errorBuilder: (ctx, err, stack) => _buildRailArtFallback(context, icon),
     );

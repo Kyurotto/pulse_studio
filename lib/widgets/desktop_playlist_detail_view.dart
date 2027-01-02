@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../models/song_model.dart';
+import '../services/cached_artwork_image.dart';
 import '../services/playlist_palette_service.dart';
 import '../services/radio_discovery_service.dart';
 import '../theme/app_theme.dart';
@@ -402,8 +403,11 @@ class _DesktopPlaylistDetailViewState extends State<DesktopPlaylistDetailView> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: widget.playlist.imageUrl.isNotEmpty
-                      ? Image.network(
-                          widget.playlist.imageUrl,
+                      ? Image(
+                          image: CachedArtworkImage(
+                            widget.playlist.imageUrl,
+                            slot: 'playlist:${widget.playlist.id}',
+                          ),
                           fit: BoxFit.cover,
                           errorBuilder: (ctx, err, stack) =>
                               _buildArtworkFallback(context),
