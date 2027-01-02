@@ -28,6 +28,8 @@ import 'playlist_screen.dart';
 import '../widgets/skeleton_loader.dart';
 import '../services/radio_discovery_service.dart';
 import '../services/system_tray_service.dart';
+import '../data/trending_radio_curation.dart';
+import 'trending_radio_view.dart';
 
 class MusicDashboardView extends StatefulWidget {
   final MusicPlayerController? controller;
@@ -160,6 +162,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   // Radio dashboard state.
   String _selectedCategory = 'All';
   List<RadioStation> _recentStations = const [];
+  RadioStation? _newReleaseStation;
   List<RadioStation> _recommendedStations = const [];
   List<DailyMix> _topMixes = const [];
   Timer? _searchDebounce;
@@ -200,6 +203,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     _lastIsMuted = _controller.isMuted;
     _lastExplicitNoticeVersion = _controller.explicitBlockNoticeVersion;
     _controller.addListener(_onStateChange);
+    _radioService.collectionsRevision.addListener(_onCollectionsChanged);
     SystemTrayService.instance.attachController(_controller);
     SystemTrayService.instance.windowVisible.addListener(
       _onWindowVisibilityChanged,
@@ -228,6 +232,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     if (!isTest) {
       _initializeDeviceConnect();
       unawaited(_loadRadioDashboard());
+      unawaited(_loadNewReleaseRadio());
       unawaited(_loadLibraryCollapsed());
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _checkBiometricOffer();
@@ -295,8 +300,15 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   /// Recomputes the synchronous Home rows from the radio service.
   void _refreshRadioState() {
     _recentStations = _radioService.getRecentStations();
+    _newReleaseStation = _radioService.getNewReleaseStation();
     _recommendedStations = _radioService.getRecommendedStations();
     _topMixes = _radioService.getTopMixes();
+  }
+
+  Future<void> _loadNewReleaseRadio({bool force = false}) async {
+    final station = await _radioService.fetchNewReleaseStation(force: force);
+    if (!mounted) return;
+    setState(() => _newReleaseStation = station);
   }
 
   /// Loads persisted dashboard state (category + recents) without blocking
@@ -314,6 +326,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     } catch (_) {}
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
+    await _radioService.syncTrendingCollections();
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -634,11 +647,17 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     });
     final requestId = ++_searchRequestId;
     _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
-      final station = await _radioService.searchArtistRadio(trimmed);
+      final isNewReleases = RadioDiscoveryService.isNewReleaseQuery(trimmed);
+      final station = isNewReleases
+          ? await _radioService.fetchNewReleaseStation()
+          : await _radioService.searchArtistRadio(trimmed);
       if (!mounted || requestId != _searchRequestId) return;
       setState(() {
         _stationSearchResult = station;
         _isSearchingStation = false;
+        if (isNewReleases) {
+          _newReleaseStation = _radioService.getNewReleaseStation();
+        }
       });
     });
   }
@@ -659,6 +678,7 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     }
     SystemTrayService.instance.detachController(_controller);
     _controller.removeListener(_onStateChange);
+    _radioService.collectionsRevision.removeListener(_onCollectionsChanged);
     _pageScrollController
       ..removeListener(_onPageScroll)
       ..dispose();
@@ -667,6 +687,10 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     }
     _searchTextController.dispose();
     super.dispose();
+  }
+
+  void _onCollectionsChanged() {
+    if (mounted) setState(() {});
   }
 
   void _openPlaylist(String playlistId) {
@@ -838,9 +862,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
   Future<void> _refreshRadioDashboard() async {
     await _radioService.refreshRecentStations();
     await _radioService.syncTikTokTrendingStations();
-    // Refresh the dynamic Popular Radio row too, but never block the
-    // RefreshIndicator on slow network searches.
+    await _radioService.syncTrendingCollections(force: true);
+    // Refresh the dynamic Popular Radio and New Releases rows too, but never
+    // block the RefreshIndicator on slow network searches.
     unawaited(_loadDynamicRadios());
+    unawaited(_loadNewReleaseRadio(force: true));
     if (!mounted) return;
     setState(_refreshRadioState);
   }
@@ -1769,13 +1795,12 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       ],
       _buildPopularRadioSection(isMobile),
       const SizedBox(height: 28),
-      if (_radioService.getTikTokTrendingStations().isNotEmpty) ...[
-        _buildTikTokTrendingSection(
-          _radioService.getTikTokTrendingStations(),
-          isMobile,
-        ),
+      if (_newReleaseStation != null) ...[
+        _buildNewReleaseSection(isMobile),
         const SizedBox(height: 28),
       ],
+      _buildTrendingRadioSection(isMobile),
+      const SizedBox(height: 28),
       if (_recommendedStations.isNotEmpty) ...[
         _buildRecommendedStationsSection(isMobile),
         const SizedBox(height: 28),
@@ -1841,10 +1866,34 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
       height: 38,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: artists.length,
+        itemCount: artists.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final artist = artists[index];
+          if (index == 0) {
+            final loading = _loadingArtist == 'New Releases';
+            return ActionChip(
+              avatar: loading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.fiber_new_rounded, size: 18),
+              label: const Text('New Releases'),
+              labelStyle: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textSecondaryOf(context),
+              ),
+              backgroundColor: AppTheme.cardSurfaceOf(context),
+              side: BorderSide(color: AppTheme.borderOf(context)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              onPressed: loading ? null : _openNewReleaseRadio,
+            );
+          }
+          final artist = artists[index - 1];
           final loading = _loadingArtist == artist;
           return ActionChip(
             avatar: loading
@@ -1902,6 +1951,23 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     _openStation(station);
   }
 
+  Future<void> _openNewReleaseRadio() async {
+    if (_loadingArtist != null) return;
+    setState(() => _loadingArtist = 'New Releases');
+    RadioStation? station;
+    try {
+      station = await _radioService.fetchNewReleaseStation();
+    } catch (_) {
+      station = _radioService.getNewReleaseStation();
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadingArtist = null;
+      _newReleaseStation = station;
+    });
+    _openStation(station);
+  }
+
   /// Opens the station detail/queue screen. This is the touch equivalent of
   /// the desktop hover "open" action.
   void _openStation(RadioStation station) {
@@ -1909,6 +1975,11 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     setState(() {
       _recentStations = _radioService.getRecentStations();
     });
+    // On desktop, open in the center pane with the Spotify-style detail view.
+    if (MediaQuery.of(context).size.width >= 768) {
+      _openPlaylist(station.toPlaylist().id);
+      return;
+    }
     Navigator.of(context).push(
       PlaylistScreen.route(
         playlist: station.toPlaylist(),
@@ -2054,16 +2125,51 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
     );
   }
 
-  Widget _buildTikTokTrendingSection(
-    List<RadioStation> stations,
-    bool isMobile,
-  ) {
+  Widget _buildNewReleaseSection(bool isMobile) {
     return _buildStationRail(
-      title: 'TikTok Trending Radio',
-      subtitle: 'Global TikTok trending sounds, one station per year.',
-      stations: stations,
+      title: 'New Releases Radio',
+      subtitle: 'Fresh Tagalog and English drops this month.',
+      stations: _newReleaseStation == null ? const [] : [_newReleaseStation!],
       isMobile: isMobile,
-      emptyLabel: '',
+      emptyLabel: 'New releases are unavailable right now. Pull to refresh.',
+    );
+  }
+
+  Widget _buildTrendingRadioSection(bool isMobile) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader(
+          'Trending Radio',
+          'TikTok dance hits, movie soundtracks, and throwback viral songs.',
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: trendingRadioCategories.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 16),
+            itemBuilder: (context, index) {
+              final category = trendingRadioCategories[index];
+              return _TrendingCategoryCard(
+                category: category,
+                onTap: () => _openTrendingCategory(category),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _openTrendingCategory(TrendingRadioCategory category) {
+    Navigator.of(context).push(
+      TrendingRadioScreen.route(
+        category: category,
+        radioService: _radioService,
+        controller: _controller,
+      ),
     );
   }
 
@@ -2430,7 +2536,6 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
         : _radioService.getPopularRadios();
     final opmRadios = _radioService.getOpmRadios();
     final globalRadios = _radioService.getGlobalRadios();
-    final tiktokStations = _radioService.getTikTokTrendingStations();
 
     if (_isLoadingDynamicRadios && _dynamicPopularRadios.isEmpty) {
       return ExploreSkeleton(reduceAnimations: _controller.reduceAnimations);
@@ -2515,10 +2620,8 @@ class _MusicDashboardViewState extends State<MusicDashboardView>
 
         const SizedBox(height: 36),
 
-        if (tiktokStations.isNotEmpty) ...[
-          _buildTikTokTrendingSection(tiktokStations, false),
-          const SizedBox(height: 36),
-        ],
+        _buildTrendingRadioSection(false),
+        const SizedBox(height: 36),
 
         // Section 2: "More like Sugarfree" (OPM Radio) matching Screenshot 3
         Row(
@@ -3094,7 +3197,9 @@ class _CreatePlaylistDialog extends StatefulWidget {
 }
 
 class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
+  static const int _maxCloudTitleUnits = 300;
   late final TextEditingController _nameController;
+  String? _errorText;
 
   @override
   void initState() {
@@ -3108,11 +3213,27 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
     super.dispose();
   }
 
+  void _onChanged(String value) {
+    // Firestore string.size() counts UTF-16 code units, not grapheme clusters.
+    final nextError = value.trim().length > _maxCloudTitleUnits
+        ? 'Title must be $_maxCloudTitleUnits UTF-16 characters or fewer'
+        : null;
+    if (nextError != _errorText) {
+      setState(() => _errorText = nextError);
+    }
+  }
+
   void _submit() {
     final text = _nameController.text.trim();
-    if (text.isNotEmpty) {
-      Navigator.of(context).pop(text);
+    if (text.isEmpty) return;
+    if (text.length > _maxCloudTitleUnits) {
+      setState(
+        () => _errorText =
+            'Title must be $_maxCloudTitleUnits UTF-16 characters or fewer',
+      );
+      return;
     }
+    Navigator.of(context).pop(text);
   }
 
   @override
@@ -3126,12 +3247,15 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
       content: TextField(
         controller: _nameController,
         autofocus: true,
+        maxLength: _maxCloudTitleUnits,
         textCapitalization: TextCapitalization.words,
         style: const TextStyle(color: AppTheme.textPrimary),
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           hintText: 'My new playlist',
-          hintStyle: TextStyle(color: AppTheme.textMuted),
+          hintStyle: const TextStyle(color: AppTheme.textMuted),
+          errorText: _errorText,
         ),
+        onChanged: _onChanged,
         onSubmitted: (_) => _submit(),
       ),
       actions: [
@@ -3488,6 +3612,92 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
               overflow: TextOverflow.ellipsis,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrendingCategoryCard extends StatelessWidget {
+  final TrendingRadioCategory category;
+  final VoidCallback onTap;
+
+  const _TrendingCategoryCard({required this.category, required this.onTap});
+
+  IconData get _icon {
+    switch (category.id) {
+      case 'movie':
+        return Icons.movie_rounded;
+      case 'throwback':
+        return Icons.replay_rounded;
+      default:
+        return Icons.music_note_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: category.name,
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: 240,
+          child: Material(
+            color: AppTheme.cardSurfaceOf(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: AppTheme.borderOf(context)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: category.gradientColors,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                      ),
+                      child: Icon(_icon, size: 20, color: Colors.black87),
+                    ),
+                    const Spacer(),
+                    Text(
+                      category.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimaryOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      category.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

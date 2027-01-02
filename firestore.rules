@@ -3,26 +3,190 @@ rules_version = '2';
 // Pulse Studio — account-scoped Firestore access.
 //
 // Every document is owned by exactly one Firebase UID. A user may read and
-// write only their own tree: `users/{uid}` and its subcollections (including
-// `imported_playlists`), plus `user_activity/{uid}`. The client always keys
-// playlist writes by the signed-in `FirebaseAuth.currentUser.uid`, so a
-// device-local SQLite account on desktop still writes into its own UID tree.
+// write only their own tree: `users/{uid}`, its `imported_playlists` and
+// `radio_collections` subcollections, plus `user_activity/{uid}`. The client
+// always keys playlist writes by the signed-in `FirebaseAuth.currentUser.uid`,
+// so a device-local SQLite account on desktop still writes into its own UID
+// tree.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    match /users/{uid} {
-      allow read, write: if isOwner(uid);
+    function isStringOrNull(value, maxLen) {
+      return value == null ||
+        (value is string && value.size() <= maxLen);
+    }
 
-      match /{collection}/{docId} {
-        allow read, write: if isOwner(uid);
+    function isTimestampNumberOrNull(value) {
+      return value == null ||
+        value is timestamp ||
+        value is int ||
+        value is float;
+    }
+
+    function profileKeys() {
+      return [
+        'email',
+        'displayName',
+        'photoUrl',
+        'provider',
+        'role',
+        'lastLoginAt',
+        'createdAt',
+        'updatedAt',
+        'backupEmail',
+        'phoneNumber'
+      ];
+    }
+
+    function validProfile(data) {
+      return data.get('email', '') is string &&
+        data.get('email', '').size() <= 320 &&
+        isStringOrNull(data.get('displayName', null), 120) &&
+        isStringOrNull(data.get('photoUrl', null), 2048) &&
+        isStringOrNull(data.get('provider', null), 32) &&
+        isStringOrNull(data.get('backupEmail', null), 320) &&
+        isStringOrNull(data.get('phoneNumber', null), 40) &&
+        isStringOrNull(data.get('role', null), 20) &&
+        isTimestampNumberOrNull(data.get('lastLoginAt', null)) &&
+        isTimestampNumberOrNull(data.get('createdAt', null)) &&
+        isTimestampNumberOrNull(data.get('updatedAt', null));
+    }
+
+    function playlistKeys() {
+      return [
+        'id',
+        'title',
+        'subtitle',
+        'spotify_url',
+        'image_url',
+        'gradient_colors',
+        'is_deleted',
+        'created_at',
+        'updated_at',
+        'tracks'
+      ];
+    }
+
+    function validPlaylist(data, previousTitle) {
+      return data.get('id', '') is string &&
+        data.get('id', '').size() > 0 &&
+        data.get('id', '').size() <= 128 &&
+        data.get('is_deleted', null) is bool &&
+        data.get('updated_at', -1) is int &&
+        data.get('updated_at', -1) >= 0 &&
+        isTimestampNumberOrNull(data.get('created_at', null)) &&
+        // Preserve legacy titles during track edits; cap new and renamed titles.
+        (isStringOrNull(data.get('title', null), 300) ||
+          (previousTitle is string && data.get('title', null) == previousTitle)) &&
+        isStringOrNull(data.get('subtitle', null), 300) &&
+        isStringOrNull(data.get('spotify_url', null), 2048) &&
+        isStringOrNull(data.get('image_url', null), 2048) &&
+        (!data.keys().hasAny(['gradient_colors']) ||
+          data.get('gradient_colors', null) == null ||
+          (data.get('gradient_colors', null) is list &&
+            data.get('gradient_colors', null).size() <= 32)) &&
+        // No track-count cap: the 1 MiB document limit already bounds the
+        // array, and a fixed count would block cloud sync for large playlists.
+        (!data.keys().hasAny(['tracks']) ||
+          data.get('tracks', null) == null ||
+          data.get('tracks', null) is list);
+    }
+
+    // A tombstone-only update must work even when the stored document predates
+    // the current metadata limits (for example a long title or many tracks).
+    function isTombstoneUpdate() {
+      return request.resource.data.get('is_deleted', false) == true &&
+        request.resource.data.get('updated_at', -1) is int &&
+        request.resource.data.get('updated_at', -1) >= 0 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'is_deleted',
+          'updated_at'
+        ]);
+    }
+
+    function radioKeys() {
+      return [
+        'id',
+        'name',
+        'category',
+        'language',
+        'month',
+        'year',
+        'updated_at',
+        'tracks'
+      ];
+    }
+
+    function validRadio(data) {
+      return data.get('id', '') is string &&
+        data.get('id', '').size() > 0 &&
+        data.get('id', '').size() <= 128 &&
+        data.get('name', '') is string &&
+        data.get('name', '').size() <= 200 &&
+        data.get('category', '') is string &&
+        data.get('category', '').size() <= 64 &&
+        data.get('language', '') is string &&
+        data.get('language', '').size() <= 64 &&
+        data.get('month', -1) is int &&
+        data.get('year', -1) is int &&
+        data.get('updated_at', -1) is int &&
+        data.get('updated_at', -1) >= 0 &&
+        // No track-count cap: the 1 MiB document limit already bounds the
+        // array, and monthly additive merges can exceed 1,000 tracks.
+        data.get('tracks', null) is list;
+    }
+
+    function validActivity(uid, data) {
+      return data.keys().hasOnly(['userId', 'screen', 'trackTitle', 'updatedAt']) &&
+        data.get('userId', '') == uid &&
+        data.get('screen', '') is string &&
+        data.get('screen', '').size() <= 100 &&
+        isStringOrNull(data.get('trackTitle', null), 300) &&
+        data.get('updatedAt', null) is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        request.resource.data.keys().hasOnly(profileKeys()) &&
+        request.resource.data.get('role', 'user') == 'user' &&
+        validProfile(request.resource.data);
+      allow update: if isOwner(uid) &&
+        request.resource.data.keys().hasOnly(profileKeys()) &&
+        request.resource.data.get('role', 'user') ==
+          resource.data.get('role', 'user') &&
+        validProfile(request.resource.data);
+      allow delete: if false;
+
+      match /imported_playlists/{playlistId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          request.resource.data.keys().hasOnly(playlistKeys()) &&
+          validPlaylist(request.resource.data, null);
+        allow update: if isOwner(uid) &&
+          ((request.resource.data.keys().hasOnly(playlistKeys()) &&
+            validPlaylist(request.resource.data, resource.data.get('title', null))) ||
+            isTombstoneUpdate());
+        allow delete: if false;
+      }
+
+      match /radio_collections/{collectionId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) &&
+          request.resource.data.keys().hasOnly(radioKeys()) &&
+          validRadio(request.resource.data);
+        allow delete: if false;
       }
     }
 
     match /user_activity/{uid} {
-      allow read, write: if isOwner(uid);
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) &&
+        validActivity(uid, request.resource.data);
+      allow delete: if false;
     }
 
     // Deny everything else by default.

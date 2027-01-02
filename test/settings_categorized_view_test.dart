@@ -685,7 +685,7 @@ void main() {
     expect(find.text('Cache'), findsOneWidget);
     expect(find.text('3.0 MB'), findsOneWidget);
     expect(find.text('2.0 GB'), findsOneWidget);
-    expect(find.text('Recommended: 8.0 GB'), findsOneWidget);
+    expect(find.text('Recommended: 1.0 GB'), findsOneWidget);
     expect(find.text('50 GB'), findsOneWidget);
     expect(find.text('Clear'), findsOneWidget);
     expect(
@@ -696,10 +696,10 @@ void main() {
     );
 
     // The cache limit row shows the chosen step and the slider changes it.
-    expect(find.text('8.0 GB'), findsOneWidget);
+    expect(find.text('1.0 GB'), findsOneWidget);
     await tester.drag(find.byType(Slider), const Offset(-400, 0));
     await tester.pumpAndSettle();
-    expect(find.text('8.0 GB'), findsNothing);
+    expect(find.text('1.0 GB'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

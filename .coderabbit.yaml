@@ -16,6 +16,7 @@ reviews:
   auto_review:
     enabled: true
     drafts: false         # Skip draft PRs
+    auto_pause_after_reviewed_commits: 0   # Never pause automatic reviews
     base_branches:
       - main
       - master

@@ -46,6 +46,17 @@ the APK, and test the real email flow.
 
 - Gmail consumer accounts can send 100 emails/day. The script stops at 90/day
   and limits each address to 5 requests per 15 minutes.
+- Requests over 8 KB are rejected. Action and field types/lengths are checked
+  before any work is done.
+- Signed-in clients send a Firebase ID token. When present, the script checks
+  it with Identity Toolkit, requires its email to match the reset email, and
+  limits requests per Firebase UID (5 per 15 minutes). A reset started with a
+  token must be verified and completed with that same account. Local-only
+  accounts without a token keep the per-email flow.
+- The Firebase web API key is built in as a default (`DEFAULT_FIREBASE_API_KEY`).
+  To rotate it, set the script property `FIREBASE_API_KEY`
+  (Project Settings -> Script Properties); it overrides the default.
+  Do not delete `OTP_HMAC_SECRET`.
 - The URL is the endpoint. Treat it like a password: do not post it publicly.
 - To change the code later: edit the script, then
   **Deploy -> Manage deployments -> Edit (pencil) -> New version -> Deploy**.

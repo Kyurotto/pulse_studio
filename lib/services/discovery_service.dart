@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../data/local_database.dart';
 import '../models/song_model.dart';
+import 'provider_proxy.dart';
 
 /// A dashboard row that is filled automatically (no playlist import needed).
 class DiscoverySection {
@@ -256,13 +257,20 @@ class DiscoveryService {
   // ---------------------------------------------------------------------------
 
   Future<List<_Track>> _itunesSearch(String term, {int limit = 25}) async {
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': term,
-      'media': 'music',
-      'entity': 'song',
-      'country': country,
-      'limit': '$limit',
-    });
+    final uri = ProviderProxy.searchUri(
+          'itunes',
+          term,
+          limit: limit,
+          entity: 'song',
+          country: country,
+        ) ??
+        Uri.https('itunes.apple.com', '/search', {
+          'term': term,
+          'media': 'music',
+          'entity': 'song',
+          'country': country,
+          'limit': '$limit',
+        });
     final json = await _getJson(uri);
     return _parseTracks(json?['results']);
   }
@@ -283,10 +291,12 @@ class DiscoveryService {
         .toList();
     if (ids.isEmpty) return const [];
 
-    final lookup = await _getJson(Uri.https('itunes.apple.com', '/lookup', {
-      'id': ids.join(','),
-      'country': cc,
-    }));
+    final lookupUri = ProviderProxy.lookupUri(ids.join(','), country: cc) ??
+        Uri.https('itunes.apple.com', '/lookup', {
+          'id': ids.join(','),
+          'country': cc,
+        });
+    final lookup = await _getJson(lookupUri);
     final byId = {for (final t in _parseTracks(lookup?['results'])) t.trackId: t};
 
     // Keep chart order.

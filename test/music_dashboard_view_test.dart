@@ -88,6 +88,23 @@ class _FakeRadioService extends RadioDiscoveryService {
     return _station();
   }
 
+  RadioStation _newReleaseStation() => RadioStation(
+    id: RadioDiscoveryService.newReleaseStationId,
+    title: 'New Releases',
+    artistName: '',
+    subtitle: 'Fresh Tagalog and English drops this month',
+    backgroundColor: const Color(0xFF7C3AED),
+    gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+    songs: [_song('radio-newrelease-1', 'Fresh Song')],
+  );
+
+  @override
+  RadioStation getNewReleaseStation() => _newReleaseStation();
+
+  @override
+  Future<RadioStation> fetchNewReleaseStation({bool force = false}) async =>
+      _newReleaseStation();
+
 }
 
 Future<void> _pumpDashboard(
@@ -373,4 +390,68 @@ void main() {
     await tester.pump();
     controller.dispose();
   });
+
+  testWidgets(
+    'Opening New Releases radio does not auto-save it to the library',
+    (tester) async {
+      final controller = MusicPlayerController();
+      final service = _FakeRadioService();
+
+      await _pumpDashboard(
+        tester,
+        controller: controller,
+        radioService: service,
+        size: const Size(1280, 800),
+      );
+
+      final chip = find.widgetWithText(ActionChip, 'New Releases');
+      expect(chip, findsOneWidget);
+      await tester.ensureVisible(chip);
+      await tester.pump();
+      await tester.tap(chip);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(
+        controller.libraryPlaylists.where((p) => p.title == 'New Releases'),
+        isEmpty,
+        reason: 'Opening a radio must not add it to the library',
+      );
+      expect(controller.isRadioStationInLibrary('New Releases'), isFalse);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'Searching for new releases does not auto-save the station to the library',
+    (tester) async {
+      final controller = MusicPlayerController();
+      final service = _FakeRadioService();
+
+      await _pumpDashboard(
+        tester,
+        controller: controller,
+        radioService: service,
+        size: const Size(1280, 800),
+      );
+
+      controller.setSearchQuery('new releases');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+
+      expect(
+        controller.libraryPlaylists.where((p) => p.title == 'New Releases'),
+        isEmpty,
+        reason: 'Searching a radio must not add it to the library',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
 }

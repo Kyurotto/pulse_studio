@@ -14,6 +14,7 @@ class FakeForgotPasswordAccountStore extends ForgotPasswordAccountStore {
   int requestCount = 0;
   String? requestedEmail;
   String? verifiedCode;
+  String? completedEmail;
   String? completedRequestId;
   String? completedToken;
   String? completedPassword;
@@ -65,11 +66,13 @@ class FakeForgotPasswordAccountStore extends ForgotPasswordAccountStore {
 
   @override
   Future<void> completeReset({
+    required String email,
     required String requestId,
     required String resetToken,
     required String newPassword,
   }) async {
     if (completeError != null) throw completeError!;
+    completedEmail = email;
     completedRequestId = requestId;
     completedToken = resetToken;
     completedPassword = newPassword;
@@ -241,6 +244,7 @@ void main() {
         await tester.tap(find.text('Reset password'));
         await tester.pumpAndSettle();
 
+        expect(store.completedEmail, email);
         expect(store.completedRequestId, 'test-request-1');
         expect(store.completedToken, 'test-reset-token');
         expect(store.completedPassword, 'SecretPass123');

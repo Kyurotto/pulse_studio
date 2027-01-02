@@ -21,6 +21,13 @@
  *   - The new password is never stored by this backend.
  *   - Rate limited per Gmail address (5 requests / 15 minutes) and by the
  *     Gmail daily sending quota (100/day for consumer accounts).
+ *   - Requests may carry a Firebase ID token. When present it is verified
+ *     against Identity Toolkit, must match the reset email, and is limited
+ *     per Firebase UID. Sessions created with a token need that same
+ *     account to verify and complete the reset. Local-only accounts without
+ *     a Firebase session keep using the per-email flow.
+ *   - Script property FIREBASE_API_KEY must hold the Firebase web API key
+ *     when signed-in clients send ID tokens.
  *
  * Deployment (see apps_script/README.md for screenshots-level steps):
  *   Deploy > New deployment > Web app
@@ -40,16 +47,24 @@ var CONFIG = {
   DAILY_EMAIL_LIMIT: 90,
   SESSION_RETENTION_MS: 24 * 60 * 60 * 1000,
   MIN_PASSWORD_LENGTH: 6,
-  MAX_PASSWORD_LENGTH: 128
+  MAX_PASSWORD_LENGTH: 128,
+  MAX_BODY_CHARS: 8192,
+  MAX_ID_TOKEN_CHARS: 4096
 };
 
 var KEYS = {
   SESSION: 'session:',
   ACTIVE: 'active:',
   RATE: 'rate:',
+  RATE_UID: 'rate_uid:',
   DAILY: 'daily:',
-  SECRET: 'OTP_HMAC_SECRET'
+  SECRET: 'OTP_HMAC_SECRET',
+  FIREBASE_API_KEY: 'FIREBASE_API_KEY'
 };
+
+// Public Firebase web API key (not a secret). A Script Property named
+// FIREBASE_API_KEY overrides this when set.
+var DEFAULT_FIREBASE_API_KEY = 'AIzaSyBLQFYzeMwXZ3rOJtK4tmTHpTn1ohCfqeY';
 
 var GMAIL_PATTERN =
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@gmail\.com$/;
@@ -69,8 +84,19 @@ function doGet() {
 
 function doPost(e) {
   try {
+    var contents = e && e.postData && e.postData.contents;
+    if (typeof contents !== 'string' || contents.length > CONFIG.MAX_BODY_CHARS) {
+      return json_(error_('request_too_large',
+        'Invalid request body.'));
+    }
     var body = parseBody_(e);
-    var action = String(body.action || '').trim();
+    if (!body) {
+      return json_(error_('invalid_request', 'Invalid request.'));
+    }
+    if (typeof body.action !== 'string') {
+      return json_(error_('invalid_action', 'Invalid request.'));
+    }
+    var action = body.action.trim();
 
     switch (action) {
       case 'request_password_reset':
@@ -99,13 +125,88 @@ function doPost(e) {
 }
 
 function parseBody_(e) {
-  if (!e || !e.postData || !e.postData.contents) return {};
+  if (!e || !e.postData || !e.postData.contents) return null;
   try {
     var parsed = JSON.parse(e.postData.contents);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed
+      : null;
   } catch (_) {
-    return {};
+    return null;
   }
+}
+
+/** Strict string field: returns '' when absent, null on wrong type or too long. */
+function readStringField_(body, name, maxLen) {
+  var value = body[name];
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') return null;
+  var clean = value.trim();
+  if (clean.length > maxLen) return null;
+  return clean;
+}
+
+/**
+ * Resolves the optional Firebase ID token in a request body.
+ *
+ * Returns { uid: null } when no token was sent (local-only accounts),
+ * { uid, email } when the token is valid, or { error } when it is invalid.
+ */
+function resolveCaller_(body) {
+  var raw = body.idToken;
+  if (raw === undefined || raw === null || raw === '') return { uid: null };
+  if (typeof raw !== 'string' ||
+      raw.length > CONFIG.MAX_ID_TOKEN_CHARS) {
+    return { error: 'invalid_token' };
+  }
+  return verifyIdToken_(raw);
+}
+
+function verifyIdToken_(idToken) {
+  var apiKey = props_().getProperty(KEYS.FIREBASE_API_KEY) ||
+    DEFAULT_FIREBASE_API_KEY;
+  if (!apiKey) return { error: 'server_misconfigured' };
+  var url = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' +
+    encodeURIComponent(apiKey);
+  var response;
+  try {
+    response = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ idToken: idToken }),
+      muteHttpExceptions: true
+    });
+  } catch (_) {
+    return { error: 'auth_unavailable' };
+  }
+  var status = response.getResponseCode();
+  if (status === 429 || status >= 500) {
+    return { error: 'auth_unavailable' };
+  }
+  if (status !== 200) {
+    return { error: 'invalid_token' };
+  }
+  var data = null;
+  try {
+    data = JSON.parse(response.getContentText() || '{}');
+  } catch (_) {
+    data = null;
+  }
+  var user = data && data.users && data.users[0];
+  if (!user || !user.localId) return { error: 'invalid_token' };
+  return {
+    uid: String(user.localId),
+    email: user.email ? normalizeEmail_(user.email) : ''
+  };
+}
+
+function callerError_(code) {
+  if (code === 'server_misconfigured' || code === 'auth_unavailable') {
+    return error_('auth_unavailable',
+      'Password recovery is temporarily unavailable. Please try again later.');
+  }
+  return error_('invalid_token',
+    'Your sign-in session expired. Please sign in again.');
 }
 
 function json_(payload) {
@@ -119,10 +220,22 @@ function json_(payload) {
 // ---------------------------------------------------------------------------
 
 function handleRequest_(body) {
-  var email = normalizeEmail_(body.email);
+  var rawEmail = readStringField_(body, 'email', 320);
+  if (rawEmail === null) {
+    return error_('invalid_email',
+      'Please enter a valid @gmail.com address.');
+  }
+  var email = normalizeEmail_(rawEmail);
   if (!GMAIL_PATTERN.test(email)) {
     return error_('invalid_email',
       'Please enter a valid @gmail.com address.');
+  }
+
+  var caller = resolveCaller_(body);
+  if (caller.error) return callerError_(caller.error);
+  if (caller.uid && caller.email && caller.email !== email) {
+    return error_('email_mismatch',
+      'The signed-in Google account does not match this email address.');
   }
 
   return withLock_(function () {
@@ -137,6 +250,19 @@ function handleRequest_(body) {
     if (attempts.length >= CONFIG.MAX_REQUESTS_PER_WINDOW) {
       return error_('rate_limited',
         'Too many code requests. Please try again later.');
+    }
+
+    var uidRateKey = null;
+    var uidAttempts = null;
+    if (caller.uid) {
+      uidRateKey = KEYS.RATE_UID + caller.uid;
+      uidAttempts = readJson_(uidRateKey, []).filter(function (t) {
+        return now - t < CONFIG.RATE_WINDOW_MS;
+      });
+      if (uidAttempts.length >= CONFIG.MAX_REQUESTS_PER_WINDOW) {
+        return error_('rate_limited',
+          'Too many code requests. Please try again later.');
+      }
     }
 
     var activeKey = KEYS.ACTIVE + emailKey_(email);
@@ -175,6 +301,7 @@ function handleRequest_(body) {
     var session = {
       requestId: requestId,
       email: email,
+      uid: caller.uid || null,
       otpHash: hmacHex_(requestId + ':' + otp),
       createdAt: now,
       expiresAt: now + CONFIG.OTP_TTL_MS,
@@ -214,6 +341,10 @@ function handleRequest_(body) {
 
     attempts.push(now);
     writeJson_(rateKey, attempts);
+    if (uidRateKey) {
+      uidAttempts.push(now);
+      writeJson_(uidRateKey, uidAttempts);
+    }
     incrementDailyCount_(now);
 
     return {
@@ -229,13 +360,25 @@ function handleRequest_(body) {
 // ---------------------------------------------------------------------------
 
 function handleVerify_(body) {
-  var email = normalizeEmail_(body.email);
-  var code = String(body.code || '').trim();
-  var requestId = String(body.requestId || '').trim();
+  var rawEmail = readStringField_(body, 'email', 320);
+  var code = readStringField_(body, 'code', 12);
+  var requestId = readStringField_(body, 'requestId', 64);
+  if (rawEmail === null || code === null || requestId === null) {
+    return error_('missing_parameters',
+      'Email, verification code, and request ID are required.');
+  }
+  var email = normalizeEmail_(rawEmail);
 
   if (!GMAIL_PATTERN.test(email) || !/^\d{6}$/.test(code) || !requestId) {
     return error_('missing_parameters',
       'Email, verification code, and request ID are required.');
+  }
+
+  var caller = resolveCaller_(body);
+  if (caller.error) return callerError_(caller.error);
+  if (caller.uid && caller.email && caller.email !== email) {
+    return error_('email_mismatch',
+      'The signed-in Google account does not match this email address.');
   }
 
   return withLock_(function () {
@@ -245,6 +388,11 @@ function handleVerify_(body) {
     if (!session || session.email !== email) {
       return error_('invalid_request',
         'Invalid or expired verification request. Please request a new code.');
+    }
+
+    if (session.uid && session.uid !== caller.uid) {
+      return error_('invalid_request',
+        'Sign in with the same account to continue this reset.');
     }
 
     var activeId = props_().getProperty(KEYS.ACTIVE + emailKey_(email));
@@ -297,21 +445,29 @@ function handleVerify_(body) {
 // ---------------------------------------------------------------------------
 
 function handleComplete_(body) {
-  var requestId = String(body.requestId || '').trim();
-  var resetToken = String(body.resetToken || '').trim();
-  var newPassword = String(body.newPassword || '');
-
+  var requestId = readStringField_(body, 'requestId', 64);
+  var resetToken = readStringField_(body, 'resetToken', 128);
+  if (requestId === null || resetToken === null) {
+    return error_('missing_parameters',
+      'Request ID and reset token are required.');
+  }
   if (!requestId || !resetToken) {
     return error_('missing_parameters',
       'Request ID and reset token are required.');
   }
 
-  if (newPassword.length < CONFIG.MIN_PASSWORD_LENGTH ||
+  // Passwords are not trimmed and must arrive as a string.
+  var newPassword = body.newPassword;
+  if (typeof newPassword !== 'string' ||
+      newPassword.length < CONFIG.MIN_PASSWORD_LENGTH ||
       newPassword.length > CONFIG.MAX_PASSWORD_LENGTH) {
     return error_('weak_password',
       'Use a password with at least ' + CONFIG.MIN_PASSWORD_LENGTH +
       ' characters.');
   }
+
+  var caller = resolveCaller_(body);
+  if (caller.error) return callerError_(caller.error);
 
   return withLock_(function () {
     var now = Date.now();
@@ -320,6 +476,11 @@ function handleComplete_(body) {
     if (!session || !session.resetTokenHash) {
       return error_('invalid_reset_token',
         'Invalid or expired reset token. Please request a new code.');
+    }
+
+    if (session.uid && session.uid !== caller.uid) {
+      return error_('invalid_reset_token',
+        'Sign in with the same account to finish this reset.');
     }
 
     if (session.resetTokenConsumedAt) {
@@ -480,7 +641,8 @@ function cleanup_(now) {
       return;
     }
 
-    if (key.indexOf(KEYS.RATE) === 0) {
+    if (key.indexOf(KEYS.RATE) === 0 ||
+        key.indexOf(KEYS.RATE_UID) === 0) {
       var attempts = null;
       try {
         attempts = JSON.parse(all[key]);
