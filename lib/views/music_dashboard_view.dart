@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../data/local_database.dart';
 import '../models/song_model.dart';
 import '../services/biometric_auth_service.dart';
+import '../services/cached_artwork_image.dart';
 import '../theme/app_theme.dart';
 import '../controllers/music_player_controller.dart';
 import '../widgets/sidebar_nav.dart';
@@ -3319,8 +3320,8 @@ class _PopularRadioCardState extends State<_PopularRadioCard> {
       ),
       child: ClipOval(
         child: hasUrl
-            ? Image.network(
-                url,
+            ? Image(
+                image: CachedArtworkImage(url),
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) =>
                     _buildFallback(fallbackText, gradientColors, size),
@@ -4248,8 +4249,8 @@ class _RecentStationCard extends StatelessWidget {
                             color: Colors.white,
                             size: 24,
                           )
-                        : Image.network(
-                            artworkUrl,
+                        : Image(
+                            image: CachedArtworkImage(artworkUrl),
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const Icon(
                               Icons.graphic_eq_rounded,

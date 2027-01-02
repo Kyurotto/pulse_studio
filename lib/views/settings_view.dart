@@ -7,6 +7,7 @@ import '../auth/auth_service.dart';
 import '../controllers/music_player_controller.dart';
 import '../data/local_database.dart';
 import '../models/equalizer_preset.dart';
+import '../services/artwork_cache.dart';
 import '../services/audio_capabilities.dart';
 import '../services/custom_background_service.dart';
 import '../services/device_connect_models.dart';
@@ -331,17 +332,19 @@ class _SettingsViewState extends State<SettingsView> {
       // inflates the cache number.
       final usage = await LocalDatabase.getLocalAudioStorageUsage();
       final disk = await readDiskSpace();
+      final cacheBytes =
+          usage.cacheBytes + await ArtworkCache.instance.sizeBytes();
       if (!mounted) return;
       final totalBytes = disk?.totalBytes ?? -1;
       final freeBytes = disk?.freeBytes ?? -1;
-      if (usage.cacheBytes == _cacheSizeBytes &&
+      if (cacheBytes == _cacheSizeBytes &&
           usage.downloadBytes == _downloadSizeBytes &&
           totalBytes == _totalDiskBytes &&
           freeBytes == _freeDiskBytes) {
         return;
       }
       _updateState(() {
-        _cacheSizeBytes = usage.cacheBytes;
+        _cacheSizeBytes = cacheBytes;
         _downloadSizeBytes = usage.downloadBytes;
         _totalDiskBytes = totalBytes;
         _freeDiskBytes = freeBytes;
@@ -686,8 +689,8 @@ class _SettingsViewState extends State<SettingsView> {
         ),
         content: Text(
           'This frees ${_formatCacheSize(_cacheSizeBytes)} of temporary '
-          'playback cache. Your downloaded songs, playlists, library tracks, '
-          'and account data will NOT be deleted.',
+          'playback and artwork cache. Your downloaded songs, playlists, '
+          'library tracks, and account data will NOT be deleted.',
           style: TextStyle(
             color: AppTheme.textSecondaryOf(dialogContext),
             height: 1.4,
@@ -731,9 +734,12 @@ class _SettingsViewState extends State<SettingsView> {
       _updateState(() => _clearingCache = true);
       // Let the controller stop cache-backed playback first (Windows holds an
       // open handle) and reset its in-memory badges/lookups after deletion.
-      final freed = widget.controller != null
+      var freed = widget.controller != null
           ? await widget.controller!.clearAudioCache()
           : await LocalDatabase.clearLocalAudioCache();
+      freed += await ArtworkCache.instance.clear();
+      // Drop decoded copies too, so covers are fetched again.
+      PaintingBinding.instance.imageCache.clear();
       if (!mounted) return;
       await _refreshCacheSize();
       if (!mounted) return;

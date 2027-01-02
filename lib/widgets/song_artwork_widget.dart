@@ -2,12 +2,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/song_model.dart';
+import '../services/cached_artwork_image.dart';
 import '../theme/app_theme.dart';
 
 /// Renders an authentic album cover art image icon for every song, just like Spotify.
 ///
 /// If an [imageUrl] (or [song.imageUrl]) is present, it loads the real album art
-/// (network URL, local cached file, or asset). If missing or offline, it renders
+/// (cache-first network URL, local file, or asset). If unavailable, it renders
 /// a procedural Spotify-style studio cover with unique gradient tones, subtle
 /// vinyl grooves, and soundwave pulse accents tailored to the song.
 class SongArtworkWidget extends StatelessWidget {
@@ -148,13 +149,18 @@ class SongArtworkWidget extends StatelessWidget {
     int cacheHeight,
   ) {
     if (url.startsWith('http://') || url.startsWith('https://')) {
-      return Image.network(
-        url,
+      return Image(
+        image: ResizeImage.resizeIfNeeded(
+          cacheWidth,
+          cacheHeight,
+          CachedArtworkImage(
+            url,
+            slot: imageUrl == null && song != null ? 'song:${song!.id}' : null,
+          ),
+        ),
         width: w,
         height: h,
         fit: fit,
-        cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded || frame != null) return child;
           return _buildSpotifyProceduralArt(colors, w, h);
