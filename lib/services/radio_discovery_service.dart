@@ -3368,7 +3368,7 @@ class RadioDiscoveryService {
         songs: liveSongs,
         updatedAt: DateTime.now(),
       );
-      if (liveSongs.length >= expandedStationTrackLimit) {
+      if (liveSongs.isNotEmpty) {
         _writeRadioCache(cacheKey, hydrated);
       }
       return hydrated;

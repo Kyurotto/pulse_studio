@@ -52,6 +52,35 @@ void main() {
     }
   });
 
+  test('offline Flow G radio omits unrelated fallback tracks', () async {
+    final station = await _flowG(_catalog((_) => const []));
+
+    expect(station.songs, isNotEmpty);
+    expect(
+      station.songs.every(
+        (song) => ['Flow G', 'SUPAFLY', 'Lo ki', 'Hev Abi'].any(
+          (artist) => song.artist.toLowerCase().contains(artist.toLowerCase()),
+        ),
+      ),
+      isTrue,
+    );
+    expect(station.songs.map((song) => song.title), isNot(contains('TMA')));
+    expect(station.songs.map((song) => song.title), isNot(contains('Rosas')));
+  });
+
+  test('keeps partial catalog results available to the station detail view',
+      () async {
+    final service = RadioDiscoveryService(
+      client: _catalog((term) => term == 'Flow G' ? _many(term, 3) : const []),
+    );
+    final base = service.getPopularRadios().firstWhere((s) => s.id == 'flow-g');
+
+    final hydrated = await service.hydrateStation(base);
+
+    expect(hydrated.songs, hasLength(3));
+    expect(service.findStationById('radio-flow-g')?.songs, hasLength(3));
+  });
+
   test('drops unrelated, duplicate, AI, unverifiable and namesake rows', () async {
     final service = RadioDiscoveryService(
       client: _catalog((term) {
