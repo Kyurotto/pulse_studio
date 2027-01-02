@@ -232,7 +232,7 @@ void main() {
   });
 
   testWidgets(
-    'Create playlist accepts 300 emoji grapheme names',
+    'Create playlist enforces the 300 UTF-16 cloud title limit',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -240,7 +240,8 @@ void main() {
 
       final controller = MusicPlayerController();
       controller.setNavIndex(2);
-      final emojiTitle = '😀' * 300;
+      final overLimitTitle = '😀' * 151;
+      final maxCloudTitle = '😀' * 150;
 
       await pumpDashboard(tester, () async {
         await tester.tap(find.byTooltip('Create playlist').first);
@@ -251,9 +252,30 @@ void main() {
           of: find.byType(AlertDialog),
           matching: find.byType(TextField),
         );
-        await tester.enterText(dialogInput, emojiTitle);
+        await tester.enterText(dialogInput, overLimitTitle);
         await tester.pump();
+        expect(
+          find.text('Title must be 300 UTF-16 characters or fewer'),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Create'),
+          ),
+        );
+        await tester.pump();
+        expect(
+          controller.libraryPlaylists.any((p) => p.title == overLimitTitle),
+          isFalse,
+        );
 
+        await tester.enterText(dialogInput, maxCloudTitle);
+        await tester.pump();
+        expect(
+          find.text('Title must be 300 UTF-16 characters or fewer'),
+          findsNothing,
+        );
         await tester.tap(
           find.descendant(
             of: find.byType(AlertDialog),
@@ -265,7 +287,7 @@ void main() {
       }, controller: controller);
 
       expect(
-        controller.libraryPlaylists.any((p) => p.title == emojiTitle),
+        controller.libraryPlaylists.any((p) => p.title == maxCloudTitle),
         isTrue,
       );
 

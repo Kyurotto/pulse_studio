@@ -1,3 +1,9 @@
 {
-	"servers": {}
+	"servers": {
+		"code-review-graph": {
+			"type": "stdio",
+			"command": "C:\\Python314\\python.exe",
+			"args": ["-m", "code_review_graph", "serve"]
+		}
+	}
 }

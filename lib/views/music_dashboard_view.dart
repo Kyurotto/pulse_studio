@@ -3197,7 +3197,9 @@ class _CreatePlaylistDialog extends StatefulWidget {
 }
 
 class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
+  static const int _maxCloudTitleUnits = 300;
   late final TextEditingController _nameController;
+  String? _errorText;
 
   @override
   void initState() {
@@ -3211,11 +3213,27 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
     super.dispose();
   }
 
+  void _onChanged(String value) {
+    // Firestore string.size() counts UTF-16 code units, not grapheme clusters.
+    final nextError = value.trim().length > _maxCloudTitleUnits
+        ? 'Title must be $_maxCloudTitleUnits UTF-16 characters or fewer'
+        : null;
+    if (nextError != _errorText) {
+      setState(() => _errorText = nextError);
+    }
+  }
+
   void _submit() {
     final text = _nameController.text.trim();
-    if (text.isNotEmpty && text.characters.length <= 300) {
-      Navigator.of(context).pop(text);
+    if (text.isEmpty) return;
+    if (text.length > _maxCloudTitleUnits) {
+      setState(
+        () => _errorText =
+            'Title must be $_maxCloudTitleUnits UTF-16 characters or fewer',
+      );
+      return;
     }
+    Navigator.of(context).pop(text);
   }
 
   @override
@@ -3229,13 +3247,15 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
       content: TextField(
         controller: _nameController,
         autofocus: true,
-        maxLength: 300,
+        maxLength: _maxCloudTitleUnits,
         textCapitalization: TextCapitalization.words,
         style: const TextStyle(color: AppTheme.textPrimary),
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           hintText: 'My new playlist',
-          hintStyle: TextStyle(color: AppTheme.textMuted),
+          hintStyle: const TextStyle(color: AppTheme.textMuted),
+          errorText: _errorText,
         ),
+        onChanged: _onChanged,
         onSubmitted: (_) => _submit(),
       ),
       actions: [

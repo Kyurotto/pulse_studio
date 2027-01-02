@@ -35,7 +35,7 @@ function Invoke-RunPhysicalDevices {
       adb -s $id install -r build/app/outputs/flutter-apk/app-debug.apk | Out-Host
       if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
       Write-Host "Launching on $id ..."
-      adb -s $id shell monkey -p com.example.music -c android.intent.category.LAUNCHER 1 | Out-Host
+      adb -s $id shell am start --user 0 -W -n com.example.music/.MainActivity | Out-Host
       if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
       Write-Host "App launched on Android device $id."
     }

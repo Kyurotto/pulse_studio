@@ -4762,9 +4762,10 @@ class LocalDatabase {
       if (rows.isEmpty) return true;
       final storedId = (rows.first['id'] as String? ?? '').trim();
       final ownerId = (rows.first['user_id'] as String? ?? '').trim();
+      if (storedId.isEmpty || ownerId != linkedLocalId) return true;
       final outcome = await resyncImportedPlaylistToCloud(
         id: storedId,
-        userId: ownerId.isEmpty ? 'default_user' : ownerId,
+        userId: linkedLocalId,
         expectedUid: uid,
         expectedSessionEpoch: sessionEpoch,
         outboxGeneration: generation,
@@ -5023,18 +5024,38 @@ class LocalDatabase {
     }
     final db = await database;
     final effectiveUserId = userId.isEmpty ? 'default_user' : userId;
-    final rows = await db.query(
-      'imported_playlists',
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-    if (rows.isEmpty) return const CloudSyncOutcome.localOnly();
-    final row = rows.first;
-    final rowUserId = (row['user_id'] as String? ?? '').trim();
-    if (rowUserId != effectiveUserId) {
-      return const CloudSyncOutcome.localOnly();
-    }
+    // Read playlist metadata and tracks in one transaction so a concurrent
+    // delete or clear cannot produce a torn snapshot.
+    final snapshot = await db
+        .transaction<({Map<String, Object?> row, List<Map<String, Object?>> songs})?>(
+          (txn) async {
+            final rows = await txn.query(
+              'imported_playlists',
+              where: 'id = ?',
+              whereArgs: [id],
+              limit: 1,
+            );
+            if (rows.isEmpty) return null;
+            final row = rows.first;
+            final rowUserId = (row['user_id'] as String? ?? '').trim();
+            if (rowUserId != effectiveUserId) return null;
+            final songRows = (row['is_deleted'] as int? ?? 0) == 1
+                ? const <Map<String, Object?>>[]
+                : await txn.rawQuery(
+                    '''
+                    SELECT s.*, ps.position
+                    FROM imported_songs s
+                    INNER JOIN imported_playlist_songs ps ON s.id = ps.song_id
+                    WHERE ps.playlist_id = ?
+                    ORDER BY ps.position ASC
+                    ''',
+                    [id],
+                  );
+            return (row: row, songs: songRows);
+          },
+        );
+    if (snapshot == null) return const CloudSyncOutcome.localOnly();
+    final row = snapshot.row;
     if ((row['is_deleted'] as int? ?? 0) == 1) {
       final handled = await _markPlaylistTombstoneInCloud(
         id,
@@ -5046,16 +5067,7 @@ class LocalDatabase {
           : const CloudSyncOutcome.localOnly();
     }
 
-    final songRows = await db.rawQuery(
-      '''
-      SELECT s.*, ps.position
-      FROM imported_songs s
-      INNER JOIN imported_playlist_songs ps ON s.id = ps.song_id
-      WHERE ps.playlist_id = ?
-      ORDER BY ps.position ASC
-      ''',
-      [id],
-    );
+    final songRows = snapshot.songs;
     final songs = songRows
         .map(
           (r) => <String, dynamic>{
