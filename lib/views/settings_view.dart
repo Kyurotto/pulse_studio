@@ -2187,6 +2187,7 @@ class _SettingsViewState extends State<SettingsView> {
     final phoneController = TextEditingController(
       text: AuthService.instance.userPhoneNumber,
     );
+    final initialDisplayName = AuthService.instance.userDisplayName.trim();
     final nameController = TextEditingController(
       text: AuthService.instance.userDisplayName,
     );
@@ -2279,8 +2280,13 @@ class _SettingsViewState extends State<SettingsView> {
                           icon: Icons.person_outline_rounded,
                         ),
                         validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
+                          final trimmed = val?.trim() ?? '';
+                          if (trimmed.isEmpty) {
                             return 'Please enter your name';
+                          }
+                          if (trimmed.length > 120 &&
+                              trimmed != initialDisplayName) {
+                            return 'Name must be 120 characters or fewer';
                           }
                           return null;
                         },

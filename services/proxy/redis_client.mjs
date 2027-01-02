@@ -76,9 +76,14 @@ export class RedisClient {
     }
     this.socket = socket;
     this.buffer = Buffer.alloc(0);
-    socket.on('data', (chunk) => this._onData(chunk));
-    socket.on('error', (error) => this._failPending(error));
+    socket.on('data', (chunk) => {
+      if (this.socket === socket) this._onData(chunk);
+    });
+    socket.on('error', (error) => {
+      if (this.socket === socket) this._failPending(error);
+    });
     socket.on('close', () => {
+      if (this.socket !== socket) return;
       this.connected = false;
       this.connecting = null;
       this.socket = null;
@@ -121,10 +126,19 @@ export class RedisClient {
       const entry = { resolve, reject, timer: null, settled: false };
       if (this.commandTimeoutMs > 0) {
         entry.timer = setTimeout(() => {
-          // Keep the slot in the queue so the late reply is discarded and
-          // later commands still receive their own replies in order.
+          if (entry.settled) return;
           entry.settled = true;
-          reject(new Error('redis command timeout'));
+          const error = new Error('redis command timeout');
+          reject(error);
+          // Invalidate the stalled connection so pending slots cannot grow
+          // unboundedly and the next command reconnects with clean ordering.
+          if (this.socket === socket) {
+            this.connected = false;
+            this.connecting = null;
+            this.socket = null;
+            this._failPending(error);
+          }
+          socket.destroy();
         }, this.commandTimeoutMs);
       }
       this.pending.push(entry);

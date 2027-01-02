@@ -232,6 +232,22 @@ describe('radio_collections rules', () => {
     await assertSucceeds(getDoc(ref));
   });
 
+  it('accepts accumulated radio collections above 1000 tracks', async () => {
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(
+      collection(alice, 'users/alice/radio_collections'),
+      'trending-tiktok-en-2026-12',
+    );
+    const tracks = Array.from({ length: 1020 }, (_, i) => ({
+      id: `r${i}`,
+      title: `Track ${i}`,
+      artist: 'Artist',
+    }));
+    await assertSucceeds(
+      setDoc(ref, radioDoc({ id: 'trending-tiktok-en-2026-12', tracks })),
+    );
+  });
+
   it('rejects invalid radio collection documents', async () => {
     const alice = testEnv.authenticatedContext('alice').firestore();
     const ref = doc(collection(alice, 'users/alice/radio_collections'), 'bad');

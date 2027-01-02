@@ -459,13 +459,12 @@ test('redis client completes AUTH and SELECT before sending caller commands', as
   }
 });
 
-test('redis client discards late reply after timeout so later commands stay ordered', async () => {
+test('redis client resets connection on timeout so pending slots never leak', async () => {
   const sockets = new Set();
   const server = createNetServer((socket) => {
     sockets.add(socket);
     socket.on('close', () => sockets.delete(socket));
     let buffer = '';
-    let lateSent;
     socket.on('data', (chunk) => {
       buffer += chunk.toString('utf8');
       while (true) {
@@ -473,27 +472,28 @@ test('redis client discards late reply after timeout so later commands stay orde
         if (!parsed) break;
         buffer = parsed.rest;
         const key = parsed.args[1];
-        if (key === 'slow') {
-          lateSent = new Promise((resolve) =>
-            setTimeout(() => {
-              socket.write(bulk('late'));
-              resolve();
-            }, 90),
-          );
-        } else {
-          Promise.resolve(lateSent).then(() => socket.write(bulk('second')));
+        if (key === 'fast') {
+          socket.write(bulk('second'));
         }
+        // 'slow' and 'silent*' intentionally never receive a reply.
       }
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const client = new RedisClient(`redis://127.0.0.1:${port}`, {
-    commandTimeoutMs: 60,
+    commandTimeoutMs: 40,
   });
   try {
     await assert.rejects(() => client.get('slow'), /timeout/);
+    assert.equal(client.pending.length, 0);
+    await assert.rejects(() => Promise.all([
+      client.get('silent-1'),
+      client.get('silent-2'),
+    ]), /timeout/);
+    assert.equal(client.pending.length, 0);
     assert.equal(await client.get('fast'), 'second');
+    assert.equal(client.pending.length, 0);
   } finally {
     client.close();
     for (const socket of sockets) socket.destroy();

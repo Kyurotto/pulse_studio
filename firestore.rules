@@ -132,8 +132,9 @@ service cloud.firestore {
         data.get('year', -1) is int &&
         data.get('updated_at', -1) is int &&
         data.get('updated_at', -1) >= 0 &&
-        data.get('tracks', null) is list &&
-        data.get('tracks', []).size() <= 1000;
+        // No track-count cap: the 1 MiB document limit already bounds the
+        // array, and monthly additive merges can exceed 1,000 tracks.
+        data.get('tracks', null) is list;
     }
 
     function validActivity(uid, data) {

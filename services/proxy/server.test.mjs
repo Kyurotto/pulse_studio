@@ -255,6 +255,7 @@ test('X-Forwarded-For spoofing leftmost entries cannot bypass per-IP limit', asy
     fetchImpl: async () => jsonResponse({ ok: true }),
     ipLimit: 1,
     userLimit: 100,
+    trustProxyHops: 1,
   });
   try {
     const url = `${app.baseUrl}/proxy/itunes?q=x`;
@@ -264,6 +265,27 @@ test('X-Forwarded-For spoofing leftmost entries cannot bypass per-IP limit', asy
     );
     assert.equal(
       (await fetch(url, { headers: { 'x-forwarded-for': '2.2.2.2, 203.0.113.9' } })).status,
+      429,
+    );
+  } finally {
+    await app.close();
+  }
+});
+
+test('default configuration ignores X-Forwarded-For completely', async () => {
+  const app = await start({
+    fetchImpl: async () => jsonResponse({ ok: true }),
+    ipLimit: 1,
+    userLimit: 100,
+  });
+  try {
+    const url = `${app.baseUrl}/proxy/itunes?q=x`;
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '198.51.100.1' } })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(url, { headers: { 'x-forwarded-for': '198.51.100.2' } })).status,
       429,
     );
   } finally {
@@ -291,6 +313,52 @@ test('trustProxyHops=0 ignores X-Forwarded-For completely', async () => {
   } finally {
     await app.close();
   }
+});
+
+test('body read failures record circuit breaker failures and open breaker', async () => {
+  let calls = 0;
+  const app = await start({
+    fetchImpl: async () => {
+      calls++;
+      return {
+        ok: true,
+        text: async () => {
+          throw new Error('body truncated');
+        },
+      };
+    },
+    breakerOptions: { failureThreshold: 3, cooldownMs: 30_000 },
+    ipLimit: 100,
+  });
+  try {
+    const url = `${app.baseUrl}/proxy/itunes?q=x`;
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await fetch(url)).status, 502);
+    }
+    const open = await fetch(url);
+    assert.equal(open.status, 503);
+    assert.equal((await open.json()).error, 'provider_unavailable');
+    assert.equal(calls, 3);
+  } finally {
+    await app.close();
+  }
+});
+
+test('FixedWindowLimiter prunes expired entries even after renewing the first key', async () => {
+  const { FixedWindowLimiter } = await import('./rate_limiter.mjs');
+  let now = 0;
+  const limiter = new FixedWindowLimiter({
+    limit: 5,
+    windowMs: 1000,
+    now: () => now,
+  });
+  for (let i = 0; i < 10_000; i++) {
+    limiter.check(`k-${i}`);
+  }
+  now = 1001;
+  limiter.check('k-0');
+  limiter.check('k-new');
+  assert.equal(limiter.windows.size, 2);
 });
 
 test('CORS handles preflight and enforces comma-separated origin allowlist', async () => {

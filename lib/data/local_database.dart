@@ -71,7 +71,7 @@ class LocalDatabase {
 
   static final LocalDatabase instance = LocalDatabase._();
   static const _databaseName = 'pulse_music.db';
-  static const _databaseVersion = 10;
+  static const _databaseVersion = 11;
 
   static WebOfflineAudioStore? _webAudioStore;
   static WebOfflineAudioStore? _webStreamingAudioStore;
@@ -1077,10 +1077,16 @@ class LocalDatabase {
     if (oldVersion < 10) {
       await _createSyncOutboxTable(database);
     }
+    if (oldVersion < 11) {
+      await _ensureColumnsExist(database, 'sync_outbox', const {
+        'generation': 'INTEGER NOT NULL DEFAULT 0',
+      });
+    }
   }
 
   /// Durable queue for cloud writes that failed (offline, timeout, error).
-  /// One row per account + kind + document; a newer edit replaces the row.
+  /// One row per account + kind + document; a newer edit replaces the row and
+  /// bumps [generation] so an older in-flight attempt cannot clear it.
   Future<void> _createSyncOutboxTable(Database database) async {
     await database.execute('''
       CREATE TABLE IF NOT EXISTS sync_outbox (
@@ -1091,6 +1097,7 @@ class LocalDatabase {
         updated_at INTEGER NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0,
         next_retry_at INTEGER NOT NULL DEFAULT 0,
+        generation INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (uid, kind, doc_id)
       )
     ''');
@@ -4019,15 +4026,21 @@ class LocalDatabase {
           final normalized = path.normalize(path.absolute(entity.path));
           if (!seen.add(normalized)) continue;
           final name = path.basename(normalized);
-          // Skip files mid-download and the current track.
+          // Skip files mid-download. Count protected files toward the cache
+          // limit, but exclude them from eviction below.
           if (name.endsWith('.tmp')) continue;
-          if (protected.isNotEmpty && name.startsWith('$protected.')) {
-            continue;
-          }
+          final isProtected =
+              protected.isNotEmpty && name.startsWith('$protected.');
           try {
             final stat = await entity.stat();
             total += stat.size;
-            files.add((file: entity, size: stat.size, modified: stat.modified));
+            if (!isProtected) {
+              files.add((
+                file: entity,
+                size: stat.size,
+                modified: stat.modified,
+              ));
+            }
           } catch (_) {}
         }
       } catch (_) {}
@@ -4245,6 +4258,9 @@ class LocalDatabase {
     int? createdAt,
     int? updatedAt,
     bool isDeleted = false,
+    String? expectedUid,
+    int? expectedSessionEpoch,
+    int? outboxGeneration,
   }) async {
     final override = debugWritePlaylistOverride;
     if (override != null) {
@@ -4257,6 +4273,19 @@ class LocalDatabase {
     }
     final user = auth.currentUser;
     if (user == null) return const CloudSyncOutcome.localOnly();
+    bool sessionStillMatches() {
+      final live = auth.currentUser;
+      if (live == null || live.uid != user.uid) return false;
+      if (expectedUid != null && live.uid != expectedUid) return false;
+      if (expectedSessionEpoch != null &&
+          AuthService.instance.sessionEpoch != expectedSessionEpoch) {
+        return false;
+      }
+      return true;
+    }
+    if (!sessionStillMatches()) {
+      return const CloudSyncOutcome.localOnly();
+    }
     if (!await AuthService.instance.matchesCurrentFirebaseSession(
       user.uid,
       user.email,
@@ -4265,6 +4294,9 @@ class LocalDatabase {
         '[LocalDatabase] Firebase session email does not match the signed-in '
         'account; skipping playlist cloud write.',
       );
+      return const CloudSyncOutcome.localOnly();
+    }
+    if (!sessionStillMatches()) {
       return const CloudSyncOutcome.localOnly();
     }
 
@@ -4310,6 +4342,9 @@ class LocalDatabase {
       // copy (or cloud tombstone) written by another device.
       final outcome = await firestore
           .runTransaction<String>((tx) async {
+            if (!sessionStillMatches()) {
+              return 'account_changed';
+            }
             final snap = await tx.get(ref);
             if (snap.exists) {
               final data = snap.data();
@@ -4324,12 +4359,16 @@ class LocalDatabase {
             return 'written';
           })
           .timeout(const Duration(seconds: 20));
+      if (outcome == 'account_changed') {
+        return const CloudSyncOutcome.localOnly();
+      }
       try {
         await removeSyncOutboxEntry(
           uid: user.uid,
           kind: syncOutboxKindPlaylist,
           docId: docId,
-          updatedAt: now,
+          updatedAt: outboxGeneration == null ? now : null,
+          generation: outboxGeneration,
         );
       } catch (_) {}
       if (outcome == 'superseded') {
@@ -4340,14 +4379,16 @@ class LocalDatabase {
       return const CloudSyncOutcome.synced();
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore playlist sync failed: $e');
-      try {
-        await enqueueSyncOutbox(
-          uid: user.uid,
-          kind: syncOutboxKindPlaylist,
-          docId: docId,
-          updatedAt: now,
-        );
-      } catch (_) {}
+      if (outboxGeneration == null && sessionStillMatches()) {
+        try {
+          await enqueueSyncOutbox(
+            uid: user.uid,
+            kind: syncOutboxKindPlaylist,
+            docId: docId,
+            updatedAt: now,
+          );
+        } catch (_) {}
+      }
       return CloudSyncOutcome.pending(e);
     }
   }
@@ -4432,7 +4473,8 @@ class LocalDatabase {
   }
 
   /// Queues a cloud write that failed so it is retried with backoff.
-  Future<void> enqueueSyncOutbox({
+  /// Returns the immutable generation assigned to the queued revision.
+  Future<int> enqueueSyncOutbox({
     required String uid,
     required String kind,
     required String docId,
@@ -4440,18 +4482,20 @@ class LocalDatabase {
     required int updatedAt,
   }) async {
     final db = await database;
-    await db.transaction((txn) async {
+    final generation = await db.transaction<int>((txn) async {
       final existing = await txn.query(
         'sync_outbox',
-        columns: ['updated_at'],
+        columns: ['updated_at', 'generation'],
         where: 'uid = ? AND kind = ? AND doc_id = ?',
         whereArgs: [uid, kind, docId],
         limit: 1,
       );
       if (existing.isNotEmpty) {
         final queuedUpdatedAt = existing.first['updated_at'] as int? ?? 0;
+        final queuedGeneration = existing.first['generation'] as int? ?? 0;
         // An older failure must never replace a newer queued payload.
-        if (updatedAt < queuedUpdatedAt) return;
+        if (updatedAt < queuedUpdatedAt) return queuedGeneration;
+        final nextGeneration = queuedGeneration + 1;
         await txn.update(
           'sync_outbox',
           {
@@ -4459,11 +4503,12 @@ class LocalDatabase {
             'updated_at': updatedAt,
             'attempts': 0,
             'next_retry_at': 0,
+            'generation': nextGeneration,
           },
           where: 'uid = ? AND kind = ? AND doc_id = ?',
           whereArgs: [uid, kind, docId],
         );
-        return;
+        return nextGeneration;
       }
       await txn.insert('sync_outbox', {
         'uid': uid,
@@ -4473,28 +4518,38 @@ class LocalDatabase {
         'updated_at': updatedAt,
         'attempts': 0,
         'next_retry_at': 0,
+        'generation': 1,
       });
+      return 1;
     });
+    await syncWebDatabase(db, table: 'sync_outbox');
+    return generation;
   }
 
-  /// Removes a queued outbox row. When [updatedAt] is supplied, only that
-  /// exact generation is acknowledged so a newer queued write survives.
+  /// Removes a queued outbox row. Prefer [generation] (or [updatedAt] for
+  /// direct writes) so an older in-flight attempt cannot clear a newer row.
   Future<void> removeSyncOutboxEntry({
     required String uid,
     required String kind,
     required String docId,
     int? updatedAt,
+    int? generation,
   }) async {
     final db = await database;
-    await db.delete(
-      'sync_outbox',
-      where: updatedAt == null
-          ? 'uid = ? AND kind = ? AND doc_id = ?'
-          : 'uid = ? AND kind = ? AND doc_id = ? AND updated_at = ?',
-      whereArgs: updatedAt == null
-          ? [uid, kind, docId]
-          : [uid, kind, docId, updatedAt],
-    );
+    final String where;
+    final List<Object?> whereArgs;
+    if (generation != null) {
+      where = 'uid = ? AND kind = ? AND doc_id = ? AND generation = ?';
+      whereArgs = [uid, kind, docId, generation];
+    } else if (updatedAt != null) {
+      where = 'uid = ? AND kind = ? AND doc_id = ? AND updated_at = ?';
+      whereArgs = [uid, kind, docId, updatedAt];
+    } else {
+      where = 'uid = ? AND kind = ? AND doc_id = ?';
+      whereArgs = [uid, kind, docId];
+    }
+    await db.delete('sync_outbox', where: where, whereArgs: whereArgs);
+    await syncWebDatabase(db, table: 'sync_outbox');
   }
 
   @visibleForTesting
@@ -4521,19 +4576,29 @@ class LocalDatabase {
   ///
   /// Stops at the first failure so an offline device does not hammer
   /// Firestore. A failed row gets exponential backoff (30 s, up to 5 min).
-  Future<void> drainSyncOutbox({
+  /// Returns milliseconds until the next eligible retry for this account, or
+  /// null when no queued work remains.
+  Future<int?> drainSyncOutbox({
     Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
     Set<String>? kinds,
     int? nowMillis,
   }) async {
     final identity = _currentCloudIdentity();
-    if (identity == null) return;
+    if (identity == null) return null;
+    final sessionEpoch = AuthService.instance.sessionEpoch;
     if (!await AuthService.instance.matchesCurrentFirebaseSession(
       identity.uid,
       identity.email,
     )) {
-      return;
+      return null;
     }
+    bool sameAccount() {
+      final live = _currentCloudIdentity();
+      return live != null &&
+          live.uid == identity.uid &&
+          AuthService.instance.sessionEpoch == sessionEpoch;
+    }
+    if (!sameAccount()) return null;
     await _migrateLegacyPendingTombstones(identity.uid);
     final now = nowMillis ?? DateTime.now().millisecondsSinceEpoch;
     final db = await database;
@@ -4544,46 +4609,69 @@ class LocalDatabase {
       orderBy: 'updated_at ASC',
     );
     for (final row in rows) {
+      if (!sameAccount()) return null;
       final kind = row['kind'] as String? ?? '';
       if (kinds != null && !kinds.contains(kind)) continue;
       final docId = row['doc_id'] as String? ?? '';
       if (docId.isEmpty) continue;
       final updatedAt = row['updated_at'] as int? ?? now;
+      final generation = row['generation'] as int? ?? 0;
       final attempts = (row['attempts'] as int? ?? 0) + 1;
       bool done;
       try {
         done = await _dispatchOutboxRow(
           uid: identity.uid,
+          sessionEpoch: sessionEpoch,
           kind: kind,
           docId: docId,
           payload: row['payload'] as String?,
           updatedAt: updatedAt,
+          generation: generation,
           remoteDocs: remoteDocs,
         );
       } catch (e) {
         debugPrint('[LocalDatabase] outbox retry failed: $e');
         done = false;
       }
+      // If the active account changed mid-write, leave the queued row intact
+      // for the original account instead of acknowledging or backing it off.
+      if (!sameAccount()) return null;
       if (done) {
         await removeSyncOutboxEntry(
           uid: identity.uid,
           kind: kind,
           docId: docId,
-          updatedAt: updatedAt,
+          generation: generation,
         );
         continue;
       }
       final retryAt = now + _outboxDelaySeconds(attempts) * 1000;
-      // Only back off the generation that failed; a newer queued write keeps
-      // its own attempts and immediate retry time.
+      // Only back off the exact generation that failed; a newer queued write
+      // keeps its own attempts and immediate retry time.
       await db.update(
         'sync_outbox',
         {'attempts': attempts, 'next_retry_at': retryAt},
-        where: 'uid = ? AND kind = ? AND doc_id = ? AND updated_at = ?',
-        whereArgs: [identity.uid, kind, docId, updatedAt],
+        where: 'uid = ? AND kind = ? AND doc_id = ? AND generation = ?',
+        whereArgs: [identity.uid, kind, docId, generation],
       );
+      await syncWebDatabase(db, table: 'sync_outbox');
       break;
     }
+    if (!sameAccount()) return null;
+    final nextRows = await db.query(
+      'sync_outbox',
+      columns: ['next_retry_at'],
+      where: 'uid = ?',
+      whereArgs: [identity.uid],
+      orderBy: 'next_retry_at ASC',
+      limit: 1,
+    );
+    if (nextRows.isEmpty) return null;
+    final nextRetryAt = nextRows.first['next_retry_at'] as int? ?? 0;
+    final delayMs = nextRetryAt - now;
+    if (delayMs <= 0) return 0;
+    const maxDelayMs = _outboxMaxDelaySeconds * 1000;
+    return delayMs > maxDelayMs ? maxDelayMs : delayMs;
   }
 
   /// Moves pre-outbox `pending_tombstone_*` settings into `sync_outbox` once.
@@ -4608,10 +4696,12 @@ class LocalDatabase {
 
   Future<bool> _dispatchOutboxRow({
     required String uid,
+    required int sessionEpoch,
     required String kind,
     required String docId,
     required String? payload,
     required int updatedAt,
+    required int generation,
     Map<String, ({int updatedAt, bool isDeleted})>? remoteDocs,
   }) async {
     if (kind == syncOutboxKindTombstone) {
@@ -4627,22 +4717,14 @@ class LocalDatabase {
     if (kind == syncOutboxKindPlaylist) {
       // A newer cloud version (live copy or tombstone) supersedes this queued
       // write, so an older offline edit cannot overwrite it.
-      final remote = remoteDocs?[logicalPlaylistId(docId)];
+      final logicalId = logicalPlaylistId(docId);
+      final remote = remoteDocs?[logicalId];
       if (remote != null &&
           ((!remote.isDeleted && remote.updatedAt > updatedAt) ||
               (remote.isDeleted && remote.updatedAt >= updatedAt))) {
         return true;
       }
       final db = await database;
-      final rows = await db.query(
-        'imported_playlists',
-        columns: ['user_id'],
-        where: 'id = ?',
-        whereArgs: [docId],
-        limit: 1,
-      );
-      if (rows.isEmpty) return true;
-      final ownerId = (rows.first['user_id'] as String? ?? '').trim();
       // Bind the retry to the account that queued it: match only the
       // explicit firebase_uid column, never a local SQLite account id.
       final accountRows = await db.query(
@@ -4655,10 +4737,25 @@ class LocalDatabase {
       final linkedLocalId = accountRows.isEmpty
           ? null
           : (accountRows.first['id'] as String? ?? '').trim();
-      if (linkedLocalId == null || ownerId != linkedLocalId) return true;
+      if (linkedLocalId == null || linkedLocalId.isEmpty) return true;
+      // Resolve both unscoped and account-suffixed radio/download rows.
+      final scopedId = '$logicalId$_radioScopeMarker$linkedLocalId';
+      final rows = await db.query(
+        'imported_playlists',
+        columns: ['id', 'user_id'],
+        where: 'id IN (?, ?) AND user_id = ?',
+        whereArgs: [docId, scopedId, linkedLocalId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return true;
+      final storedId = (rows.first['id'] as String? ?? '').trim();
+      final ownerId = (rows.first['user_id'] as String? ?? '').trim();
       final outcome = await resyncImportedPlaylistToCloud(
-        id: docId,
+        id: storedId,
         userId: ownerId.isEmpty ? 'default_user' : ownerId,
+        expectedUid: uid,
+        expectedSessionEpoch: sessionEpoch,
+        outboxGeneration: generation,
       );
       return !outcome.needsRetry;
     }
@@ -4666,9 +4763,12 @@ class LocalDatabase {
       if (payload == null || payload.isEmpty) return true;
       final decoded = jsonDecode(payload);
       if (decoded is! Map) return true;
-      return CloudRadioCollectionService.instance.pushCollections({
-        docId: Map<String, dynamic>.from(decoded),
-      });
+      return CloudRadioCollectionService.instance.pushCollections(
+        {docId: Map<String, dynamic>.from(decoded)},
+        expectedUid: uid,
+        expectedSessionEpoch: sessionEpoch,
+        outboxGeneration: generation,
+      );
     }
     return true;
   }
@@ -4694,7 +4794,7 @@ class LocalDatabase {
     }
     final docId = logicalPlaylistId(playlistId);
     final updatedAt = DateTime.now().millisecondsSinceEpoch;
-    await enqueueSyncOutbox(
+    final generation = await enqueueSyncOutbox(
       uid: identity.uid,
       kind: syncOutboxKindTombstone,
       docId: docId,
@@ -4706,7 +4806,7 @@ class LocalDatabase {
           uid: identity.uid,
           kind: syncOutboxKindTombstone,
           docId: docId,
-          updatedAt: updatedAt,
+          generation: generation,
         );
       }
     } catch (e) {
@@ -4891,6 +4991,9 @@ class LocalDatabase {
   Future<CloudSyncOutcome> resyncImportedPlaylistToCloud({
     required String id,
     required String userId,
+    String? expectedUid,
+    int? expectedSessionEpoch,
+    int? outboxGeneration,
   }) async {
     // Local files point at device-only paths; keep them off Firestore.
     if (logicalPlaylistId(id) == 'local-files') {
@@ -4971,6 +5074,9 @@ class LocalDatabase {
       songs: songs,
       createdAt: row['created_at'] as int?,
       updatedAt: row['updated_at'] as int?,
+      expectedUid: expectedUid,
+      expectedSessionEpoch: expectedSessionEpoch,
+      outboxGeneration: outboxGeneration,
     );
   }
 

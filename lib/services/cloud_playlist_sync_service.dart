@@ -513,15 +513,30 @@ class CloudPlaylistSyncService {
         debugPrint('[CloudPlaylistSync] outbox drain failed: $e');
       }
       var changed = false;
+      final applied = <String, ({String id, Map<String, dynamic> data})>{};
+      final failedIds = <String>[];
       for (final entry in latestByLogicalId.entries) {
         final updated = await _upsertDoc(
           localUserId,
           entry.key,
           entry.value.data,
         );
-        if (updated == true) changed = true;
+        if (updated == null) {
+          failedIds.add(entry.key);
+          continue;
+        }
+        applied[entry.key] = entry.value;
+        if (updated) changed = true;
       }
-      await _mergeRemoteIndex(localUserId, latestByLogicalId);
+      await _mergeRemoteIndex(localUserId, applied);
+      if (failedIds.isNotEmpty) {
+        return (
+          outcome: CloudSyncOutcome.pending(
+            StateError('Failed to merge ${failedIds.length} playlist(s)'),
+          ),
+          changed: changed,
+        );
+      }
       return (outcome: const CloudSyncOutcome.synced(), changed: changed);
     } catch (e) {
       debugPrint('[CloudPlaylistSync] apply changes failed: $e');

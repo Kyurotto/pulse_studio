@@ -4408,6 +4408,7 @@ class MusicPlayerController extends ChangeNotifier {
   // ---------------------------------------------------------------------
 
   Timer? _connectivityTimer;
+  Timer? _outboxRetryTimer;
   bool _watchedOnline = true;
 
   /// app_settings key written by the "Download on mobile data" switch.
@@ -4626,6 +4627,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// play or the 30s retry loop happened to run.
   void _startConnectivityWatcher() {
     _connectivityTimer?.cancel();
+    _outboxRetryTimer?.cancel();
     _connectivityTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
       if (_disposed) return;
       bool online;
@@ -4651,7 +4653,7 @@ class MusicPlayerController extends ChangeNotifier {
   /// preview imported track, current song first.
   void _onBackOnline() {
     // Retry cloud writes that failed while offline (no-op without a session).
-    unawaited(LocalDatabase.instance.drainSyncOutbox());
+    _drainOutboxWithRetry();
     _fullUpgradeAttemptedAt.clear();
     _lyricsLookupAttemptedAt.clear();
     _lyricsLookupFailureCount.clear();
@@ -4677,6 +4679,23 @@ class MusicPlayerController extends ChangeNotifier {
     if (_isPlaying && !_audioPlayerHasSource && !_isPlayingAudioInProgress) {
       _playCurrentSongAudio();
     }
+  }
+
+    final epoch = AuthService.instance.sessionEpoch;
+    unawaited(
+      LocalDatabase.instance.drainSyncOutbox().then((nextDelayMs) {
+        if (_disposed ||
+            nextDelayMs == null ||
+            AuthService.instance.sessionEpoch != epoch) {
+          return;
+        }
+        _outboxRetryTimer?.cancel();
+        _outboxRetryTimer = Timer(Duration(milliseconds: nextDelayMs), () {
+          if (_disposed || AuthService.instance.sessionEpoch != epoch) return;
+          _drainOutboxWithRetry();
+        });
+      }).catchError((Object _) {}),
+    );
   }
 
   /// Lets the lyrics sheet's Retry button bypass the per-song backoff.
@@ -5691,7 +5710,7 @@ class MusicPlayerController extends ChangeNotifier {
           '($bytes bytes) to: ${targetFile.path}',
         );
         if (!persistent) {
-          unawaited(_enforcePlaybackCacheLimit(song.id));
+          unawaited(_enforcePlaybackCacheLimit(currentSong?.id ?? ''));
         }
 
         try {
@@ -7488,7 +7507,7 @@ class MusicPlayerController extends ChangeNotifier {
       if (limitMb <= 0) return;
       final freed = await LocalDatabase.enforceLocalAudioCacheLimit(
         limitBytes: limitMb * 1024 * 1024,
-        protectSongId: currentSongId,
+        protectSongId: currentSong?.id ?? currentSongId,
       );
       if (freed > 0) {
         debugPrint(
@@ -11949,6 +11968,7 @@ class MusicPlayerController extends ChangeNotifier {
     _silentRetryTimer?.cancel();
     _importRetryTimer?.cancel();
     _connectivityTimer?.cancel();
+    _outboxRetryTimer?.cancel();
     _windowsVolumePersistTimer?.cancel();
     _preExtractTimer?.cancel();
     _postStartupTasksTimer?.cancel();

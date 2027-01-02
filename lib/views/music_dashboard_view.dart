@@ -3213,7 +3213,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
 
   void _submit() {
     final text = _nameController.text.trim();
-    if (text.isNotEmpty) {
+    if (text.isNotEmpty && text.length <= 300) {
       Navigator.of(context).pop(text);
     }
   }
@@ -3229,6 +3229,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
       content: TextField(
         controller: _nameController,
         autofocus: true,
+        maxLength: 300,
         textCapitalization: TextCapitalization.words,
         style: const TextStyle(color: AppTheme.textPrimary),
         decoration: const InputDecoration(

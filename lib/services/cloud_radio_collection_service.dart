@@ -103,6 +103,9 @@ class CloudRadioCollectionService {
   }
 
   static const int _pageSize = 200;
+  // Leave headroom below Firestore's 1 MiB document limit so accumulated
+  // monthly merges cannot trap the outbox in a permanent retry loop.
+  static const int _maxDocBytes = 950 * 1024;
   // A hung Firestore call must not keep sync pending forever.
   static const Duration _requestTimeout = Duration(seconds: 20);
 
@@ -154,8 +157,11 @@ class CloudRadioCollectionService {
   /// Returns false when the push failed or there is no Firebase session. A
   /// failed push is queued in the sync outbox for retry with backoff.
   Future<bool> pushCollections(
-    Map<String, Map<String, dynamic>> documents,
-  ) async {
+    Map<String, Map<String, dynamic>> documents, {
+    String? expectedUid,
+    int? expectedSessionEpoch,
+    int? outboxGeneration,
+  }) async {
     if (documents.isEmpty) return true;
     final override = debugPushOverride;
     if (override != null) {
@@ -167,36 +173,72 @@ class CloudRadioCollectionService {
         return false;
       }
     }
+    bool sessionStillMatches(User user) {
+      if (expectedUid != null && user.uid != expectedUid) return false;
+      if (expectedSessionEpoch != null &&
+          AuthService.instance.sessionEpoch != expectedSessionEpoch) {
+        return false;
+      }
+      return true;
+    }
     final session = await _session();
     if (session == null) return false;
     final (firestore, user) = session;
+    if (!sessionStillMatches(user)) return false;
     final ref = _collection(firestore, user.uid);
     final entries = documents.entries.toList();
     final failed = <String, Map<String, dynamic>>{};
     for (var i = 0; i < entries.length; i++) {
       final entry = entries[i];
+      final liveUser = FirebaseAuth.instance.currentUser;
+      if (liveUser == null || !sessionStillMatches(liveUser)) {
+        return false;
+      }
       try {
         final docRef = ref.doc(entry.key);
         // Merge track lists atomically inside a transaction so concurrent
         // pushes from two devices never overwrite each other's tracks.
-        await firestore
-            .runTransaction<void>((tx) async {
+        final written = await firestore
+            .runTransaction<bool>((tx) async {
               final snap = await tx.get(docRef);
               final doc = Map<String, dynamic>.from(entry.value);
               doc['tracks'] = _mergeTracks(
                 snap.data()?['tracks'],
                 entry.value['tracks'],
               );
+              if (utf8.encode(jsonEncode(doc)).length > _maxDocBytes) {
+                debugPrint(
+                  '[CloudRadioCollections] skipping ${entry.key}: exceeds safe '
+                  'Firestore document size',
+                );
+                return false;
+              }
               tx.set(docRef, doc, SetOptions(merge: true));
+              return true;
             })
             .timeout(_requestTimeout);
+        if (!written) {
+          // Do not leave an un-writable oversized payload retrying forever.
+          try {
+            await LocalDatabase.instance.removeSyncOutboxEntry(
+              uid: user.uid,
+              kind: LocalDatabase.syncOutboxKindRadio,
+              docId: entry.key,
+              generation: outboxGeneration,
+            );
+          } catch (_) {}
+          continue;
+        }
         try {
           final updatedAt = entry.value['updated_at'];
           await LocalDatabase.instance.removeSyncOutboxEntry(
             uid: user.uid,
             kind: LocalDatabase.syncOutboxKindRadio,
             docId: entry.key,
-            updatedAt: updatedAt is int ? updatedAt : null,
+            updatedAt: outboxGeneration == null && updatedAt is int
+                ? updatedAt
+                : null,
+            generation: outboxGeneration,
           );
         } catch (_) {}
       } catch (e) {
@@ -210,7 +252,9 @@ class CloudRadioCollectionService {
       }
     }
     if (failed.isNotEmpty) {
-      await _enqueueFailedPush(user.uid, failed);
+      if (outboxGeneration == null) {
+        await _enqueueFailedPush(user.uid, failed);
+      }
       return false;
     }
     return true;

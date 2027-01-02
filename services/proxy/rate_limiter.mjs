@@ -13,6 +13,9 @@ export class FixedWindowLimiter {
     const now = this.now();
     const current = this.windows.get(key);
     if (!current || now >= current.resetAt) {
+      // Delete before reinserting so renewed keys move to the tail and prune()
+      // can stop at the first live entry without leaving expired entries behind.
+      if (current) this.windows.delete(key);
       this.windows.set(key, { count: 1, resetAt: now + this.windowMs });
       this.prune(now);
       return { allowed: true, retryAfterSeconds: 0 };

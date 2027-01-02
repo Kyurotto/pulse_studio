@@ -22,6 +22,7 @@ const _legacyTables = [
   'imported_songs',
   'imported_playlist_songs',
   'listening_history',
+  'sync_outbox',
 ];
 
 String _storageKeyFor(String table) => 'pulse_web_${table}_v1';

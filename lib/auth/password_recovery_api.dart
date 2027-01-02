@@ -47,7 +47,7 @@ class PasswordRecoveryVerifyResult {
 class PasswordRecoveryApi {
   final String baseUrl;
   final http.Client _client;
-  final Future<String?> Function() _idTokenProvider;
+  final Future<String?> Function()? _idTokenProvider;
 
   PasswordRecoveryApi({
     String? baseUrl,
@@ -55,21 +55,33 @@ class PasswordRecoveryApi {
     Future<String?> Function()? idTokenProvider,
   }) : baseUrl = baseUrl ?? defaultBaseUrl,
        _client = client ?? http.Client(),
-       _idTokenProvider = idTokenProvider ?? _defaultIdToken;
+       _idTokenProvider = idTokenProvider;
 
   /// Firebase ID token for the signed-in account, or null for local-only.
+  /// When [forEmail] does not match the active Firebase session, omit the
+  /// token so a locked unrelated session cannot break local recovery.
   /// Token retrieval errors propagate so they are not mistaken for a
   /// local-only session.
-  static Future<String?> _defaultIdToken() async {
+  static Future<String?> _defaultIdToken({String? forEmail}) async {
     if (Firebase.apps.isEmpty) return null;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
+    final sessionEmail = (user.email ?? '').trim().toLowerCase();
+    if (forEmail != null &&
+        forEmail.isNotEmpty &&
+        sessionEmail.isNotEmpty &&
+        sessionEmail != forEmail) {
+      return null;
+    }
     return user.getIdToken();
   }
 
-  Future<String?> _idToken() async {
+  Future<String?> _idToken({String? forEmail}) async {
     try {
-      final token = await _idTokenProvider();
+      final provider = _idTokenProvider;
+      final token = provider != null
+          ? await provider()
+          : await _defaultIdToken(forEmail: forEmail);
       return token == null || token.isEmpty ? null : token;
     } on PasswordRecoveryException {
       rethrow;
@@ -121,7 +133,7 @@ class PasswordRecoveryApi {
       );
     }
 
-    final idToken = await _idToken();
+    final idToken = await _idToken(forEmail: cleanEmail);
     final data = await _call('request_password_reset', {
       'email': cleanEmail,
       'idToken': ?idToken,
@@ -159,7 +171,7 @@ class PasswordRecoveryApi {
       );
     }
 
-    final idToken = await _idToken();
+    final idToken = await _idToken(forEmail: cleanEmail);
     final data = await _call('verify_password_reset_otp', {
       'email': cleanEmail,
       'code': cleanCode,
@@ -195,7 +207,7 @@ class PasswordRecoveryApi {
       );
     }
 
-    final idToken = await _idToken();
+    final idToken = await _idToken(forEmail: cleanEmail);
     await _call('complete_password_reset', {
       'requestId': requestId,
       'resetToken': resetToken,

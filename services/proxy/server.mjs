@@ -149,7 +149,7 @@ export function createApp({
   cacheRefreshAfterMs = Math.floor(cacheTtlMs / 2),
   refreshWorkerIntervalMs = 5000,
   corsOrigin = process.env.CORS_ALLOWED_ORIGIN ?? '*',
-  trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1),
+  trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0),
 } = {}) {
   const allowedCorsOrigins = parseCorsOrigins(corsOrigin);
   let ipLimiter = new FixedWindowLimiter({
@@ -213,22 +213,22 @@ export function createApp({
       if (breaker.isOpen()) return;
       const target = new URL(job.url);
       if (target.origin !== new URL(provider.url).origin) return;
-      let upstream;
+      let body;
       try {
-        upstream = await fetchImpl(target, {
+        const upstream = await fetchImpl(target, {
           headers: { Accept: 'application/json' },
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         });
+        if (!upstream.ok) {
+          breaker.recordFailure();
+          return;
+        }
+        body = await upstream.text();
       } catch (_) {
         breaker.recordFailure();
         return;
       }
-      if (!upstream.ok) {
-        breaker.recordFailure();
-        return;
-      }
       breaker.recordSuccess();
-      const body = await upstream.text();
       await cache.set(job.key, body);
     };
     worker = new CacheRefreshWorker({
@@ -408,22 +408,22 @@ export function createApp({
         return sendJson(res, 503, { error: 'provider_unavailable' });
       }
 
-      let upstream;
+      let body;
       try {
-        upstream = await fetchImpl(target, {
+        const upstream = await fetchImpl(target, {
           headers: { Accept: 'application/json' },
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         });
+        if (!upstream.ok) {
+          breaker.recordFailure();
+          return sendJson(res, 502, { error: 'provider_error' });
+        }
+        body = await upstream.text();
       } catch (_) {
         breaker.recordFailure();
         return sendJson(res, 502, { error: 'provider_error' });
       }
-      if (!upstream.ok) {
-        breaker.recordFailure();
-        return sendJson(res, 502, { error: 'provider_error' });
-      }
       breaker.recordSuccess();
-      const body = await upstream.text();
       if (cache && cacheKey) {
         try {
           await cache.set(cacheKey, body);

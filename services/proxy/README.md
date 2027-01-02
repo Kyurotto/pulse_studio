@@ -41,7 +41,7 @@ Minimal Node.js API proxy for Cloud Run. No dependencies outside Node 20.
 | `RATE_LIMIT_USER_PER_MINUTE` | Per-UID limit, default `120`. |
 | `REDIS_URL` | Optional. `redis://[[user]:password@]host:port[/db]` for shared limits, token cache, response cache, and refresh queue. |
 | `CACHE_TTL_SECONDS` | Response cache TTL in seconds, default `600`. |
-| `TRUST_PROXY_HOPS` | Trusted reverse-proxy hops for `X-Forwarded-For` (rightmost entry, private remote only), default `1`. Set `0` when exposed directly. |
+| `TRUST_PROXY_HOPS` | Trusted reverse-proxy hops for `X-Forwarded-For` (rightmost entry, private remote only), default `0`. Set `1` on Cloud Run or behind a single trusted ingress. |
 | `CORS_ALLOWED_ORIGIN` | Allowed browser origin(s), comma-separated, or `*` (default `*`). |
 
 ## Tests
@@ -133,7 +133,7 @@ gcloud run deploy pulse-proxy \
   --source services/proxy \
   --region asia-southeast1 \
   --allow-unauthenticated \
-  --set-env-vars FIREBASE_API_KEY=<web-api-key> \
+  --set-env-vars FIREBASE_API_KEY=<web-api-key>,TRUST_PROXY_HOPS=1 \
   --min-instances 0 --max-instances 5
 ```
 

@@ -2036,12 +2036,15 @@ class RadioDiscoveryService {
 
   /// Deterministic id for a seed's title + artist, so the same track keeps one
   /// identity across syncs and devices instead of a position-based id.
+  /// Uses BigInt so 32-bit FNV-1a multiplication stays exact on web (doubles).
   String _stableSeedSongId(String idPrefix, String title, String artist) {
     final key = _songNameKey(title, artist);
-    var hash = 0x811c9dc5;
+    final mask = BigInt.from(0xffffffff);
+    final prime = BigInt.from(0x01000193);
+    var hash = BigInt.from(0x811c9dc5);
     for (final code in key.codeUnits) {
-      hash ^= code;
-      hash = (hash * 0x01000193) & 0xffffffff;
+      hash ^= BigInt.from(code);
+      hash = (hash * prime) & mask;
     }
     return '$idPrefix-${hash.toRadixString(16).padLeft(8, '0')}';
   }

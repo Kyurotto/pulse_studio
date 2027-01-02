@@ -155,6 +155,10 @@ class AuthService {
   bool _socialSignInInProgress = false;
   bool _emailSignInInProgress = false;
   int _sessionEpoch = 0;
+
+  /// Monotonically increases on every sign-in, sign-out, or account switch so
+  /// background sync drains can abort before writing under a new account.
+  int get sessionEpoch => _sessionEpoch;
   Future<void> _mirrorWriteChain = Future<void>.value();
 
   void _emitAuth(Object? user) {
@@ -1706,6 +1710,15 @@ class AuthService {
     final cleanBackup = backupEmail?.trim();
     final cleanPhone = phoneNumber?.trim();
     final cleanName = displayName?.trim();
+    if (cleanName != null &&
+        cleanName.length > 120 &&
+        cleanName != userDisplayName.trim()) {
+      throw ArgumentError.value(
+        displayName,
+        'displayName',
+        'Display name must be 120 characters or fewer.',
+      );
+    }
 
     // 1. Update SQLite with hashed password and contact details
     await LocalDatabase.instance.updateUserProfile(
