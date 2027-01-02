@@ -192,7 +192,7 @@ class DailyMix {
 class RadioDiscoveryService {
   static const String newReleaseStationId = 'new-releases';
   static const String newReleaseSongIdPrefix = 'radio-newrelease-';
-  static const String _newReleaseCacheKey = 'cached_new_release_radio_v8';
+  static const String _newReleaseCacheKey = 'cached_new_release_radio_v9';
 
   static const String _tiktokCacheKey = 'cached_tiktok_trending_stations';
   static const String _trendingCollectionsCacheKey =
@@ -1557,21 +1557,40 @@ class RadioDiscoveryService {
       final monthYear = '${months[now.month - 1]} ${now.year}';
       final hits = <YouTubeSearchHit>[];
       final seen = <String>{};
+      const target = expandedStationTrackLimit;
+      // Run extra queries until the station reaches the same track limit as
+      // other radio stations, instead of stopping at one 12-hit search.
       for (final (query, region) in [
         ('Tagalog new songs $monthYear', 'PH'),
+        ('OPM new songs $monthYear', 'PH'),
+        ('Filipino new releases $monthYear', 'PH'),
         ('new US English songs $monthYear', 'US'),
+        ('new pop songs $monthYear', 'US'),
+        ('new songs this week $monthYear', 'US'),
       ]) {
-        final results = await _enrichment.searchYouTubeSongs(
-          query,
-          region: region,
-        );
-        for (final hit in results) {
-          if (_looksLikeSongHit(hit) && seen.add(hit.videoId)) hits.add(hit);
+        if (hits.length >= target) break;
+        try {
+          final results = await _enrichment.searchYouTubeSongs(
+            query,
+            region: region,
+            limit: target,
+          );
+          for (final hit in results) {
+            if (_looksLikeSongHit(hit) && seen.add(hit.videoId)) {
+              hits.add(hit);
+            }
+          }
+        } catch (e) {
+          debugPrint(
+            '[RadioDiscoveryService] new release query "$query" failed: $e',
+          );
         }
-        if (hits.length >= 20) break;
       }
       if (hits.isEmpty) return cached ?? _fallbackNewReleaseRadio();
-      final station = _buildNewReleaseStation(hits.take(20).toList(), now);
+      final station = _buildNewReleaseStation(hits.take(target).toList(), now);
+      if (station.songs.isEmpty) {
+        return cached ?? _fallbackNewReleaseRadio();
+      }
       _cachedNewReleaseRadio = station;
       unawaited(_persistNewReleaseStation(station));
       return station;

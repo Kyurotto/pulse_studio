@@ -7,6 +7,7 @@ import 'package:music/data/local_database.dart';
 import 'package:music/data/radio_station_presets.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/radio_discovery_service.dart';
+import 'package:music/services/track_enrichment_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Song _song({
@@ -68,6 +69,32 @@ http.Client _offlineClient() {
   return MockClient((request) async {
     throw http.ClientException('offline');
   });
+}
+
+class _FakeNewReleaseEnrichment extends TrackEnrichmentService {
+  _FakeNewReleaseEnrichment() : super(client: _offlineClient());
+
+  final List<String> calls = [];
+  final List<int> limits = [];
+
+  @override
+  Future<List<YouTubeSearchHit>> searchYouTubeSongs(
+    String query, {
+    int limit = 12,
+    String? region,
+  }) async {
+    calls.add(query);
+    limits.add(limit);
+    return [
+      for (var i = 0; i < 15; i++)
+        YouTubeSearchHit(
+          videoId: 'vid-${calls.length}-$i',
+          title: 'Bagong Kanta ${calls.length} $i',
+          artist: 'Artist ${calls.length} $i',
+          durationSeconds: 210,
+        ),
+    ].take(limit).toList();
+  }
 }
 
 void main() {
@@ -421,6 +448,49 @@ void main() {
     expect(ids, contains('dm-1-1'));
     expect(ids.any((id) => id.startsWith('preset-')), isTrue);
     expect(ids.any((id) => id.startsWith('seed-')), isTrue);
+  });
+
+  group('new releases station', () {
+    setUpAll(() {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    });
+
+    test('fetches enough songs to fill the station track limit', () async {
+      final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+      await db.execute('''
+        CREATE TABLE IF NOT EXISTS app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        )
+      ''');
+      LocalDatabase.setDatabaseForTesting(db);
+      addTearDown(() async {
+        LocalDatabase.setDatabaseForTesting(null);
+        await db.close();
+      });
+
+      final enrichment = _FakeNewReleaseEnrichment();
+      final service = RadioDiscoveryService(
+        client: _offlineClient(),
+        enrichmentService: enrichment,
+      );
+
+      final station = await service.fetchNewReleaseStation(force: true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(
+        station.songs.length,
+        RadioDiscoveryService.expandedStationTrackLimit,
+      );
+      expect(enrichment.calls.length, greaterThan(2));
+      expect(
+        enrichment.limits.every(
+          (limit) => limit == RadioDiscoveryService.expandedStationTrackLimit,
+        ),
+        isTrue,
+      );
+    });
   });
 
   group('loadCachedRadios deduplication and retry', () {
