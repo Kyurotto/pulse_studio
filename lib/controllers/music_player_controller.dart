@@ -4681,6 +4681,7 @@ class MusicPlayerController extends ChangeNotifier {
     }
   }
 
+  void _drainOutboxWithRetry() {
     final epoch = AuthService.instance.sessionEpoch;
     unawaited(
       LocalDatabase.instance.drainSyncOutbox().then((nextDelayMs) {
@@ -7278,6 +7279,10 @@ class MusicPlayerController extends ChangeNotifier {
   bool _cachedOnline = true;
   Future<bool>? _onlineProbeInFlight;
 
+  /// Test seam for deterministic reachability without real network probes.
+  @visibleForTesting
+  static Future<bool> Function()? debugDeviceOnlineOverride;
+
   /// Reachability probe for the playback path.
   ///
   /// Reachability verdict with a *short* negative cache.
@@ -7290,6 +7295,8 @@ class MusicPlayerController extends ChangeNotifier {
   /// is what left the track muted with a frozen progress slider and a frozen
   /// lyrics tracker. Concurrent callers still share a single in-flight probe.
   Future<bool> _isDeviceOnline() {
+    final override = debugDeviceOnlineOverride;
+    if (override != null) return override();
     final last = _lastOnlineCheck;
     if (last != null) {
       final ttl = _cachedOnline

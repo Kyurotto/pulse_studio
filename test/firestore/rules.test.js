@@ -209,6 +209,25 @@ describe('users profile rules', () => {
     );
   });
 
+  it('caps displayName at 120 UTF-16 code units', async () => {
+    const alice = testEnv.authenticatedContext('alice').firestore();
+    const ref = doc(alice, 'users/alice');
+    await assertSucceeds(
+      setDoc(ref, {
+        email: 'alice@example.com',
+        role: 'user',
+        displayName: '\u{1F600}'.repeat(60),
+      }),
+    );
+    await assertFails(
+      setDoc(ref, {
+        email: 'alice@example.com',
+        role: 'user',
+        displayName: '\u{1F600}'.repeat(61),
+      }),
+    );
+  });
+
   it('another user cannot read or write the profile', async () => {
     const alice = testEnv.authenticatedContext('alice').firestore();
     const bob = testEnv.authenticatedContext('bob').firestore();

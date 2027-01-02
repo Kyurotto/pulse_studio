@@ -29,13 +29,13 @@ function Invoke-RunPhysicalDevices {
     } else {
       $id = $devices[0]
       Write-Host "Building debug APK for Android device $id ..."
-      flutter build apk --debug
+      flutter build apk --debug | Out-Host
       if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
       Write-Host "Installing on $id ..."
-      adb -s $id install -r build/app/outputs/flutter-apk/app-debug.apk
+      adb -s $id install -r build/app/outputs/flutter-apk/app-debug.apk | Out-Host
       if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
       Write-Host "Launching on $id ..."
-      adb -s $id shell monkey -p com.example.music -c android.intent.category.LAUNCHER 1 | Out-Null
+      adb -s $id shell monkey -p com.example.music -c android.intent.category.LAUNCHER 1 | Out-Host
       if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
       Write-Host "App launched on Android device $id."
     }
@@ -49,7 +49,7 @@ function Invoke-RunPhysicalDevices {
       Start-Sleep -Seconds 2
     }
     Write-Host 'Building Windows desktop app ...'
-    flutter build windows --debug
+    flutter build windows --debug | Out-Host
     if ($LASTEXITCODE -ne 0) { return $LASTEXITCODE }
     Write-Host 'Launching Windows desktop app ...'
     Start-Process 'build/windows/x64/runner/Debug/music.exe'

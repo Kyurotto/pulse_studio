@@ -3213,7 +3213,7 @@ class _CreatePlaylistDialogState extends State<_CreatePlaylistDialog> {
 
   void _submit() {
     final text = _nameController.text.trim();
-    if (text.isNotEmpty && text.length <= 300) {
+    if (text.isNotEmpty && text.characters.length <= 300) {
       Navigator.of(context).pop(text);
     }
   }

@@ -1039,6 +1039,43 @@ void main() {
       },
     );
 
+    test('resyncImportedPlaylistToCloud tombstone honors expectedUid', () async {
+      final tombstoneCalls = <String>[];
+      LocalDatabase.debugCloudSessionOverride = (uid: 'fb-uid', email: null);
+      LocalDatabase.debugWriteTombstoneOverride =
+          (uid, docId, updatedAt) async {
+            tombstoneCalls.add('$uid/$docId');
+            return true;
+          };
+      addTearDown(() {
+        LocalDatabase.debugCloudSessionOverride = null;
+        LocalDatabase.debugWriteTombstoneOverride = null;
+      });
+
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'p-deleted-other-uid',
+        userId: '6',
+        title: 'Deleted',
+        songs: songsFor(1),
+      );
+      await db.update(
+        'imported_playlists',
+        {'is_deleted': 1},
+        where: 'id = ?',
+        whereArgs: ['p-deleted-other-uid'],
+      );
+
+      final outcome = await LocalDatabase.instance
+          .resyncImportedPlaylistToCloud(
+            id: 'p-deleted-other-uid',
+            userId: '6',
+            expectedUid: 'other-fb-uid',
+          );
+
+      expect(outcome.isLocalOnly, isTrue);
+      expect(tombstoneCalls, isEmpty);
+    });
+
     test(
       'localFirst startup still restores cloud playlists when SQLite is empty',
       () async {

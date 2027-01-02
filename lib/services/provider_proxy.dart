@@ -5,7 +5,8 @@
 class ProviderProxy {
   const ProviderProxy._();
 
-  static const String baseUrl = String.fromEnvironment('PULSE_PROXY_URL');
+  /// Compile-time default from `PULSE_PROXY_URL`; tests may override this.
+  static String baseUrl = const String.fromEnvironment('PULSE_PROXY_URL');
 
   static bool get isEnabled => baseUrl.trim().isNotEmpty;
 

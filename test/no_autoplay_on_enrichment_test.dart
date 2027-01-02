@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/models/song_model.dart';
+import 'package:music/services/soundcloud_hls_downloader.dart';
 import 'package:music/services/track_enrichment_service.dart';
 import 'package:path/path.dart' as p;
 
@@ -120,10 +121,14 @@ void main() {
         final song = _importedSong(id: 'radio-dyn-no-cache-before-play');
         controller.addSong(song);
 
+        const hlsUrl =
+            'https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1';
+        expect(SoundCloudHlsDownloader.isHlsPlaylistUrl(hlsUrl), isTrue);
+
         final changed = controller.applyEnrichmentForTesting(
           song,
           const TrackEnrichment(
-            previewUrl: 'https://example.com/resolved-full-track.m3u8',
+            previewUrl: hlsUrl,
             isHlsAudio: true,
             isFullTrack: true,
           ),
@@ -131,6 +136,8 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 300));
 
         expect(changed, isTrue);
+        expect(song.audioUrl, hlsUrl);
+        expect(controller.isPlaying, isFalse);
         expect(
           hlsDownloads,
           0,

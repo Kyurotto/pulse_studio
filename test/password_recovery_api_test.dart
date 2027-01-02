@@ -131,11 +131,43 @@ void main() {
 
       await expectLater(
         api.completePasswordReset(
+          email: 'user@gmail.com',
           requestId: 'req-1',
           resetToken: 'token',
           newPassword: 'Secret123',
         ),
         throwsA(isA<PasswordRecoveryException>()),
+      );
+    });
+
+    test('id token only matches the email being recovered', () {
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: ' User@Gmail.com ',
+          sessionEmail: 'user@gmail.com',
+        ),
+        isTrue,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: 'user@gmail.com',
+          sessionEmail: 'other@gmail.com',
+        ),
+        isFalse,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: 'user@gmail.com',
+          sessionEmail: null,
+        ),
+        isFalse,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: '',
+          sessionEmail: '',
+        ),
+        isFalse,
       );
     });
 

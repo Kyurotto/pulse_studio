@@ -18,14 +18,17 @@ function adb {
     return
   }
   if ($CommandArgs -contains 'monkey') {
+    'Events injected: 1'
     $global:LASTEXITCODE = $script:monkeyExit
     return
   }
+  'Success'
   $global:LASTEXITCODE = 0
 }
 
 function flutter {
   $script:flutterCalls += , ($args -join ' ')
+  'Running Gradle task assembleDebug...'
   $global:LASTEXITCODE = $script:flutterExit
 }
 
@@ -45,12 +48,15 @@ function Run-Android {
   $output = Invoke-RunPhysicalDevices -Target android 6>&1
   $code = $output | Where-Object { $_ -is [int] } | Select-Object -Last 1
   $text = ($output | ForEach-Object { $_.ToString() }) -join "`n"
-  return [pscustomobject]@{ Code = $code; Text = $text }
+  $success = @($output | Where-Object { $_ -isnot [System.Management.Automation.InformationRecord] })
+  return [pscustomobject]@{ Code = $code; Text = $text; Success = $success }
 }
 
 # Success: build, install, and launch all succeed.
 $run = Run-Android
 Assert-Equal $run.Code 0 'success exit code'
+Assert-Equal @($run.Success).Count 1 'success stream contains only the exit code'
+Assert-True ($run.Success[0] -is [int]) 'success stream output is an int'
 Assert-True ($run.Text -match 'App launched on Android device emulator-5554') 'success message'
 Assert-True ($script:adbCalls -match ' install ') 'install called'
 Assert-True ($script:adbCalls -match 'monkey') 'launch called'

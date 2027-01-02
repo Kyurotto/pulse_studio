@@ -7,6 +7,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Failure simulation for an auth outage: Firebase is not initialized in
 /// these tests, so every path here must work from local SQLite alone.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUpAll(() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
@@ -21,8 +23,12 @@ void main() {
   });
 
   tearDown(() async {
-    LocalDatabase.setDatabaseForTesting(null);
-    await db.close();
+    try {
+      await AuthService.instance.signOut();
+    } finally {
+      LocalDatabase.setDatabaseForTesting(null);
+      await db.close();
+    }
   });
 
   test('offline registration and sign-in work with only local SQLite', () async {
@@ -40,7 +46,9 @@ void main() {
     expect(await LocalDatabase.instance.getActiveSessionUserId(), userId);
 
     // Simulate an app restart with no network.
-    await LocalDatabase.instance.clearActiveSession();
+    expect(await auth.signOut(), isTrue);
+    expect(auth.currentUser, isNull);
+    expect(await LocalDatabase.instance.getActiveSessionUserId(), isNull);
     await auth.signInOffline(email: email, password: 'secret123');
     expect(auth.currentUserId, userId);
     expect(await LocalDatabase.instance.getActiveSessionUserId(), userId);
@@ -78,7 +86,8 @@ void main() {
     const email = 'offline-bio@example.com';
     await auth.registerOffline(email: email, password: 'secret123');
     final userId = auth.currentUserId;
-    await LocalDatabase.instance.clearActiveSession();
+    expect(await auth.signOut(), isTrue);
+    expect(auth.currentUser, isNull);
 
     expect(await auth.canSignInLocallyWithBiometrics(email), isTrue);
     await auth.signInWithLocalBiometrics(email);

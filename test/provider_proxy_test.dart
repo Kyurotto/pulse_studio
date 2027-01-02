@@ -2,12 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:music/services/provider_proxy.dart';
 
 void main() {
-  test('provider proxy URIs follow PULSE_PROXY_URL', () {
-    if (!ProviderProxy.isEnabled) {
-      expect(ProviderProxy.searchUri('itunes', 'opm'), isNull);
-      expect(ProviderProxy.lookupUri('1,2'), isNull);
-      return;
-    }
+  test('provider proxy is disabled when baseUrl is empty', () {
+    final previous = ProviderProxy.baseUrl;
+    addTearDown(() => ProviderProxy.baseUrl = previous);
+    ProviderProxy.baseUrl = '  ';
+
+    expect(ProviderProxy.isEnabled, isFalse);
+    expect(ProviderProxy.searchUri('itunes', 'opm'), isNull);
+    expect(ProviderProxy.lookupUri('1,2'), isNull);
+  });
+
+  test('provider proxy URIs follow baseUrl', () {
+    final previous = ProviderProxy.baseUrl;
+    addTearDown(() => ProviderProxy.baseUrl = previous);
+    ProviderProxy.baseUrl = 'https://pulse-proxy.example/';
 
     final search = ProviderProxy.searchUri(
       'itunes',
@@ -16,6 +24,7 @@ void main() {
       entity: 'song',
       country: 'ph',
     )!;
+    expect(search.origin, 'https://pulse-proxy.example');
     expect(search.path, endsWith('/proxy/itunes'));
     expect(search.queryParameters, {
       'q': 'opm hits',

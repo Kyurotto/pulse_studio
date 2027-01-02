@@ -2284,9 +2284,11 @@ class _SettingsViewState extends State<SettingsView> {
                           if (trimmed.isEmpty) {
                             return 'Please enter your name';
                           }
-                          if (trimmed.length > 120 &&
-                              trimmed != initialDisplayName) {
-                            return 'Name must be 120 characters or fewer';
+                          if (!isDisplayNameWithinLimit(
+                            trimmed,
+                            currentName: initialDisplayName,
+                          )) {
+                            return 'Name must be $kMaxDisplayNameCharacters characters or fewer';
                           }
                           return null;
                         },

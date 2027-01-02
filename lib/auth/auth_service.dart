@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:characters/characters.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -13,6 +14,19 @@ import 'saved_credential_store.dart';
 import 'google_desktop_sign_in_stub.dart'
     if (dart.library.io) 'google_desktop_sign_in_io.dart'
     as google_desktop;
+
+const int kMaxDisplayNameCharacters = 120;
+
+/// Local display-name limit counts user-perceived characters; an existing
+/// (legacy) name may stay unchanged even if it is over the cap.
+bool isDisplayNameWithinLimit(String name, {String? currentName}) =>
+    name == currentName?.trim() ||
+    name.characters.length <= kMaxDisplayNameCharacters;
+
+/// Firestore rules measure `displayName.size()` in UTF-16 code units, which is
+/// stricter than the local grapheme limit for emoji-heavy names.
+bool isCloudDisplayNameWithinLimit(String name) =>
+    name.length <= kMaxDisplayNameCharacters;
 
 class LocalUser {
   final String id;
@@ -1706,17 +1720,20 @@ class AuthService {
       throw StateError('No active user logged in.');
     }
     final firestoreUid = await _resolveFirestoreUid();
+    final previousDisplayName = userDisplayName.trim();
     final cleanEmail = newEmail.trim().toLowerCase();
     final cleanBackup = backupEmail?.trim();
     final cleanPhone = phoneNumber?.trim();
     final cleanName = displayName?.trim();
     if (cleanName != null &&
-        cleanName.length > 120 &&
-        cleanName != userDisplayName.trim()) {
+        !isDisplayNameWithinLimit(
+          cleanName,
+          currentName: previousDisplayName,
+        )) {
       throw ArgumentError.value(
         displayName,
         'displayName',
-        'Display name must be 120 characters or fewer.',
+        'Display name must be $kMaxDisplayNameCharacters characters or fewer.',
       );
     }
 
@@ -1791,19 +1808,26 @@ class AuthService {
       } catch (_) {}
     }
 
-    // 4. Best-effort Firestore sync
+    // 4. Best-effort Firestore sync. A legacy display name left unchanged is
+    // kept local because the rules reject names above the cap.
     try {
       final firestore = _firestore;
       if (firestore != null && firestoreUid != null) {
+        final cloudName =
+            cleanName != null && isCloudDisplayNameWithinLimit(cleanName)
+            ? cleanName
+            : null;
         await firestore.collection('users').doc(firestoreUid).set({
           'email': cleanEmail,
           'backupEmail': ?cleanBackup,
           'phoneNumber': ?cleanPhone,
-          'displayName': ?cleanName,
+          'displayName': ?cloudName,
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('[AuthService] Firestore profile sync skipped: $e');
+    }
   }
 
   static String _pendingEmailUpdateKey(String firebaseUid) =>
@@ -2035,9 +2059,12 @@ class AuthService {
       if (firestore == null) return;
       final document = firestore.collection('users').doc(uid);
       final snapshot = await document.get();
+      final cloudName = isCloudDisplayNameWithinLimit(displayName)
+          ? displayName
+          : null;
       await document.set({
         'email': email,
-        'displayName': displayName,
+        'displayName': ?cloudName,
         'photoUrl': photoUrl,
         'provider': provider,
         'role': ?role,

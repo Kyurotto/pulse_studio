@@ -271,7 +271,9 @@ export class RedisClient {
   close() {
     this.connected = false;
     this.connecting = null;
-    this.socket?.destroy();
+    const socket = this.socket;
     this.socket = null;
+    this._failPending(new Error('redis connection closed'));
+    socket?.destroy();
   }
 }

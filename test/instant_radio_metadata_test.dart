@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:music/controllers/music_player_controller.dart';
@@ -108,6 +110,16 @@ void main() {
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
+        final previousOnlineOverride =
+            MusicPlayerController.debugDeviceOnlineOverride;
+        final onlineGate = Completer<bool>();
+        MusicPlayerController.debugDeviceOnlineOverride =
+            () => onlineGate.future;
+        addTearDown(() {
+          MusicPlayerController.debugDeviceOnlineOverride =
+              previousOnlineOverride;
+          if (!onlineGate.isCompleted) onlineGate.complete(false);
+        });
         final controller = MusicPlayerController();
         final station = RadioStation(
           id: RadioDiscoveryService.newReleaseStationId,
@@ -132,8 +144,14 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump();
 
         expect(find.text('Fresh Song'), findsOneWidget);
+        expect(
+          controller.isEnriching('radio-newrelease-yt1'),
+          isTrue,
+          reason: 'Opening the New Releases radio must start locating tracks',
+        );
         final locatingBadge = find.byWidgetPredicate(
           (widget) =>
               widget is Text &&
@@ -141,6 +159,8 @@ void main() {
         );
         expect(locatingBadge, findsWidgets);
 
+        onlineGate.complete(false);
+        await tester.pump();
         controller.dispose();
         await tester.pump();
       },

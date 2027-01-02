@@ -242,9 +242,30 @@ void main() {
     },
   );
 
-  test('remote collections merge additively without dropping local tracks', () {
-    final service = RadioDiscoveryService(clock: () => DateTime(2026, 12, 30));
-    final changed = service.mergeRemoteTrendingCollections([
+  test(
+    'remote collections merge additively without dropping local tracks',
+    () async {
+      await useInMemoryDatabase();
+      RadioDiscoveryService.debugLiveTrendsFetcher = (query, region) async {
+        if (query.contains('tiktok') && region == 'US') {
+          return const [
+            RadioTrackSeed('Local Dance Hit', 'Local Artist'),
+            RadioTrackSeed('Golden', 'HUNTR/X, EJAE, Audrey Nuna, Rei Ami'),
+          ];
+        }
+        return const [];
+      };
+      final service = RadioDiscoveryService(
+        clock: () => DateTime(2026, 12, 30),
+      );
+      await service.syncTrendingCollections();
+      final local = service.getTrendingCollection('tiktok', 'en', 2026, 12)!;
+      expect(
+        local.songs.map((s) => s.title),
+        containsAll(['Local Dance Hit', 'Golden']),
+      );
+
+      final changed = service.mergeRemoteTrendingCollections([
       {
         'id': 'trending-tiktok-en-2026-12',
         'name': 'TikTok Dance Music (English) · December 2026',
@@ -280,19 +301,23 @@ void main() {
       },
     ]);
 
-    expect(changed, isTrue);
-    final english = service.getTrendingCollection('tiktok', 'en', 2026, 12)!;
-    final titles = english.songs.map((s) => s.title).toList();
-    expect(titles, containsAll(['Remote Dance Hit', 'Golden']));
-    expect(titles.where((t) => t == 'Golden').length, 1);
-    expect(
-      service
-          .getTrendingCollection('movie', 'tl', 2025, 3)
-          ?.songs
-          .map((s) => s.title),
-      contains('Bagong Kanta'),
-    );
-  });
+      expect(changed, isTrue);
+      final english = service.getTrendingCollection('tiktok', 'en', 2026, 12)!;
+      final titles = english.songs.map((s) => s.title).toList();
+      expect(
+        titles,
+        containsAll(['Local Dance Hit', 'Remote Dance Hit', 'Golden']),
+      );
+      expect(titles.where((t) => t == 'Golden').length, 1);
+      expect(
+        service
+            .getTrendingCollection('movie', 'tl', 2025, 3)
+            ?.songs
+            .map((s) => s.title),
+        contains('Bagong Kanta'),
+      );
+    },
+  );
 
   test(
     'sync pushes changed collections and pulls again only after the TTL',

@@ -231,6 +231,50 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets(
+    'Create playlist accepts 300 emoji grapheme names',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+      controller.setNavIndex(2);
+      final emojiTitle = '😀' * 300;
+
+      await pumpDashboard(tester, () async {
+        await tester.tap(find.byTooltip('Create playlist').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final dialogInput = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(dialogInput, emojiTitle);
+        await tester.pump();
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Create'),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }, controller: controller);
+
+      expect(
+        controller.libraryPlaylists.any((p) => p.title == emojiTitle),
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
   testWidgets('Tapping on a Popular Radio in Explore opens PlaylistScreen', (
     WidgetTester tester,
   ) async {

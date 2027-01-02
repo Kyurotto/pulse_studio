@@ -57,20 +57,29 @@ class PasswordRecoveryApi {
        _client = client ?? http.Client(),
        _idTokenProvider = idTokenProvider;
 
+  /// True only when the active Firebase session's email matches the account
+  /// being recovered. A locked unrelated session must never supply a token.
+  @visibleForTesting
+  static bool idTokenMatchesEmail({
+    required String? forEmail,
+    required String? sessionEmail,
+  }) {
+    final target = (forEmail ?? '').trim().toLowerCase();
+    final session = (sessionEmail ?? '').trim().toLowerCase();
+    return target.isNotEmpty && session.isNotEmpty && target == session;
+  }
+
   /// Firebase ID token for the signed-in account, or null for local-only.
-  /// When [forEmail] does not match the active Firebase session, omit the
-  /// token so a locked unrelated session cannot break local recovery.
   /// Token retrieval errors propagate so they are not mistaken for a
   /// local-only session.
   static Future<String?> _defaultIdToken({String? forEmail}) async {
     if (Firebase.apps.isEmpty) return null;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
-    final sessionEmail = (user.email ?? '').trim().toLowerCase();
-    if (forEmail != null &&
-        forEmail.isNotEmpty &&
-        sessionEmail.isNotEmpty &&
-        sessionEmail != forEmail) {
+    if (!idTokenMatchesEmail(
+      forEmail: forEmail,
+      sessionEmail: user.email,
+    )) {
       return null;
     }
     return user.getIdToken();
@@ -196,6 +205,7 @@ class PasswordRecoveryApi {
   /// Complete the password reset with the one-time reset token and new
   /// password.
   Future<void> completePasswordReset({
+    required String email,
     required String requestId,
     required String resetToken,
     required String newPassword,
@@ -207,7 +217,7 @@ class PasswordRecoveryApi {
       );
     }
 
-    final idToken = await _idToken(forEmail: cleanEmail);
+    final idToken = await _idToken(forEmail: email.trim().toLowerCase());
     await _call('complete_password_reset', {
       'requestId': requestId,
       'resetToken': resetToken,

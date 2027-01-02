@@ -309,7 +309,7 @@ Total for Phases 1–3 at small scale: about $0–$10/month. On Spark the target
 - Phase 1–2 are client-only: ship behind existing build flags; keep backward-compatible Firestore reads (old docs with inline `tracks` still load); bump DB schema version with tested migrations; release to one platform first (Android or Web) before all four.
 - Deploy rules with `firebase deploy --only firestore:rules` only after emulator tests pass; keep rules in repo.
 - Phase 3 infra (scheduled export, alerts) is additive and has no client impact.
-- Phase 4 backend: deploy Cloud Run with `--dart-define=PULSE_BACKEND_URL` and a client fallback to direct calls so a backend outage does not stop playback or sign-in. Keep old path until metrics show stability.
+- Phase 4 backend: deploy the Cloud Run proxy and point provider calls at it with `--dart-define=PULSE_PROXY_URL` (client fallback to direct calls when empty), while the password-recovery API uses `--dart-define=PULSE_BACKEND_URL` for its `apps_script/Code.gs` endpoint. Keep old path until metrics show stability.
 - CI: extend the existing workflow to run rules tests on rule changes and optionally a web build + Playwright smoke job. Do not add broad E2E to every push if build time is high.
 
 ## Review Decisions and Open Points

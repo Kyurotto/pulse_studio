@@ -501,6 +501,34 @@ test('redis client resets connection on timeout so pending slots never leak', as
   }
 });
 
+test('redis client close rejects pending commands immediately', async () => {
+  const connections = new Set();
+  const server = createNetServer((conn) => {
+    connections.add(conn);
+    conn.on('close', () => connections.delete(conn));
+    conn.on('error', () => {});
+    // Intentionally never reply so the command stays pending.
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const client = new RedisClient(`redis://127.0.0.1:${port}`, {
+    commandTimeoutMs: 60_000,
+  });
+  try {
+    const pending = client.get('never');
+    while (client.pending.length === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    client.close();
+    await assert.rejects(pending, /closed/);
+    assert.equal(client.pending.length, 0);
+  } finally {
+    client.close();
+    for (const conn of connections) conn.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('redis client decodes multi-byte UTF-8 bulk frames split across chunks', async () => {
   const expected = 'café 🎵 OPM';
   const frame = Buffer.from(bulk(expected), 'utf8');

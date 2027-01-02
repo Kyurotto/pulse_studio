@@ -4338,6 +4338,13 @@ class LocalDatabase {
             )
             .toList(),
       };
+      if (isPlaylistPayloadOversized(payload)) {
+        debugPrint(
+          '[LocalDatabase] skipping oversized playlist $docId '
+          '(exceeds safe Firestore document size)',
+        );
+        return const CloudSyncOutcome.localOnly();
+      }
       // Newest wins: a queued offline write must not overwrite a newer cloud
       // copy (or cloud tombstone) written by another device.
       final outcome = await firestore
@@ -4400,6 +4407,11 @@ class LocalDatabase {
   static const syncOutboxKindRadio = 'radio';
   static const _outboxBaseDelaySeconds = 30;
   static const _outboxMaxDelaySeconds = 300;
+  static const int _maxPlaylistDocBytes = 950 * 1024;
+
+  @visibleForTesting
+  static bool isPlaylistPayloadOversized(Map<String, dynamic> payload) =>
+      utf8.encode(jsonEncode(payload)).length > _maxPlaylistDocBytes;
 
   @visibleForTesting
   static String pendingTombstoneKey(String uid, String docId) =>
@@ -4779,9 +4791,18 @@ class LocalDatabase {
   ///
   /// The tombstone is queued in SQLite first and cleared only after Firestore
   /// accepts it, so an offline delete is retried by [retryPendingTombstones].
-  Future<void> _markPlaylistTombstoneInCloud(String playlistId) async {
+  Future<bool> _markPlaylistTombstoneInCloud(
+    String playlistId, {
+    String? expectedUid,
+    int? expectedSessionEpoch,
+  }) async {
     final identity = _currentCloudIdentity();
-    if (identity == null) return;
+    if (identity == null) return false;
+    if (expectedUid != null && identity.uid != expectedUid) return false;
+    if (expectedSessionEpoch != null &&
+        AuthService.instance.sessionEpoch != expectedSessionEpoch) {
+      return false;
+    }
     if (!await AuthService.instance.matchesCurrentFirebaseSession(
       identity.uid,
       identity.email,
@@ -4790,7 +4811,7 @@ class LocalDatabase {
         '[LocalDatabase] Firebase session email does not match the signed-in '
         'account; skipping tombstone write.',
       );
-      return;
+      return false;
     }
     final docId = logicalPlaylistId(playlistId);
     final updatedAt = DateTime.now().millisecondsSinceEpoch;
@@ -4812,6 +4833,7 @@ class LocalDatabase {
     } catch (e) {
       debugPrint('[LocalDatabase] Firestore tombstone failed: $e');
     }
+    return true;
   }
 
   /// Retries tombstones queued while offline for the live Firebase account.
@@ -5014,8 +5036,14 @@ class LocalDatabase {
       return const CloudSyncOutcome.localOnly();
     }
     if ((row['is_deleted'] as int? ?? 0) == 1) {
-      await _markPlaylistTombstoneInCloud(id);
-      return const CloudSyncOutcome.synced();
+      final handled = await _markPlaylistTombstoneInCloud(
+        id,
+        expectedUid: expectedUid,
+        expectedSessionEpoch: expectedSessionEpoch,
+      );
+      return handled
+          ? const CloudSyncOutcome.synced()
+          : const CloudSyncOutcome.localOnly();
     }
 
     final songRows = await db.rawQuery(
