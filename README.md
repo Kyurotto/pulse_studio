@@ -1,4 +1,8 @@
-﻿# Pulse Studio
+﻿<div align="center">
+  <img src="assets/images/app_icon_512.png" alt="Pulse Studio app icon" width="120" />
+</div>
+
+# Pulse Studio
 
 Pulse Studio is a cross-platform Flutter music player for Android, iOS, Windows, and web. It includes playlists, queue and lyrics support, audio equalizer, radio discovery, offline playback, and Spotify playlist import and export.
 
