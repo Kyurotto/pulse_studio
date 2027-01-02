@@ -168,7 +168,7 @@ void main() {
   });
 
   group('Dynamic Spotify Radio UI & Search Widget Tests', () {
-    testWidgets('Explore tab renders clean Popular radio without radio search bar', (tester) async {
+    testWidgets('Home feed renders clean Popular Radio without radio search bar', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
 
       await tester.pumpWidget(
@@ -181,11 +181,8 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Navigate to Explore tab
-      final exploreNav = find.text('Explore');
-      expect(exploreNav, findsWidgets);
-      await tester.tap(exploreNav.first);
-      await tester.pumpAndSettle();
+      // The Explore tab was merged into the Home feed; its old nav item is gone.
+      expect(find.text('Explore\u200B'), findsNothing);
 
       // Verify dynamic radio search bar is removed
       expect(
@@ -193,8 +190,8 @@ void main() {
         findsNothing,
       );
 
-      // Verify Popular radio section header
-      expect(find.text('Popular radio'), findsOneWidget);
+      // Verify Popular Radio section header
+      expect(find.text('Popular Radio'), findsOneWidget);
 
       // Verify RADIO badge on cards
       expect(find.text('RADIO'), findsWidgets);
