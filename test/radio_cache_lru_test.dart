@@ -15,6 +15,7 @@ http.Response _searchResponse(http.Request request) {
           'artistName': term,
           'collectionName': 'Album $term',
           'trackId': term.hashCode,
+          'artistId': 1,
           'trackTimeMillis': 200000,
           'artworkUrl100': 'https://img.example/100x100bb.jpg',
           'previewUrl': 'https://preview.example/$term.m4a',

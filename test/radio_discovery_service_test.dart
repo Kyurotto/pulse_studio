@@ -34,6 +34,7 @@ http.Client _catalogClient() {
       'results': [
         {
           'trackId': 1,
+          'artistId': 1,
           'trackName': 'Walang Alam',
           'artistName': 'Hev Abi',
           'collectionName': 'Kung Alam Mo Lang',
@@ -44,6 +45,7 @@ http.Client _catalogClient() {
         },
         {
           'trackId': 2,
+          'artistId': 1,
           'trackName': 'Babaero',
           'artistName': 'Hev Abi',
           'collectionName': 'Babaero',
@@ -246,7 +248,7 @@ void main() {
       }
     });
 
-    test('hydrateStation fetches 30+ accurate tracks and filters wrong-artist and karaoke hits', () async {
+    test('hydrateStation fetches 40 accurate tracks and filters wrong-artist and karaoke hits', () async {
       final queried = <Uri>[];
       final mockClient = MockClient((request) async {
         queried.add(request.url);
@@ -255,6 +257,7 @@ void main() {
           for (var i = 1; i <= 10; i++)
             {
               'trackId': '${term.hashCode.abs()}_$i',
+              'artistId': 1,
               'trackName': '$term Track $i',
               'artistName': term,
               'collectionName': '$term Album',
@@ -265,6 +268,7 @@ void main() {
           // Wrong-artist trap (e.g. Maki - Dilaw returned for "Dilaw").
           {
             'trackId': '${term.hashCode.abs()}_bad',
+            'artistId': 1,
             'trackName': term,
             'artistName': 'Unrelated Artist',
             'collectionName': 'Trap',
@@ -273,6 +277,7 @@ void main() {
           // Karaoke trap.
           {
             'trackId': '${term.hashCode.abs()}_karaoke',
+            'artistId': 1,
             'trackName': '$term Song (Karaoke Version)',
             'artistName': term,
             'collectionName': 'Karaoke',
@@ -290,7 +295,7 @@ void main() {
       final base = service.findStationById('radio-artist-lola-amour')!;
       final hydrated = await service.hydrateStation(base);
 
-      expect(hydrated.songs.length, greaterThanOrEqualTo(30));
+      expect(hydrated.songs.length, greaterThanOrEqualTo(40));
       expectUniqueAndScopedSongs(hydrated.songs, [
         'Lola Amour',
         'Ben&Ben',

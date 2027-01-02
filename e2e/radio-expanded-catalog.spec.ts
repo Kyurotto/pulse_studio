@@ -31,6 +31,7 @@ test.beforeEach(async ({ page }) => {
       const results = [
         ...Array.from({ length: 10 }, (_, i) => ({
           trackId: `${slug}-${i + 1}`,
+          artistId: 1,
           trackName: `${term} Hit ${i + 1}`,
           artistName: term,
           collectionName: `${term} Album`,
@@ -40,6 +41,7 @@ test.beforeEach(async ({ page }) => {
         })),
         {
           trackId: `${slug}-trap`,
+          artistId: 1,
           trackName: term,
           artistName: 'Wrong Artist Trap',
           collectionName: 'Trap',

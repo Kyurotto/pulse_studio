@@ -229,6 +229,7 @@ class RadioDiscoveryService {
   /// memory. Discovery searches are unbounded by nature, so without a cap the
   /// cache grows for the whole session and keeps every parsed song list alive.
   static const int radioCacheMaxEntries = 40;
+  List<String> _historyArtists = const [];
 
   /// Insertion-ordered map used as an LRU: newest access moves to the end and
   /// the least-recently-used entry is evicted from the front.
@@ -1401,6 +1402,7 @@ class RadioDiscoveryService {
   Future<void> refreshRecentStations() async {
     final stations = <RadioStation>[];
     final seenIds = <String>{};
+    _historyArtists = const [];
 
     void add(RadioStation station) {
       if (seenIds.add(station.id)) stations.add(station);
@@ -1411,6 +1413,7 @@ class RadioDiscoveryService {
       final userId = await db.getActiveSessionUserId();
       if (userId != null && userId.isNotEmpty) {
         final history = await db.getRecentListening(userId: userId, limit: 30);
+        _historyArtists = _rankPresetArtists(history.map((e) => e.artist));
         for (final entry in history) {
           if (stations.length >= 6) break;
           final preset = findArtistPreset(entry.artist);
@@ -1431,9 +1434,11 @@ class RadioDiscoveryService {
     unawaited(_persistRecentStations());
   }
 
-  /// The Home "Recommended Stations" row.
+  /// The Home "Recommended Stations" row: most-played artists first, then
+  /// their collaborators, then curated defaults. Only artists with a curated
+  /// preset are recommended, so unknown uploaders never become a station.
   List<RadioStation> getRecommendedStations() {
-    const names = <String>[
+    const defaults = <String>[
       'Tothapi',
       'Maki',
       'Lola Amour',
@@ -1441,12 +1446,31 @@ class RadioDiscoveryService {
       'Arthur Nery',
       'TJ Monterde',
     ];
-    final stations = <RadioStation>[];
+    final names = <String>[
+      ..._historyArtists,
+      for (final name in _historyArtists)
+        ...?findArtistPreset(name)?.collaborators,
+      ...defaults,
+    ];
+    final presets = <String, RadioArtistPreset>{};
     for (final name in names) {
+      if (presets.length >= 6) break;
       final preset = findArtistPreset(name);
-      if (preset != null) stations.add(_stationFromPreset(preset));
+      if (preset != null) presets[preset.slug] = preset;
     }
-    return stations;
+    return presets.values.map(_stationFromPreset).toList();
+  }
+
+  /// Preset artists found in [credits], ordered by how often they appear.
+  List<String> _rankPresetArtists(Iterable<String> credits) {
+    final plays = <String, int>{};
+    for (final credit in credits) {
+      for (final part in credit.split(',')) {
+        final name = findArtistPreset(part.trim())?.name;
+        if (name != null) plays[name] = (plays[name] ?? 0) + 1;
+      }
+    }
+    return plays.keys.toList()..sort((a, b) => plays[b]!.compareTo(plays[a]!));
   }
 
   /// The Home "Your Top Mixes" row.
@@ -2013,7 +2037,10 @@ class RadioDiscoveryService {
 
   /// Target track count for live hydrated stations (and max cap for offline
   /// curated fallbacks, which may carry fewer songs when no matching tracks exist).
-  static const int expandedStationTrackLimit = 30;
+  static const int expandedStationTrackLimit = 40;
+
+  /// Slots held for collaborators so a prolific main artist cannot fill all 40.
+  static const int _collaboratorSlots = 15;
 
   /// Keeps [primarySongs] first, then appends curated catalog tracks that match
   /// [preferredArtists]. Never pads with unrelated artists.
@@ -2142,9 +2169,10 @@ class RadioDiscoveryService {
     final seenNames = <String>{};
     final result = <Song>[];
     for (final song in songs) {
-      final nameKey =
-          '${song.title.toLowerCase().trim()}|'
-          '${song.artist.toLowerCase().trim()}';
+      // "Song (feat. X)" and "Song", or "Flow-G" and "Flow G", are one track.
+      final title = song.title.toLowerCase().replaceAll(_featCredit, '').trim();
+      final artist = song.artist.toLowerCase().replaceAll('-', ' ').trim();
+      final nameKey = '$title|$artist';
       if (song.id.isNotEmpty && !seenIds.add(song.id)) continue;
       if (!seenNames.add(nameKey)) continue;
       result.add(song);
@@ -3064,12 +3092,62 @@ class RadioDiscoveryService {
     return names.take(3).toList();
   }
 
-  bool _isKaraokeOrCover(String title, String artist) {
-    final lowerTitle = title.toLowerCase();
-    final lowerArtist = artist.toLowerCase();
-    return lowerTitle.contains('karaoke') ||
-        lowerTitle.contains('originally performed by') ||
-        lowerArtist.contains('karaoke');
+  static final RegExp _featCredit = RegExp(
+    r'[\(\[]\s*(?:feat\.?|ft\.|with)\s+([^)\]]+)[\)\]]',
+    caseSensitive: false,
+  );
+
+  // shortcut: the catalog has no "AI-generated" flag, so this only catches
+  // uploads that label themselves; upgrade if a provider exposes provenance.
+  static final RegExp _suspectCatalogText = RegExp(
+    r'\b(karaoke|originally performed by|tribute to|type beat|nightcore|'
+    r'sped[ -]?up|slowed|a\.?i\.?[ -](generated|cover|version|remix|music)|'
+    r'generated by a\.?i|suno ai|udio ai|made with (suno|udio))\b',
+    caseSensitive: false,
+  );
+
+  /// A catalog row must carry the identifiers a real release has. Rows with
+  /// missing information are hidden rather than guessed at.
+  static bool _isVerifiableTrack(Map<dynamic, dynamic> t) {
+    String text(String key) => t[key]?.toString().trim() ?? '';
+    final millis = t['trackTimeMillis'];
+    final kind = text('kind');
+    return text('trackId').isNotEmpty &&
+        text('artistId').isNotEmpty &&
+        text('collectionName').isNotEmpty &&
+        (kind.isEmpty || kind == 'song') &&
+        millis is num &&
+        millis >= 45000 &&
+        millis <= 900000 &&
+        !_suspectCatalogText.hasMatch(
+          '${text('trackName')} | ${text('artistName')} | '
+          '${text('collectionName')}',
+        );
+  }
+
+  static bool _creditsArtist(String artist, String trackArtist, String title) {
+    if (artistNamesMatch(artist, trackArtist)) return true;
+    return _featCredit.allMatches(title).any(
+      (m) => artistNamesMatch(artist, m.group(1)!),
+    );
+  }
+
+  /// The artistId behind most rows credited exactly to [artist]. Other ids
+  /// using the same name are namesakes or impostor uploads.
+  static String? _dominantArtistId(String artist, List<dynamic> rows) {
+    final counts = <String, int>{};
+    final slug = slugify(artist);
+    for (final t in rows) {
+      if (t is! Map || !_isVerifiableTrack(t)) continue;
+      if (slugify(t['artistName']?.toString() ?? '') != slug) continue;
+      final id = t['artistId'].toString();
+      counts[id] = (counts[id] ?? 0) + 1;
+    }
+    String? best;
+    for (final entry in counts.entries) {
+      if (best == null || entry.value > counts[best]!) best = entry.key;
+    }
+    return best;
   }
 
   /// Fetches live tracks from iTunes strictly matching [artist].
@@ -3116,16 +3194,18 @@ class RadioDiscoveryService {
     final songs = <Song>[];
     final artworkUrls = <String>[];
     final seenArtworks = <String>{};
+    final artistId = _dominantArtistId(artist, rawList);
 
     for (var i = 0; i < rawList.length; i++) {
       final t = rawList[i];
-      if (t is! Map) continue;
+      if (t is! Map || !_isVerifiableTrack(t)) continue;
       final title = (t['trackName']?.toString() ?? '').trim();
       if (title.isEmpty) continue;
       final trackArtist = (t['artistName']?.toString() ?? '').trim();
       if (trackArtist.isEmpty ||
-          !artistNamesMatch(artist, trackArtist) ||
-          _isKaraokeOrCover(title, trackArtist)) {
+          !_creditsArtist(artist, trackArtist, title) ||
+          (slugify(trackArtist) == slugify(artist) &&
+              t['artistId'].toString() != artistId)) {
         continue;
       }
 
@@ -3183,6 +3263,18 @@ class RadioDiscoveryService {
     return dedupeSongs(merged);
   }
 
+  /// Caps a station at [expandedStationTrackLimit], main artist first, while
+  /// keeping room for collaborator tracks.
+  List<Song> _capStationTracks(List<Song> primary, List<List<Song>> groups) {
+    final collaborators = _mergeArtistSongGroups(const [], groups);
+    final reserved = collaborators.length.clamp(0, _collaboratorSlots);
+    return dedupeSongs([
+      ...primary.take(expandedStationTrackLimit - reserved),
+      ...collaborators,
+      ...primary,
+    ]).take(expandedStationTrackLimit).toList();
+  }
+
   String? _countryForArtist(String artistName) {
     final preset = findArtistPreset(artistName);
     if (preset?.genre.toLowerCase().trim() == 'opm') return 'PH';
@@ -3222,7 +3314,7 @@ class RadioDiscoveryService {
       final mainResult = await _fetchArtistTracks(
         seedArtist,
         client: client,
-        limit: collaborators.isEmpty ? 60 : 35,
+        limit: 100,
         country: country,
         accent: station.backgroundColor,
       );
@@ -3232,7 +3324,7 @@ class RadioDiscoveryService {
             final res = await _fetchArtistTracks(
               collab,
               client: client,
-              limit: 20,
+              limit: 50,
               country: _countryForArtist(collab) ?? country,
               accent: station.backgroundColor,
             );
@@ -3243,7 +3335,7 @@ class RadioDiscoveryService {
         }),
       );
 
-      final liveSongs = _mergeArtistSongGroups(mainResult.songs, collabGroups);
+      final liveSongs = _capStationTracks(mainResult.songs, collabGroups);
       if (liveSongs.isEmpty) {
         return RadioStation(
           id: station.id,
@@ -3259,10 +3351,6 @@ class RadioDiscoveryService {
         );
       }
 
-      final combined = dedupeSongs([
-        ...liveSongs,
-        if (liveSongs.length < expandedStationTrackLimit) ...primaryFallback,
-      ]);
       final avatars = mainResult.artworkUrls.isNotEmpty
           ? mainResult.artworkUrls.take(3).toList()
           : station.avatarUrls;
@@ -3277,10 +3365,10 @@ class RadioDiscoveryService {
         heroImageUrl: station.heroImageUrl.isNotEmpty
             ? station.heroImageUrl
             : (avatars.isNotEmpty ? avatars.first : ''),
-        songs: combined,
+        songs: liveSongs,
         updatedAt: DateTime.now(),
       );
-      if (combined.length >= expandedStationTrackLimit) {
+      if (liveSongs.length >= expandedStationTrackLimit) {
         _writeRadioCache(cacheKey, hydrated);
       }
       return hydrated;
@@ -3349,7 +3437,7 @@ class RadioDiscoveryService {
   Future<RadioStation> searchSpotifyRadio(
     String query, {
     http.Client? client,
-    int limit = 35,
+    int limit = 100,
   }) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -3428,7 +3516,7 @@ class RadioDiscoveryService {
         getPastelColor(resolvedArtistName).withValues(alpha: 0.85),
       ],
       avatarUrls: avatarUrls,
-      songs: mainResult.songs,
+      songs: mainResult.songs.take(expandedStationTrackLimit).toList(),
       heroImageUrl: avatarUrls.isNotEmpty ? avatarUrls.first : '',
       updatedAt: DateTime.now(),
     );
@@ -3471,7 +3559,7 @@ class RadioDiscoveryService {
           final res = await _fetchArtistTracks(
             collab,
             client: client,
-            limit: 20,
+            limit: 50,
             country: _countryForArtist(collab) ?? country,
             accent: station.backgroundColor,
           );
@@ -3481,7 +3569,7 @@ class RadioDiscoveryService {
         }
       }),
     );
-    final merged = _mergeArtistSongGroups(primarySongs, collabGroups);
+    final merged = _capStationTracks(primarySongs, collabGroups);
     if (merged.isEmpty) return station;
     return RadioStation(
       id: station.id,
