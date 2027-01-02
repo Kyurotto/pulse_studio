@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'provider_proxy.dart';
+
 enum SpotifyLinkType { track, playlist, album, artist }
 
 class SpotifyLink {
@@ -331,12 +333,18 @@ class SpotifyImportService {
     // frequently among songs whose artistName matches [name]. This guarantees
     // we pick the famous/popular artist (e.g. OPM Adie with Paraluman/Mahika)
     // rather than an obscure artist who happens to share the same name.
-    final songSearchUri = Uri.https('itunes.apple.com', '/search', {
-      'term': _cleanArtistQuery(name),
-      'media': 'music',
-      'entity': 'song',
-      'limit': '25',
-    });
+    final songSearchUri = ProviderProxy.searchUri(
+          'itunes',
+          _cleanArtistQuery(name),
+          limit: 25,
+          entity: 'song',
+        ) ??
+        Uri.https('itunes.apple.com', '/search', {
+          'term': _cleanArtistQuery(name),
+          'media': 'music',
+          'entity': 'song',
+          'limit': '25',
+        });
     final songDecoded = await _getJson(songSearchUri);
     final songResults = songDecoded?['results'];
     if (songResults is List && songResults.isNotEmpty) {
@@ -364,12 +372,18 @@ class SpotifyImportService {
     }
 
     // 2. Fall back to standard artist search
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': _cleanArtistQuery(name),
-      'media': 'music',
-      'entity': 'musicArtist',
-      'limit': '10',
-    });
+    final uri = ProviderProxy.searchUri(
+          'itunes',
+          _cleanArtistQuery(name),
+          limit: 10,
+          entity: 'musicArtist',
+        ) ??
+        Uri.https('itunes.apple.com', '/search', {
+          'term': _cleanArtistQuery(name),
+          'media': 'music',
+          'entity': 'musicArtist',
+          'limit': '10',
+        });
     Map<String, dynamic>? decoded = await _getJson(uri);
     var results = decoded?['results'];
     if (results is! List || results.isEmpty) return null;
@@ -411,11 +425,16 @@ class SpotifyImportService {
     required int limit,
   }) async {
     final clamped = limit.clamp(5, 200);
-    final uri = Uri.https('itunes.apple.com', '/lookup', {
-      'id': '$artistId',
-      'entity': 'song',
-      'limit': '$clamped',
-    });
+    final uri = ProviderProxy.lookupUri(
+          '$artistId',
+          entity: 'song',
+          limit: clamped,
+        ) ??
+        Uri.https('itunes.apple.com', '/lookup', {
+          'id': '$artistId',
+          'entity': 'song',
+          'limit': '$clamped',
+        });
     final Map<String, dynamic>? decoded = await _getJson(uri);
     if (decoded == null) return const [];
     final results = decoded['results'];

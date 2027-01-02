@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/song_model.dart';
+import 'circuit_breaker.dart';
+import 'provider_proxy.dart';
 
 /// Free, keyless enrichment for Spotify-imported metadata.
 ///
@@ -462,19 +464,18 @@ class TrackEnrichmentService {
 
   /// Saavn answers 429 when rate-limited; retrying every query for every
   /// track burned ~18s per song before falling through to YouTube.
-  DateTime? _saavnCoolDownUntil;
+  final CircuitBreaker _saavnBreaker = CircuitBreaker(
+    pause: const Duration(minutes: 2),
+  );
 
-  bool get _saavnCoolingDown {
-    final until = _saavnCoolDownUntil;
-    return until != null && DateTime.now().isBefore(until);
-  }
+  bool get _saavnCoolingDown => _saavnBreaker.isOpen;
 
   /// True while a provider is temporarily rate-limiting us (429/bot check).
   /// Callers use this to avoid counting a blocked lookup as a track failure.
   bool get providersCoolingDown => youtubeCoolingDown || _saavnCoolingDown;
 
   void _noteSaavnBlocked() {
-    _saavnCoolDownUntil = DateTime.now().add(const Duration(minutes: 2));
+    _saavnBreaker.recordFailure();
     debugPrint('[Enrich] saavn-cooling set for 2m');
   }
 
@@ -540,10 +541,11 @@ class TrackEnrichmentService {
     Duration? duration,
     int? preferredBitrateKbps,
   }) async {
-    final uri = Uri.https(host, '/api/search/songs', {
-      'query': query,
-      'limit': '8',
-    });
+    final uri = ProviderProxy.searchUri('saavn', query, limit: 8) ??
+        Uri.https(host, '/api/search/songs', {
+          'query': query,
+          'limit': '8',
+        });
 
     final http.Response response;
     try {
@@ -825,12 +827,11 @@ class TrackEnrichmentService {
   /// 503. Continuing to hammer it for every track in a playlist turns a short
   /// block into a permanent one, and leaves imported tracks on LOCATING while
   /// the working fallbacks (SoundCloud) never get a turn.
-  DateTime? _ytPlayerCoolDownUntil;
+  final CircuitBreaker _ytPlayerBreaker = CircuitBreaker(
+    pause: const Duration(minutes: 2),
+  );
 
-  bool get youtubeCoolingDown {
-    final until = _ytPlayerCoolDownUntil;
-    return until != null && DateTime.now().isBefore(until);
-  }
+  bool get youtubeCoolingDown => _ytPlayerBreaker.isOpen;
 
   /// Android player cooldown stops ANDROID requests after a bot check, but
   /// VISIONOS can still serve full HLS once a visitorData has been issued.
@@ -839,13 +840,13 @@ class TrackEnrichmentService {
       (_ytVisitorData != null && _ytVisitorData!.isNotEmpty);
 
   void _noteYouTubeBlocked() {
-    _ytPlayerCoolDownUntil = DateTime.now().add(const Duration(minutes: 2));
+    _ytPlayerBreaker.recordFailure();
     debugPrint('[Enrich] yt-cooling set for 2m');
   }
 
   /// Explicitly reset the player cooldown (e.g. when the user asks for a retry).
   void clearYouTubeCooldown() {
-    _ytPlayerCoolDownUntil = null;
+    _ytPlayerBreaker.reset();
   }
 
   /// Markers identifying non-studio uploads (karaoke, instrumentals,
@@ -1042,28 +1043,29 @@ class TrackEnrichmentService {
   /// these so one album hit can resolve many tracks in a single pass.
   final Map<String, ({String url, int seconds})> _archiveSiblings = {};
 
-  /// Set when archive.org rate-limits us (429/403): the archive leg is
-  /// skipped briefly so the quota can recover instead of being hammered.
-  DateTime? _archiveCoolDownUntil;
+  /// archive.org rate-limits us (429/403): the archive leg is skipped
+  /// briefly so the quota can recover instead of being hammered.
+  final CircuitBreaker _archiveBreaker = CircuitBreaker(
+    pause: const Duration(minutes: 5),
+  );
 
-  /// Set when googlevideo 403/429s direct stream checks (throttle): all
-  /// direct googlevideo traffic pauses briefly instead of hammering.
-  DateTime? _googlevideoCoolDownUntil;
+  /// googlevideo 403/429s direct stream checks (throttle): all direct
+  /// googlevideo traffic pauses briefly instead of hammering.
+  final CircuitBreaker _googlevideoBreaker = CircuitBreaker(
+    pause: const Duration(seconds: 45),
+  );
 
   /// True while direct googlevideo checks are paused for throttling.
-  bool get googlevideoCoolingDown {
-    final until = _googlevideoCoolDownUntil;
-    return until != null && DateTime.now().isBefore(until);
-  }
+  bool get googlevideoCoolingDown => _googlevideoBreaker.isOpen;
 
   /// Record a googlevideo throttle signal (call only on 429).
   void noteGooglevideoThrottle() {
-    _googlevideoCoolDownUntil = DateTime.now().add(const Duration(seconds: 45));
+    _googlevideoBreaker.recordFailure();
   }
 
   /// Explicitly reset any active cooldown when user demands playback.
   void clearGooglevideoThrottle() {
-    _googlevideoCoolDownUntil = null;
+    _googlevideoBreaker.reset();
   }
 
   /// Snapshot of sibling download URLs (normalized title -> URL).
@@ -1895,7 +1897,7 @@ class TrackEnrichmentService {
     }
     // Only the ANDROID player clears the bot-check cooldown on success;
     // VISIONOS succeeding must not re-open ANDROID requests while blocked.
-    if (noteBlocked) _ytPlayerCoolDownUntil = null;
+    if (noteBlocked) _ytPlayerBreaker.reset();
     return true;
   }
 
@@ -2160,12 +2162,18 @@ class TrackEnrichmentService {
     final query = '${_cleanQuery(title)} ${_cleanQuery(artist)}'.trim();
     if (query.isEmpty) return null;
 
-    final uri = Uri.https('itunes.apple.com', '/search', {
-      'term': query,
-      'media': 'music',
-      'entity': 'song',
-      'limit': '8',
-    });
+    final uri = ProviderProxy.searchUri(
+          'itunes',
+          query,
+          limit: 8,
+          entity: 'song',
+        ) ??
+        Uri.https('itunes.apple.com', '/search', {
+          'term': query,
+          'media': 'music',
+          'entity': 'song',
+          'limit': '8',
+        });
 
     final http.Response response;
     try {
@@ -2259,7 +2267,8 @@ class TrackEnrichmentService {
     final query = '${_cleanQuery(title)} ${_cleanQuery(artist)}'.trim();
     if (query.isEmpty) return null;
 
-    final uri = Uri.https('api.deezer.com', '/search', {'q': query});
+    final uri = ProviderProxy.searchUri('deezer', query) ??
+        Uri.https('api.deezer.com', '/search', {'q': query});
 
     final http.Response response;
     try {
@@ -2732,8 +2741,7 @@ class TrackEnrichmentService {
   }) async {
     final cleanTitle = _cleanQuery(title);
     if (cleanTitle.isEmpty) return null;
-    final coolDown = _archiveCoolDownUntil;
-    if (coolDown != null && DateTime.now().isBefore(coolDown)) return null;
+    if (_archiveBreaker.isOpen) return null;
     final cleanArtist = _cleanQuery(artist);
 
     final wantTitle = _normalize(title);
@@ -3373,8 +3381,7 @@ class TrackEnrichmentService {
     required String title,
     required String artist,
   }) async {
-    final coolDown = _archiveCoolDownUntil;
-    if (coolDown != null && DateTime.now().isBefore(coolDown)) {
+    if (_archiveBreaker.isOpen) {
       return const [];
     }
     final uri = Uri.https('lrclib.net', '/api/search', params);
@@ -3390,7 +3397,7 @@ class TrackEnrichmentService {
     if (response.statusCode != 200) {
       debugPrint('[Enrich] archive-search status ${response.statusCode}');
       if (response.statusCode == 429 || response.statusCode == 403) {
-        _archiveCoolDownUntil = DateTime.now().add(const Duration(minutes: 5));
+        _archiveBreaker.recordFailure();
       }
       return const [];
     }
@@ -3513,7 +3520,7 @@ class TrackEnrichmentService {
       debugPrint('[Enrich] json ${uri.host} status ${response.statusCode}');
       if ((response.statusCode == 429 || response.statusCode == 403) &&
           uri.host.endsWith('archive.org')) {
-        _archiveCoolDownUntil = DateTime.now().add(const Duration(minutes: 5));
+        _archiveBreaker.recordFailure();
       }
       return null;
     }

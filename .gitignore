@@ -82,3 +82,8 @@ firestore-debug.log
 playwright-report/
 test-results/
 
+# Graphify generated output
+graphify-out/
+
+.cursor/rules/
+

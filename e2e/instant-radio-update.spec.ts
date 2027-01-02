@@ -36,6 +36,7 @@ test.beforeEach(async ({ page }) => {
 test('New Releases radio behaves like other radios on every viewport', async ({
   page,
   viewport,
+  baseURL,
 }) => {
   await page.goto('/');
   await enableFlutterSemantics(page);
@@ -70,5 +71,6 @@ test('New Releases radio behaves like other radios on every viewport', async ({
   await expect(
     page.getByRole('button', { name: 'Download song' }).first(),
   ).toBeVisible();
-  expect(page.url()).toBe('http://127.0.0.1:4173/');
+  expect(baseURL).toBeTruthy();
+  expect(page.url()).toBe(new URL('/', baseURL!).toString());
 });

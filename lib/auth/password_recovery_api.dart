@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -45,10 +47,61 @@ class PasswordRecoveryVerifyResult {
 class PasswordRecoveryApi {
   final String baseUrl;
   final http.Client _client;
+  final Future<String?> Function()? _idTokenProvider;
 
-  PasswordRecoveryApi({String? baseUrl, http.Client? client})
-    : baseUrl = baseUrl ?? defaultBaseUrl,
-      _client = client ?? http.Client();
+  PasswordRecoveryApi({
+    String? baseUrl,
+    http.Client? client,
+    Future<String?> Function()? idTokenProvider,
+  }) : baseUrl = baseUrl ?? defaultBaseUrl,
+       _client = client ?? http.Client(),
+       _idTokenProvider = idTokenProvider;
+
+  /// True only when the active Firebase session's email matches the account
+  /// being recovered. A locked unrelated session must never supply a token.
+  @visibleForTesting
+  static bool idTokenMatchesEmail({
+    required String? forEmail,
+    required String? sessionEmail,
+  }) {
+    final target = (forEmail ?? '').trim().toLowerCase();
+    final session = (sessionEmail ?? '').trim().toLowerCase();
+    return target.isNotEmpty && session.isNotEmpty && target == session;
+  }
+
+  /// Firebase ID token for the signed-in account, or null for local-only.
+  /// Token retrieval errors propagate so they are not mistaken for a
+  /// local-only session.
+  static Future<String?> _defaultIdToken({String? forEmail}) async {
+    if (Firebase.apps.isEmpty) return null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    if (!idTokenMatchesEmail(
+      forEmail: forEmail,
+      sessionEmail: user.email,
+    )) {
+      return null;
+    }
+    return user.getIdToken();
+  }
+
+  Future<String?> _idToken({String? forEmail}) async {
+    try {
+      final provider = _idTokenProvider;
+      final token = provider != null
+          ? await provider()
+          : await _defaultIdToken(forEmail: forEmail);
+      return token == null || token.isEmpty ? null : token;
+    } on PasswordRecoveryException {
+      rethrow;
+    } catch (e) {
+      debugPrint('[PasswordRecoveryApi] id token error: $e');
+      throw const PasswordRecoveryException(
+        'Could not verify your session. Please sign in again.',
+        code: 'session_unavailable',
+      );
+    }
+  }
 
   /// Compile-time override:
   /// `flutter build apk --dart-define=PULSE_BACKEND_URL=https://.../exec`
@@ -89,7 +142,11 @@ class PasswordRecoveryApi {
       );
     }
 
-    final data = await _call('request_password_reset', {'email': cleanEmail});
+    final idToken = await _idToken(forEmail: cleanEmail);
+    final data = await _call('request_password_reset', {
+      'email': cleanEmail,
+      'idToken': ?idToken,
+    });
     final requestId = data['requestId'] as String? ?? '';
 
     if (requestId.isEmpty) {
@@ -123,10 +180,12 @@ class PasswordRecoveryApi {
       );
     }
 
+    final idToken = await _idToken(forEmail: cleanEmail);
     final data = await _call('verify_password_reset_otp', {
       'email': cleanEmail,
       'code': cleanCode,
       'requestId': requestId,
+      'idToken': ?idToken,
     });
     final resetToken = data['resetToken'] as String? ?? '';
 
@@ -146,6 +205,7 @@ class PasswordRecoveryApi {
   /// Complete the password reset with the one-time reset token and new
   /// password.
   Future<void> completePasswordReset({
+    required String email,
     required String requestId,
     required String resetToken,
     required String newPassword,
@@ -157,10 +217,12 @@ class PasswordRecoveryApi {
       );
     }
 
+    final idToken = await _idToken(forEmail: email.trim().toLowerCase());
     await _call('complete_password_reset', {
       'requestId': requestId,
       'resetToken': resetToken,
       'newPassword': newPassword,
+      'idToken': ?idToken,
     });
   }
 

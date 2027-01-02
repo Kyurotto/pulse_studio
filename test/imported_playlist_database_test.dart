@@ -1682,5 +1682,22 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     },
   );
+
+  test('oversized playlist payload is rejected before cloud write', () {
+    expect(
+      LocalDatabase.isPlaylistPayloadOversized({
+        'id': 'big',
+        'title': 'Big Playlist',
+        'tracks': [
+          {'id': 't1', 'lyrics': 'x' * 1000000},
+        ],
+      }),
+      isTrue,
+    );
+    expect(
+      LocalDatabase.isPlaylistPayloadOversized({'id': 'small', 'tracks': []}),
+      isFalse,
+    );
+  });
 }
 

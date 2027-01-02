@@ -4,6 +4,7 @@ import 'package:music/controllers/music_player_controller.dart';
 import 'package:music/data/local_database.dart';
 import 'package:music/models/song_model.dart';
 import 'package:music/services/playlist_persistence_service.dart';
+import 'package:music/services/radio_discovery_service.dart';
 import 'package:music/services/spotify_import_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -1092,4 +1093,140 @@ void main() {
       },
     );
   });
+
+  test(
+    'a still-valid YouTube full track stays FULL TRACK after app restart',
+    () async {
+      const userId = 'user-newrelease-restart';
+      const playlistId = 'pl-newrelease-restart';
+      final futureExpire =
+          DateTime.now()
+              .add(const Duration(hours: 2))
+              .millisecondsSinceEpoch ~/
+          1000;
+      final validUrl =
+          'https://rr1---sn-test.googlevideo.com/videoplayback?expire=$futureExpire&sig=abc';
+      final expiredUrl =
+          'https://rr1---sn-test.googlevideo.com/videoplayback?expire=1&sig=abc';
+
+      await LocalDatabase.instance.saveImportedPlaylist(
+        id: playlistId,
+        userId: userId,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-newrelease-valid',
+            'title': 'Fresh Song',
+            'artist': 'Artist F',
+            'audio_url': validUrl,
+            'is_preview': 0,
+            'is_youtube_audio': 1,
+            'youtube_video_id': 'valid',
+            'duration_ms': 180000,
+          },
+          {
+            'id': 'radio-newrelease-expired',
+            'title': 'Old Stream',
+            'artist': 'Artist O',
+            'audio_url': expiredUrl,
+            'is_preview': 0,
+            'is_youtube_audio': 1,
+            'youtube_video_id': 'expired',
+            'duration_ms': 180000,
+          },
+        ],
+      );
+
+      final restarted = MusicPlayerController();
+      await restarted.loadSavedPlaylists(userId: userId, syncCloud: false);
+
+      final valid = restarted.songById('radio-newrelease-valid');
+      expect(valid, isNotNull);
+      expect(valid!.audioUrl, validUrl);
+      expect(valid.isFullTrack, isTrue);
+
+      final expired = restarted.songById('radio-newrelease-expired');
+      expect(expired, isNotNull);
+      expect(expired!.hasAudio, isFalse);
+      expect(expired.isLocating, isTrue);
+
+      restarted.dispose();
+    },
+  );
+
+  test(
+    'New Releases auto-save keeps songs that already exist in another playlist',
+    () async {
+      const userId = '2';
+      // An Explore radio row holds the same track ids before app-open
+      // auto-import runs, so the library playlist must reuse them and save.
+      await LocalDatabase.instance.saveImportedPlaylistOffline(
+        id: 'radio-new-releases',
+        userId: userId,
+        title: 'New Releases',
+        songs: [
+          {
+            'id': 'radio-newrelease-dup',
+            'title': 'Fresh Song',
+            'artist': 'Artist F',
+            'duration_ms': 180000,
+          },
+        ],
+      );
+
+      final controller = MusicPlayerController();
+      await controller.loadSavedPlaylists(userId: userId, syncCloud: false);
+      expect(
+        controller.allSongs.any((s) => s.id == 'radio-newrelease-dup'),
+        isTrue,
+      );
+
+      final station = RadioStation(
+        id: RadioDiscoveryService.newReleaseStationId,
+        title: 'New Releases',
+        artistName: '',
+        subtitle: 'Fresh tracks',
+        backgroundColor: const Color(0xFF7C3AED),
+        gradientColors: const [Color(0xFF7C3AED), Color(0xFFEC4899)],
+        songs: [
+          Song(
+            id: 'radio-newrelease-dup',
+            title: 'Fresh Song',
+            artist: 'Artist F',
+            album: 'Fresh Song',
+            duration: const Duration(minutes: 3),
+            genre: 'New Release',
+            imageUrl: '',
+            gradientColors: const [],
+            plays: '',
+            lyrics: const [],
+            isPreview: false,
+          ),
+        ],
+      );
+
+      final playlist = controller.fastImportRadioStation(station);
+      expect(
+        controller.songsForPlaylist(playlist.id).map((s) => s.id),
+        contains('radio-newrelease-dup'),
+      );
+
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      final saved = await LocalDatabase.instance.getImportedPlaylistsForUser(
+        userId,
+      );
+      final row = saved.where(
+        (p) => p['id'] == playlist.id && p['title'] == 'New Releases',
+      );
+      expect(row, isNotEmpty);
+      final savedSongs = (row.first['songs'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(
+        savedSongs.map((s) => s['id']),
+        contains('radio-newrelease-dup'),
+      );
+
+      controller.dispose();
+    },
+  );
 }

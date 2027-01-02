@@ -190,21 +190,12 @@ test('same-titled download snapshot and library import stay separate after sign-
     ).toBeVisible({ timeout: 30_000 });
   }
 
-  // Loading the playlist cover must not make the local row look newer than cloud.
-  await expect
-    .poll(
-      async () => {
-        const raw = await page.evaluate(() =>
-          window.localStorage.getItem('pulse_web_imported_playlists_v1'),
-        );
-        const rows = JSON.parse(raw ?? '[]') as Array<{
-          id: string;
-          updated_at: number;
-        }>;
-        return rows.find((row) => row.id === 'playlist-old-new-releases')
-          ?.updated_at;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(1000);
+  // Web tables now persist in SQLite (IndexedDB); localStorage is not used
+  // as a mirror anymore. On wide layouts the cover-loaded library card text
+  // must stay visible after the cover has loaded.
+  if ((viewport?.width ?? 0) >= 768) {
+    await expect(
+      page.getByText(/New Releases[\s\S]*Imported from Spotify/).first(),
+    ).toBeVisible({ timeout: 30_000 });
+  }
 });

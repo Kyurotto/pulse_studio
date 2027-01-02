@@ -29,7 +29,8 @@ const List<int> _cacheLimitStepsMb = [
   32768,
   51200,
 ];
-const int _cacheLimitDefaultMb = 8192;
+const int _cacheLimitDefaultMb = 1024;
+const int _cacheLimitRecommendedMb = 1024;
 
 int _nearestCacheLimitStep(int mb) {
   var best = 0;
@@ -2186,6 +2187,7 @@ class _SettingsViewState extends State<SettingsView> {
     final phoneController = TextEditingController(
       text: AuthService.instance.userPhoneNumber,
     );
+    final initialDisplayName = AuthService.instance.userDisplayName.trim();
     final nameController = TextEditingController(
       text: AuthService.instance.userDisplayName,
     );
@@ -2278,8 +2280,15 @@ class _SettingsViewState extends State<SettingsView> {
                           icon: Icons.person_outline_rounded,
                         ),
                         validator: (val) {
-                          if (val == null || val.trim().isEmpty) {
+                          final trimmed = val?.trim() ?? '';
+                          if (trimmed.isEmpty) {
                             return 'Please enter your name';
+                          }
+                          if (!isDisplayNameWithinLimit(
+                            trimmed,
+                            currentName: initialDisplayName,
+                          )) {
+                            return 'Name must be $kMaxDisplayNameCharacters characters or fewer';
                           }
                           return null;
                         },
@@ -2824,7 +2833,9 @@ class _AccountPane extends StatelessWidget {
                           gradient: LinearGradient(
                             colors: [
                               AppTheme.primaryOf(context),
-                              AppTheme.primaryOf(context).withValues(alpha: 0.65),
+                              AppTheme.primaryOf(
+                                context,
+                              ).withValues(alpha: 0.65),
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
@@ -3576,7 +3587,7 @@ class _DataSavingPane extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     'Recommended: '
-                    '${_formatCacheSize(_cacheLimitStepsMb[6] * 1024 * 1024)}',
+                    '${_formatCacheSize(_cacheLimitRecommendedMb * 1024 * 1024)}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

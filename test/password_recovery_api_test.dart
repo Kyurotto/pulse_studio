@@ -46,6 +46,58 @@ void main() {
       expect(requests.last.method, 'GET');
     });
 
+    test('sends the Firebase ID token when one is available', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'requestId': 'req-123',
+            'message': 'A 6-digit code was sent.',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = PasswordRecoveryApi(
+        baseUrl: baseUrl,
+        client: client,
+        idTokenProvider: () async => 'firebase-id-token',
+      );
+      await api.requestPasswordReset('user@gmail.com');
+
+      final payload = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(payload['idToken'], 'firebase-id-token');
+    });
+
+    test('omits idToken for local-only accounts without a token', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'requestId': 'req-123',
+            'message': 'A 6-digit code was sent.',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final api = PasswordRecoveryApi(
+        baseUrl: baseUrl,
+        client: client,
+        idTokenProvider: () async => null,
+      );
+      await api.requestPasswordReset('user@gmail.com');
+
+      final payload = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(payload.containsKey('idToken'), isFalse);
+    });
+
     test('treats success:false as an error even with HTTP 200', () async {
       final client = MockClient(
         (_) async => http.Response(
@@ -79,11 +131,43 @@ void main() {
 
       await expectLater(
         api.completePasswordReset(
+          email: 'user@gmail.com',
           requestId: 'req-1',
           resetToken: 'token',
           newPassword: 'Secret123',
         ),
         throwsA(isA<PasswordRecoveryException>()),
+      );
+    });
+
+    test('id token only matches the email being recovered', () {
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: ' User@Gmail.com ',
+          sessionEmail: 'user@gmail.com',
+        ),
+        isTrue,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: 'user@gmail.com',
+          sessionEmail: 'other@gmail.com',
+        ),
+        isFalse,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: 'user@gmail.com',
+          sessionEmail: null,
+        ),
+        isFalse,
+      );
+      expect(
+        PasswordRecoveryApi.idTokenMatchesEmail(
+          forEmail: '',
+          sessionEmail: '',
+        ),
+        isFalse,
       );
     });
 

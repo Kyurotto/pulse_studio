@@ -231,6 +231,72 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets(
+    'Create playlist enforces the 300 UTF-16 cloud title limit',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final controller = MusicPlayerController();
+      controller.setNavIndex(2);
+      final overLimitTitle = '😀' * 151;
+      final maxCloudTitle = '😀' * 150;
+
+      await pumpDashboard(tester, () async {
+        await tester.tap(find.byTooltip('Create playlist').first);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        final dialogInput = find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(dialogInput, overLimitTitle);
+        await tester.pump();
+        expect(
+          find.text('Title must be 300 UTF-16 characters or fewer'),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Create'),
+          ),
+        );
+        await tester.pump();
+        expect(
+          controller.libraryPlaylists.any((p) => p.title == overLimitTitle),
+          isFalse,
+        );
+
+        await tester.enterText(dialogInput, maxCloudTitle);
+        await tester.pump();
+        expect(
+          find.text('Title must be 300 UTF-16 characters or fewer'),
+          findsNothing,
+        );
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Create'),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }, controller: controller);
+
+      expect(
+        controller.libraryPlaylists.any((p) => p.title == maxCloudTitle),
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.dispose();
+    },
+  );
+
   testWidgets('Tapping on a Popular Radio in Explore opens PlaylistScreen', (
     WidgetTester tester,
   ) async {

@@ -42,11 +42,13 @@ class ForgotPasswordAccountStore {
   }
 
   Future<void> completeReset({
+    required String email,
     required String requestId,
     required String resetToken,
     required String newPassword,
   }) {
     return _api.completePasswordReset(
+      email: email,
       requestId: requestId,
       resetToken: resetToken,
       newPassword: newPassword,
@@ -397,6 +399,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
       // The backend consumes the single-use token before the local hash is
       // changed, so a new password always requires a verified email code.
       await _accounts.completeReset(
+        email: _confirmedEmail,
         requestId: _requestId,
         resetToken: _resetToken,
         newPassword: _passwordController.text,
